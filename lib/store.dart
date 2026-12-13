@@ -145,6 +145,8 @@ class Store extends ChangeNotifier {
     final profs = await _db.from('profiles').select();
     users = (profs as List).map((r) => _userFromRow(Map<String, dynamic>.from(r))).toList();
     currentId = users.any((u) => u.id == uid) ? uid : null;
+    final mine = (profs as List).where((r) => r['id'] == uid).firstOrNull;
+    if (mine != null && mine['remind_days'] is int) remindDays = mine['remind_days'];
     if (currentId == null) {
       loading = false;
       return notifyListeners();
@@ -211,6 +213,24 @@ class Store extends ChangeNotifier {
     remindDays = d;
     await _p.setInt('remindDays', d);
     notifyListeners();
+    if (serverMode && currentId != null) {
+      try {
+        await _db.from('profiles').update({'remind_days': d}).eq('id', currentId!);
+      } catch (_) {
+        // the column exists only after phase2.sql has been run
+      }
+    }
+  }
+
+  /// Reminders the server sent for my clients (newest first). Empty in demo mode.
+  Future<List<Map<String, dynamic>>> recentReminders() async {
+    if (!serverMode) return [];
+    try {
+      final rows = await _db.from('reminders').select().order('created_at', ascending: false).limit(100);
+      return List<Map<String, dynamic>>.from(rows);
+    } catch (_) {
+      return [];
+    }
   }
 
   AuthError _netError(Object e) =>

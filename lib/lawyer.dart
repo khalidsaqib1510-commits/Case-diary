@@ -670,13 +670,61 @@ class LawyerSettings extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-                t('اگلے مرحلے میں کلائنٹ کو server سے خودکار کال اور SMS جائیں گے، چاہے آپ کا فون بند ہو۔',
-                    'In the next phase the server will call and SMS your clients automatically, even if your phone is off.'),
+                t('پیشی سے پہلے server کلائنٹ کو خودکار کال اور SMS کرتا ہے، چاہے آپ کا فون بند ہو۔ اس کے لیے کیس میں کلائنٹ کا موبائل نمبر لکھیں۔',
+                    'Before each hearing the server calls and texts the client, even if your phone is off. Add the client mobile number in the case.'),
                 style: TextStyle(color: Colors.grey.shade700)),
+            if (serverMode)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.history),
+                  label: Text(t('بھیجی گئی یاد دہانیاں', 'Reminders sent')),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReminderLog())),
+                ),
+              ),
           ]),
         ),
       ),
       Center(child: Text(t('کیس ڈائری ورژن 1.0 آزمائشی', 'Case Diary version 1.0 test'), style: TextStyle(color: Colors.grey.shade600))),
     ]);
+  }
+}
+
+/// The last reminders the server sent (or tried) for this lawyer's clients.
+class ReminderLog extends StatelessWidget {
+  const ReminderLog({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(t('بھیجی گئی یاد دہانیاں', 'Reminders sent'))),
+      body: FutureBuilder<List<Map<String, dynamic>>>(
+        future: Store.I.recentReminders(),
+        builder: (context, snap) {
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          final rows = snap.data!;
+          if (rows.isEmpty) return Empty(t('ابھی کوئی یاد دہانی نہیں گئی', 'No reminders sent yet'));
+          return ListView.separated(
+            itemCount: rows.length,
+            separatorBuilder: (_, _) => const Divider(height: 1),
+            itemBuilder: (context, i) {
+              final r = rows[i];
+              final c = Store.I.cases.where((c) => c.id == r['case_id']).firstOrNull;
+              final status = switch (r['status']) {
+                'sent' => t('بھیج دی', 'Sent'),
+                'failed' => t('ناکام', 'Failed'),
+                'skipped' => t('کمپنی نہیں جڑی', 'No provider yet'),
+                _ => t('باقی', 'Pending'),
+              };
+              return ListTile(
+                leading: Icon(r['kind'] == 'call' ? Icons.call : Icons.sms,
+                    color: r['status'] == 'sent' ? Colors.green : r['status'] == 'failed' ? Colors.red : Colors.grey),
+                title: Text(c?.title.isNotEmpty == true ? c!.title : (c?.clientName ?? '')),
+                subtitle: Text('${showDate(r['hearing_date'] ?? '')}  ·  ${r['to_phone']}  ·  $status'),
+              );
+            },
+          );
+        },
+      ),
+    );
   }
 }
