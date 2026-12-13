@@ -20,5 +20,5 @@ jobs:
       - name: Deploy
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then echo "::warning::Add the SUPABASE_ACCESS_TOKEN repository secret to deploy"; exit 0; fi
-          supabase functions deploy send-reminders --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
-          supabase functions deploy sms-hook --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+          supabase functions deploy send-reminders --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+          supabase functions deploy sms-hook --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
