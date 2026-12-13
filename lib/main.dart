@@ -59,7 +59,16 @@ class CaseDiaryApp extends StatelessWidget {
 class Root extends StatelessWidget {
   const Root({super.key});
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: Store.I,
+        // The key makes the whole screen rebuild when the language or the user changes.
+        builder: (context, _) => KeyedSubtree(
+          key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}'),
+          child: _screen(),
+        ),
+      );
+
+  Widget _screen() {
     final me = Store.I.me;
     if (me == null) return const WelcomeScreen();
     switch (me.role) {
