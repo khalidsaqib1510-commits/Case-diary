@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# Public values only (the publishable key is meant to ship inside the app).
+env:
+  SUPABASE_URL: https://lrcsfrynwmrbnaxanmdq.supabase.co
+  SUPABASE_ANON_KEY: sb_publishable_oFjLvTx4KUffDM2xetpOTA_AJ8Ox3Ec
+
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -22,7 +27,9 @@ jobs:
           channel: stable
           flutter-version: 3.50.3
       - run: flutter pub get
-      - run: flutter build apk --release --dart-define=SUPABASE_URL=${{ vars.SUPABASE_URL }} --dart-define=SUPABASE_ANON_KEY=${{ vars.SUPABASE_ANON_KEY }}
+      - name: Check server
+        run: curl -s "$SUPABASE_URL/auth/v1/settings" -H "apikey: $SUPABASE_ANON_KEY" || true
+      - run: flutter build apk --release --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
       - uses: actions/upload-artifact@v4
         with:
           name: case-diary-apk
