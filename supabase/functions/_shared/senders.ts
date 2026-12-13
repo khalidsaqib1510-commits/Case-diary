@@ -5,6 +5,11 @@
 //   SMS_API_URL    e.g. https://example-sms.pk/api/send?key=XXXX&to={to}&text={text}&mask=CaseDiary
 //                  {to} becomes 923001234567, {to0} becomes 03001234567, {text} the message (URL-encoded)
 //   SMS_API_METHOD GET (default) or POST (then SMS_API_BODY is sent, with the same placeholders, JSON-escaped)
+//   SMS_API_HEADERS optional JSON of extra headers, e.g. {"x-api-key":"..."}
+// The same settings work with an SMS gateway app on a spare Android phone with a bundle SIM
+// (for example textbee.dev): SMS_API_METHOD=POST,
+//   SMS_API_URL=https://api.textbee.dev/api/v1/gateway/devices/<device id>/send-sms
+//   SMS_API_HEADERS={"x-api-key":"<key>"}  SMS_API_BODY={"recipients":["+{to}"],"message":"{text}"}
 // SMS or calls through Twilio:
 //   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a Twilio number, +1...)
 //   SMS_VIA=twilio forces Twilio for SMS even when SMS_API_URL is set.
@@ -52,10 +57,10 @@ export async function sendSms(phone: string, text: string): Promise<string> {
     const res = method === "POST"
       ? await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...JSON.parse(env("SMS_API_HEADERS") || "{}") },
         body: fill(env("SMS_API_BODY"), (s) => JSON.stringify(s).slice(1, -1)),
       })
-      : await fetch(url);
+      : await fetch(url, { headers: JSON.parse(env("SMS_API_HEADERS") || "{}") });
     const out = (await res.text()).slice(0, 300);
     if (!res.ok) throw new Error(`SMS ${res.status}: ${out}`);
     return out;
