@@ -3,14 +3,20 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models.dart';
 
-/// Demo OTP until a real SMS provider is connected.
+/// Server settings come from the build (--dart-define). Without them the app
+/// runs in demo mode and keeps everything on the device.
+const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+bool get serverMode => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
+
+/// Demo OTP for demo mode only.
 const demoOtp = '123456';
 
-/// Team (admin) sign-up is locked behind this code; on the server version the
-/// admin role is set only in the database and cannot be chosen in the app.
+/// Demo-mode team code. In server mode the admin role is set only in the database.
 const adminCode = '7860';
 
 String today() => ymd(DateTime.now());
@@ -23,8 +29,14 @@ DateTime parseYmd(String s) {
 
 String addDays(String s, int n) => ymd(parseYmd(s).add(Duration(days: n)));
 
-String _id() =>
-    DateTime.now().microsecondsSinceEpoch.toRadixString(36) + Random().nextInt(1 << 20).toRadixString(36);
+String uuid() {
+  final r = Random.secure();
+  final b = List<int>.generate(16, (_) => r.nextInt(256));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+}
 
 String normCaseNo(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), '');
 
@@ -39,8 +51,39 @@ class AuthError implements Exception {
   AuthError(this.ur, this.en);
 }
 
-/// All app data. In this first version it is kept on the device (demo mode);
-/// the next step moves the same operations to the server.
+/// Sign-in identity used with Supabase Auth until SMS OTP is connected:
+/// the mobile number as a login name, and a 6 digit PIN the person chooses.
+String _loginEmail(String phone) => '${cleanPhone(phone)}@phone.casediary.app';
+
+Map<String, dynamic> _caseToRow(CaseRec c) => {
+      'id': c.id, 'lawyer_id': c.lawyerId, 'title': c.title, 'case_no': c.caseNo, 'case_year': c.caseYear,
+      'case_category': c.caseCategory, 'court_type': c.courtType, 'province': c.province, 'district': c.district,
+      'court_name': c.courtName, 'party_a': c.partyA, 'party_b': c.partyB, 'fir_no': c.firNo, 'fir_year': c.firYear,
+      'police_station': c.policeStation, 'institution_date': c.institutionDate, 'client_name': c.clientName,
+      'client_phone': c.clientPhone, 'client_cnic': c.clientCnic, 'next_date': c.next, 'stage': c.stage, 'notes': c.notes,
+      'status': c.status, 'closed': c.closed, 'history': c.history.map((h) => h.toJson()).toList(),
+      'allowed_cnics': c.allowedCnics, 'portal_id': c.portalId,
+    };
+
+CaseRec _caseFromRow(Map<String, dynamic> r) => CaseRec.fromJson({
+      'id': r['id'], 'lawyerId': r['lawyer_id'], 'title': r['title'], 'caseNo': r['case_no'], 'caseYear': r['case_year'],
+      'caseCategory': r['case_category'], 'courtType': r['court_type'], 'province': r['province'], 'district': r['district'],
+      'courtName': r['court_name'], 'partyA': r['party_a'], 'partyB': r['party_b'], 'firNo': r['fir_no'], 'firYear': r['fir_year'],
+      'policeStation': r['police_station'], 'institutionDate': r['institution_date'], 'clientName': r['client_name'],
+      'clientPhone': r['client_phone'], 'clientCnic': r['client_cnic'], 'next': r['next_date'], 'stage': r['stage'],
+      'notes': r['notes'], 'status': r['status'], 'closed': r['closed'], 'history': r['history'] ?? [],
+      'allowedCnics': r['allowed_cnics'] ?? [], 'portalId': r['portal_id'],
+      'lastFetched': r['last_fetched'] ?? '', 'created': (r['created_at'] ?? '').toString().split('T').first,
+    });
+
+AppUser _userFromRow(Map<String, dynamic> r) => AppUser.fromJson({
+      'id': r['id'], 'role': r['role'], 'name': r['name'], 'phone': r['phone'], 'cnic': r['cnic'],
+      'license': r['license'] ?? '', 'barCouncil': r['bar_council'] ?? '', 'approved': r['approved'] == true,
+      'created': (r['created_at'] ?? '').toString().split('T').first,
+    });
+
+/// All app data. Demo mode keeps it on the device; server mode reads and writes
+/// the Supabase database, with the same screens and the same calls.
 class Store extends ChangeNotifier {
   static final Store I = Store._();
   Store._();
@@ -52,15 +95,30 @@ class Store extends ChangeNotifier {
   List<Follow> follows = [];
   String? currentId;
   int remindDays = 1; // 1, 2, or 12 (= both)
+  bool loading = false;
+
+  // server-mode caches
+  List<(CaseRec, AppUser)> _requests = [];
+  final Map<String, bool> _exists = {};
 
   bool get en => lang == 'en';
   AppUser? get me => currentId == null ? null : users.where((u) => u.id == currentId).firstOrNull;
+  SupabaseClient get _db => Supabase.instance.client;
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     lang = _p.getString('lang') ?? 'ur';
-    currentId = _p.getString('me');
     remindDays = _p.getInt('remindDays') ?? 1;
+    if (serverMode) {
+      await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+      if (_db.auth.currentUser != null) {
+        try {
+          await refresh();
+        } catch (_) {}
+      }
+      return;
+    }
+    currentId = _p.getString('me');
     try {
       final raw = _p.getString('db');
       if (raw != null) {
@@ -72,7 +130,69 @@ class Store extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// Server mode: reloads everything the signed-in person may see.
+  Future<void> refresh() async {
+    if (!serverMode) return notifyListeners();
+    final uid = _db.auth.currentUser?.id;
+    if (uid == null) {
+      currentId = null;
+      users = [];
+      cases = [];
+      follows = [];
+      return notifyListeners();
+    }
+    loading = true;
+    final profs = await _db.from('profiles').select();
+    users = (profs as List).map((r) => _userFromRow(Map<String, dynamic>.from(r))).toList();
+    currentId = users.any((u) => u.id == uid) ? uid : null;
+    if (currentId == null) {
+      loading = false;
+      return notifyListeners();
+    }
+    final cs = await _db.from('cases').select().order('next_date');
+    cases = (cs as List).map((r) => _caseFromRow(Map<String, dynamic>.from(r))).toList();
+    final fs = await _db.from('follows').select();
+    follows = (fs as List)
+        .map((r) => Follow(
+            id: r['id'], clientId: r['client_id'], courtType: r['court_type'], caseNo: r['case_no'],
+            caseYear: r['case_year'] ?? '', created: (r['created_at'] ?? '').toString().split('T').first))
+        .toList();
+    final role = me!.role;
+    if (role == Role.lawyer && me!.approved) {
+      final rq = await _db.rpc('access_requests') as List;
+      final cnics = <String>{for (final c in cases) ...c.allowedCnics};
+      final people = cnics.isEmpty ? [] : await _db.rpc('people_by_cnic', params: {'p_cnics': cnics.toList()}) as List;
+      for (final p in people) {
+        _addUser(AppUser(id: p['id'], role: Role.client, name: p['name'], phone: p['phone'], cnic: p['cnic'], approved: true));
+      }
+      _requests = [];
+      for (final r in rq) {
+        final c = cases.where((c) => c.id == r['case_id']).firstOrNull;
+        if (c == null) continue;
+        final u = AppUser(id: r['client_id'], role: Role.client, name: r['client_name'], phone: r['client_phone'], cnic: r['client_cnic'], approved: true);
+        _addUser(u);
+        _requests.add((c, u));
+      }
+    }
+    if (role == Role.client) {
+      for (final f in follows) {
+        _exists[f.id] = await _db.rpc('case_exists', params: {'p_court': f.courtType, 'p_no': f.caseNo, 'p_year': f.caseYear}) == true;
+      }
+      for (final lid in {for (final c in cases) c.lawyerId}) {
+        final r = await _db.rpc('lawyer_contact', params: {'p_lawyer': lid}) as List;
+        if (r.isNotEmpty) _addUser(AppUser(id: lid, role: Role.lawyer, name: r[0]['name'], phone: r[0]['phone'], cnic: '', approved: true));
+      }
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  void _addUser(AppUser u) {
+    if (!users.any((x) => x.id == u.id)) users.add(u);
+  }
+
   Future<void> _save() async {
+    if (serverMode) return notifyListeners();
     await _p.setString('db', jsonEncode({
       'users': users.map((u) => u.toJson()).toList(),
       'cases': cases.map((c) => c.toJson()).toList(),
@@ -93,19 +213,38 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  AuthError _netError(Object e) =>
+      AuthError('server سے رابطہ نہیں ہو سکا، انٹرنیٹ چیک کریں ($e)', 'Could not reach the server, check the internet ($e)');
+
   // ---------------- accounts ----------------
 
-  /// Step 1 of sign-in: checks the number exists, then an OTP is "sent".
+  /// Step 1 of sign-in (demo mode: checks the number, then an OTP is "sent").
   void requestLogin(String phone) {
     final p = cleanPhone(phone);
     if (p.isEmpty) throw AuthError('درست موبائل نمبر لکھیں', 'Enter a valid mobile number');
-    if (!users.any((u) => u.phone == p)) {
+    if (!serverMode && !users.any((u) => u.phone == p)) {
       throw AuthError('اس نمبر پر کوئی اکاؤنٹ نہیں، پہلے اکاؤنٹ بنائیں', 'No account on this number, please sign up first');
     }
   }
 
-  Future<AppUser> verifyLogin(String phone, String otp) async {
-    if (otp.trim() != demoOtp) throw AuthError('OTP غلط ہے', 'Wrong OTP');
+  /// [code] is the OTP in demo mode, the PIN in server mode.
+  Future<AppUser> verifyLogin(String phone, String code) async {
+    if (serverMode) {
+      try {
+        await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim());
+      } on AuthException {
+        throw AuthError('موبائل نمبر یا PIN غلط ہے', 'Wrong mobile number or PIN');
+      } catch (e) {
+        throw _netError(e);
+      }
+      await refresh();
+      if (me == null) {
+        await _db.auth.signOut();
+        throw AuthError('اکاؤنٹ نامکمل ہے، دوبارہ اکاؤنٹ بنائیں', 'Account incomplete, please sign up again');
+      }
+      return me!;
+    }
+    if (code.trim() != demoOtp) throw AuthError('OTP غلط ہے', 'Wrong OTP');
     final u = users.firstWhere((u) => u.phone == cleanPhone(phone));
     currentId = u.id;
     await _p.setString('me', u.id);
@@ -113,26 +252,55 @@ class Store extends ChangeNotifier {
     return u;
   }
 
-  /// Validates a new account before the OTP step. One account per CNIC and per number.
-  void checkSignup({required Role role, required String name, required String phone, required String cnic, String license = '', String code = ''}) {
+  /// Validates a new account before the OTP / PIN step. One account per CNIC and per number.
+  Future<void> checkSignup({required Role role, required String name, required String phone, required String cnic, String license = '', String code = ''}) async {
     if (name.trim().length < 3) throw AuthError('پورا نام لکھیں', 'Enter your full name');
     if (cleanPhone(phone).isEmpty) throw AuthError('درست موبائل نمبر لکھیں، جیسے 03001234567', 'Enter a valid mobile number, e.g. 03001234567');
     if (cleanCnic(cnic).isEmpty) throw AuthError('شناختی کارڈ کے 13 ہندسے لکھیں', 'Enter the 13 digit CNIC');
     if (role == Role.lawyer && license.trim().isEmpty) throw AuthError('بار لائسنس نمبر لکھیں', 'Enter your bar licence number');
-    if (role == Role.admin && code.trim() != adminCode) throw AuthError('ٹیم کوڈ غلط ہے', 'Wrong team code');
-    if (users.any((u) => u.cnic == cleanCnic(cnic))) {
-      throw AuthError('اس شناختی کارڈ پر پہلے سے اکاؤنٹ موجود ہے', 'An account already exists for this CNIC');
+    if (role == Role.admin && (serverMode || code.trim() != adminCode)) throw AuthError('ٹیم کوڈ غلط ہے', 'Wrong team code');
+    String? taken;
+    if (serverMode) {
+      try {
+        taken = await _db.rpc('account_exists', params: {'p_cnic': cleanCnic(cnic), 'p_phone': cleanPhone(phone)}) as String?;
+      } catch (e) {
+        throw _netError(e);
+      }
+    } else {
+      taken = users.any((u) => u.cnic == cleanCnic(cnic)) ? 'cnic' : users.any((u) => u.phone == cleanPhone(phone)) ? 'phone' : null;
     }
-    if (users.any((u) => u.phone == cleanPhone(phone))) {
-      throw AuthError('اس نمبر پر پہلے سے اکاؤنٹ موجود ہے', 'An account already exists on this number');
-    }
+    if (taken == 'cnic') throw AuthError('اس شناختی کارڈ پر پہلے سے اکاؤنٹ موجود ہے', 'An account already exists for this CNIC');
+    if (taken == 'phone') throw AuthError('اس نمبر پر پہلے سے اکاؤنٹ موجود ہے', 'An account already exists on this number');
   }
 
+  /// [code] is the OTP in demo mode, the new PIN in server mode.
   Future<AppUser> signup({required Role role, required String name, required String phone, required String cnic,
-      String license = '', String barCouncil = '', required String otp}) async {
-    if (otp.trim() != demoOtp) throw AuthError('OTP غلط ہے', 'Wrong OTP');
+      String license = '', String barCouncil = '', required String code}) async {
+    if (serverMode) {
+      if (!RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
+      try {
+        final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim());
+        if (res.session == null) {
+          throw AuthError('server پر Confirm email بند کرنا باقی ہے', 'Confirm email must be turned off on the server');
+        }
+        await _db.from('profiles').insert({
+          'id': res.user!.id, 'role': role.name, 'name': name.trim(), 'phone': cleanPhone(phone), 'cnic': cleanCnic(cnic),
+          'license': license.trim(), 'bar_council': barCouncil.trim(),
+          'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      } on AuthError {
+        rethrow;
+      } on AuthException catch (e) {
+        throw AuthError('اکاؤنٹ نہیں بن سکا: ${e.message}', 'Could not create the account: ${e.message}');
+      } catch (e) {
+        throw _netError(e);
+      }
+      await refresh();
+      return me!;
+    }
+    if (code.trim() != demoOtp) throw AuthError('OTP غلط ہے', 'Wrong OTP');
     final u = AppUser(
-      id: _id(), role: role, name: name.trim(), phone: cleanPhone(phone), cnic: cleanCnic(cnic),
+      id: uuid(), role: role, name: name.trim(), phone: cleanPhone(phone), cnic: cleanCnic(cnic),
       license: license.trim(), barCouncil: barCouncil.trim(), approved: role != Role.lawyer, created: today(),
     );
     users.add(u);
@@ -144,7 +312,14 @@ class Store extends ChangeNotifier {
 
   Future<void> logout() async {
     currentId = null;
-    await _p.remove('me');
+    if (serverMode) {
+      await _db.auth.signOut();
+      users = [];
+      cases = [];
+      follows = [];
+    } else {
+      await _p.remove('me');
+    }
     notifyListeners();
   }
 
@@ -154,6 +329,10 @@ class Store extends ChangeNotifier {
   List<AppUser> get clients => users.where((u) => u.role == Role.client).toList();
 
   Future<void> setApproved(String userId, bool v) async {
+    if (serverMode) {
+      await _db.from('profiles').update({'approved': v}).eq('id', userId);
+      return refresh();
+    }
     users.firstWhere((u) => u.id == userId).approved = v;
     await _save();
   }
@@ -164,14 +343,22 @@ class Store extends ChangeNotifier {
 
   CaseRec? caseById(String id) => cases.where((c) => c.id == id).firstOrNull;
 
-  CaseRec newCase() => CaseRec(id: _id(), lawyerId: currentId!, created: today());
+  CaseRec newCase() => CaseRec(id: uuid(), lawyerId: currentId!, created: today());
 
   Future<void> saveCase(CaseRec c) async {
+    if (serverMode) {
+      await _db.from('cases').upsert(_caseToRow(c));
+      return refresh();
+    }
     if (!cases.contains(c)) cases.add(c);
     await _save();
   }
 
   Future<void> deleteCase(CaseRec c) async {
+    if (serverMode) {
+      await _db.from('cases').delete().eq('id', c.id);
+      return refresh();
+    }
     cases.remove(c);
     await _save();
   }
@@ -182,11 +369,12 @@ class Store extends ChangeNotifier {
     if (h.stage.isNotEmpty) c.stage = h.stage;
     c.next = closed ? '' : h.next;
     c.closed = closed;
-    await _save();
+    await saveCase(c);
   }
 
   /// Clients who asked to follow one of this lawyer's cases but are not yet allowed.
   List<(CaseRec, AppUser)> accessRequests() {
+    if (serverMode) return _requests;
     final out = <(CaseRec, AppUser)>[];
     for (final c in myCases()) {
       for (final f in follows) {
@@ -202,7 +390,7 @@ class Store extends ChangeNotifier {
   Future<void> allowClient(CaseRec c, String cnic, bool allow) async {
     c.allowedCnics.remove(cnic);
     if (allow) c.allowedCnics.add(cnic);
-    await _save();
+    await saveCase(c);
   }
 
   // ---------------- public / client ----------------
@@ -214,12 +402,25 @@ class Store extends ChangeNotifier {
     if (myFollows().any((f) => sameCase(f.courtType, f.caseNo, f.caseYear, courtType, caseNo, caseYear))) {
       throw AuthError('یہ مقدمہ پہلے سے آپ کی لسٹ میں ہے', 'This case is already in your list');
     }
+    if (serverMode) {
+      try {
+        await _db.from('follows').insert(
+            {'client_id': currentId, 'court_type': courtType, 'case_no': caseNo.trim(), 'case_year': caseYear.trim()});
+      } catch (e) {
+        throw _netError(e);
+      }
+      return refresh();
+    }
     follows.add(Follow(
-        id: _id(), clientId: currentId!, courtType: courtType, caseNo: caseNo.trim(), caseYear: caseYear.trim(), created: today()));
+        id: uuid(), clientId: currentId!, courtType: courtType, caseNo: caseNo.trim(), caseYear: caseYear.trim(), created: today()));
     await _save();
   }
 
   Future<void> unfollow(Follow f) async {
+    if (serverMode) {
+      await _db.from('follows').delete().eq('id', f.id);
+      return refresh();
+    }
     follows.remove(f);
     await _save();
   }
@@ -235,6 +436,7 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  bool caseExists(Follow f) =>
-      cases.any((c) => sameCase(c.courtType, c.caseNo, c.caseYear, f.courtType, f.caseNo, f.caseYear));
+  bool caseExists(Follow f) => serverMode
+      ? (_exists[f.id] ?? false)
+      : cases.any((c) => sameCase(c.courtType, c.caseNo, c.caseYear, f.courtType, f.caseNo, f.caseYear));
 }

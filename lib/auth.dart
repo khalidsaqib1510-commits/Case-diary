@@ -40,7 +40,7 @@ class WelcomeScreen extends StatelessWidget {
         roleButton(Role.client, Icons.person_outline, t('عوام / کلائنٹ', 'Public / Client'),
             t('اپنے مقدمے کی پیشی دیکھیں', 'Follow your own case hearings')),
         const SizedBox(height: 24),
-        Center(
+        if (!serverMode) Center(
           child: TextButton(
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen(role: Role.admin))),
             child: Text(t('ایپ ٹیم', 'App team'), style: TextStyle(color: Colors.grey.shade600)),
@@ -65,6 +65,10 @@ class _LoginScreenState extends State<LoginScreen> {
   void _send() {
     try {
       Store.I.requestLogin(phone.text);
+      if (serverMode) {
+        _verify();
+        return;
+      }
       setState(() => sent = true);
     } on AuthError catch (e) {
       toast(context, t(e.ur, e.en));
@@ -76,7 +80,7 @@ class _LoginScreenState extends State<LoginScreen> {
       await Store.I.verifyLogin(phone.text, otp.text);
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthError catch (e) {
-      toast(context, t(e.ur, e.en));
+      if (mounted) toast(context, t(e.ur, e.en));
     }
   }
 
@@ -93,7 +97,17 @@ class _LoginScreenState extends State<LoginScreen> {
           decoration: InputDecoration(labelText: t('موبائل نمبر', 'Mobile number'), hintText: '03001234567'),
         ),
         const SizedBox(height: 12),
-        if (sent) ...[
+        if (serverMode) ...[
+          TextField(
+            controller: otp,
+            obscureText: true,
+            maxLength: 6,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: t('اپنا 6 ہندسوں کا PIN', 'Your 6 digit PIN')),
+          ),
+          FilledButton(onPressed: _send, child: Text(t('لاگ ان کریں', 'Sign in'))),
+        ] else if (sent) ...[
           OtpHint(),
           TextField(
             controller: otp,
@@ -136,7 +150,9 @@ class _SignupScreenState extends State<SignupScreen> {
   final council = TextEditingController();
   final code = TextEditingController();
   final otp = TextEditingController();
+  final otp2 = TextEditingController();
   bool sent = false;
+  bool busy = false;
   bool terms = false;
   bool callConsent = false;
 
@@ -146,26 +162,35 @@ class _SignupScreenState extends State<SignupScreen> {
         Role.admin => t('ایپ ٹیم کا اکاؤنٹ', 'App team account'),
       };
 
-  void _send() {
+  Future<void> _send() async {
     if (!terms) return toast(context, t('آگے بڑھنے کے لیے شرائط منظور کریں', 'Please accept the terms to continue'));
     if (!callConsent) return toast(context, t('یاد دہانی کی کال اور SMS کی اجازت دیں', 'Please allow reminder calls and SMS'));
+    setState(() => busy = true);
     try {
-      Store.I.checkSignup(
+      await Store.I.checkSignup(
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text, license: license.text, code: code.text);
-      setState(() => sent = true);
+      if (mounted) setState(() => sent = true);
     } on AuthError catch (e) {
-      toast(context, t(e.ur, e.en));
+      if (mounted) toast(context, t(e.ur, e.en));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
   Future<void> _verify() async {
+    if (serverMode && otp.text.trim() != otp2.text.trim()) {
+      return toast(context, t('دونوں PIN ایک جیسے نہیں', 'The two PINs do not match'));
+    }
+    setState(() => busy = true);
     try {
       await Store.I.signup(
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text,
-          license: license.text, barCouncil: council.text, otp: otp.text);
+          license: license.text, barCouncil: council.text, code: otp.text);
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthError catch (e) {
-      toast(context, t(e.ur, e.en));
+      if (mounted) toast(context, t(e.ur, e.en));
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
   }
 
@@ -185,7 +210,7 @@ class _SignupScreenState extends State<SignupScreen> {
       appBar: AppBar(title: Text(title)),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         field(name, t('پورا نام', 'Full name')),
-        field(phone, t('موبائل نمبر (اسی پر OTP آئے گا)', 'Mobile number (OTP is sent here)'),
+        field(phone, serverMode ? t('موبائل نمبر', 'Mobile number') : t('موبائل نمبر (اسی پر OTP آئے گا)', 'Mobile number (OTP is sent here)'),
             hint: '03001234567', ltr: true, kb: TextInputType.phone),
         field(cnic, t('شناختی کارڈ نمبر', 'CNIC number'), hint: '35202-1234567-1', ltr: true, kb: TextInputType.number),
         if (widget.role == Role.lawyer) ...[
@@ -222,7 +247,28 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        if (sent) ...[
+        if (sent && serverMode) ...[
+          Text(t('لاگ ان کے لیے اپنا 6 ہندسوں کا PIN بنائیں اور یاد رکھیں', 'Choose a 6 digit PIN for signing in and remember it'),
+              style: TextStyle(color: Colors.grey.shade700)),
+          TextField(
+            controller: otp,
+            obscureText: true,
+            maxLength: 6,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: t('نیا PIN', 'New PIN')),
+          ),
+          TextField(
+            controller: otp2,
+            obscureText: true,
+            maxLength: 6,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: t('PIN دوبارہ لکھیں', 'Repeat the PIN')),
+          ),
+          FilledButton(onPressed: busy ? null : _verify, child: Text(t('اکاؤنٹ بنائیں', 'Create account'))),
+          TextButton(onPressed: () => setState(() => sent = false), child: Text(t('معلومات بدلیں', 'Edit details'))),
+        ] else if (sent) ...[
           const OtpHint(),
           TextField(
             controller: otp,
@@ -231,10 +277,10 @@ class _SignupScreenState extends State<SignupScreen> {
             decoration: InputDecoration(labelText: t('OTP کوڈ', 'OTP code')),
           ),
           const SizedBox(height: 12),
-          FilledButton(onPressed: _verify, child: Text(t('اکاؤنٹ بنائیں', 'Create account'))),
+          FilledButton(onPressed: busy ? null : _verify, child: Text(t('اکاؤنٹ بنائیں', 'Create account'))),
           TextButton(onPressed: () => setState(() => sent = false), child: Text(t('معلومات بدلیں', 'Edit details'))),
         ] else
-          FilledButton(onPressed: _send, child: Text(t('OTP بھیجیں', 'Send OTP'))),
+          FilledButton(onPressed: busy ? null : _send, child: Text(serverMode ? t('آگے', 'Next') : t('OTP بھیجیں', 'Send OTP'))),
       ]),
     );
   }
