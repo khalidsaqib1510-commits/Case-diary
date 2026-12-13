@@ -139,6 +139,11 @@ as $$ select p.name, p.phone from profiles p
       where p.id = p_lawyer and exists(select 1 from cases c where c.lawyer_id = p_lawyer and public.my_cnic() = any(c.allowed_cnics)) $$;
 
 -- row level security ----------------------------------------------------
+-- let the app's signed-in users reach the tables (row level security below still limits what each one sees)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.profiles, public.cases, public.follows to authenticated;
+grant execute on all functions in schema public to anon, authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.cases enable row level security;
 alter table public.follows enable row level security;

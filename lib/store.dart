@@ -240,7 +240,8 @@ class Store extends ChangeNotifier {
       await refresh();
       if (me == null) {
         await _db.auth.signOut();
-        throw AuthError('اکاؤنٹ نامکمل ہے، دوبارہ اکاؤنٹ بنائیں', 'Account incomplete, please sign up again');
+        throw AuthError('اکاؤنٹ نامکمل ہے۔ نیا اکاؤنٹ بنائیں پر جا کر یہی نمبر اور یہی PIN دوبارہ لکھیں',
+            'Account incomplete. Go to Create account and enter the same number and PIN again');
       }
       return me!;
     }
@@ -279,12 +280,31 @@ class Store extends ChangeNotifier {
     if (serverMode) {
       if (!RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
       try {
-        final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim());
-        if (res.session == null) {
-          throw AuthError('server پر Confirm email بند کرنا باقی ہے', 'Confirm email must be turned off on the server');
+        String uid;
+        try {
+          final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim());
+          if (res.session == null) {
+            throw AuthError('server پر Confirm email بند کرنا باقی ہے', 'Confirm email must be turned off on the server');
+          }
+          uid = res.user!.id;
+        } on AuthException catch (e) {
+          // A half-made account (login made, profile not saved) is finished here with the same PIN.
+          if (!e.message.toLowerCase().contains('already')) rethrow;
+          try {
+            final r = await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim());
+            uid = r.user!.id;
+          } on AuthException {
+            throw AuthError('اس نمبر پر پہلے سے اکاؤنٹ ہے۔ پچھلی بار والا PIN لکھیں یا لاگ ان کریں',
+                'This number already has an account. Use the PIN you chose before, or sign in');
+          }
+          final have = await _db.from('profiles').select('id').eq('id', uid).maybeSingle();
+          if (have != null) {
+            await refresh();
+            return me!;
+          }
         }
         await _db.from('profiles').insert({
-          'id': res.user!.id, 'role': role.name, 'name': name.trim(), 'phone': cleanPhone(phone), 'cnic': cleanCnic(cnic),
+          'id': uid, 'role': role.name, 'name': name.trim(), 'phone': cleanPhone(phone), 'cnic': cleanCnic(cnic),
           'license': license.trim(), 'bar_council': barCouncil.trim(),
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
         });
@@ -292,6 +312,8 @@ class Store extends ChangeNotifier {
         rethrow;
       } on AuthException catch (e) {
         throw AuthError('اکاؤنٹ نہیں بن سکا: ${e.message}', 'Could not create the account: ${e.message}');
+      } on PostgrestException catch (e) {
+        throw AuthError('اکاؤنٹ محفوظ نہیں ہو سکا: ${e.message}', 'Could not save the account: ${e.message}');
       } catch (e) {
         throw _netError(e);
       }
