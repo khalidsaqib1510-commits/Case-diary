@@ -107,6 +107,18 @@ class _LoginScreenState extends State<LoginScreen> {
             decoration: InputDecoration(labelText: t('اپنا 6 ہندسوں کا PIN', 'Your 6 digit PIN')),
           ),
           FilledButton(onPressed: _send, child: Text(t('لاگ ان کریں', 'Sign in'))),
+          const SizedBox(height: 16),
+          Text(t('ابھی اکاؤنٹ نہیں بنایا؟', 'No account yet?'), textAlign: TextAlign.center),
+          OutlinedButton(
+            onPressed: () => Navigator.pushReplacement(
+                context, MaterialPageRoute(builder: (_) => const SignupScreen(role: Role.client))),
+            child: Text(t('نیا اکاؤنٹ بنائیں (عوام / کلائنٹ)', 'Create a new account (Public / Client)')),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pushReplacement(
+                context, MaterialPageRoute(builder: (_) => const SignupScreen(role: Role.lawyer))),
+            child: Text(t('نیا اکاؤنٹ بنائیں (وکیل)', 'Create a new account (Lawyer)')),
+          ),
         ] else if (sent) ...[
           OtpHint(),
           TextField(
