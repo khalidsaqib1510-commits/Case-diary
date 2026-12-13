@@ -1,0 +1,74 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'admin.dart';
+import 'auth.dart';
+import 'client.dart';
+import 'common.dart';
+import 'lawyer.dart';
+import 'models.dart';
+import 'store.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Store.I.load();
+  runApp(const CaseDiaryApp());
+}
+
+class CaseDiaryApp extends StatelessWidget {
+  const CaseDiaryApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Store.I,
+      builder: (context, _) {
+        final s = Store.I;
+        return MaterialApp(
+          title: t('کیس ڈائری', 'Case Diary'),
+          debugShowCheckedModeBanner: false,
+          locale: Locale(s.lang),
+          supportedLocales: const [Locale('ur'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: ThemeData(
+            fontFamily: s.en ? 'NotoSans' : 'Naskh',
+            fontFamilyFallback: const ['Naskh', 'NotoSans'],
+            colorScheme: ColorScheme.fromSeed(seedColor: brand, primary: brand),
+            scaffoldBackgroundColor: const Color(0xFFF3F5F8),
+            appBarTheme: const AppBarTheme(backgroundColor: brand, foregroundColor: Colors.white),
+            cardTheme: CardThemeData(
+              color: Colors.white,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Color(0xFFDDE3EA))),
+            ),
+            inputDecorationTheme: const InputDecorationTheme(
+              border: OutlineInputBorder(),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+            ),
+          ),
+          home: const Root(),
+        );
+      },
+    );
+  }
+}
+
+/// Sends each signed-in user to their own interface.
+class Root extends StatelessWidget {
+  const Root({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final me = Store.I.me;
+    if (me == null) return const WelcomeScreen();
+    switch (me.role) {
+      case Role.lawyer:
+        return me.approved ? const LawyerHome() : const PendingApproval();
+      case Role.client:
+        return const ClientHome();
+      case Role.admin:
+        return const AdminHome();
+    }
+  }
+}

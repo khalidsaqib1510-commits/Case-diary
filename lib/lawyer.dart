@@ -1,0 +1,682 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'auth.dart';
+import 'common.dart';
+import 'models.dart';
+import 'store.dart';
+
+class LawyerHome extends StatefulWidget {
+  const LawyerHome({super.key});
+  @override
+  State<LawyerHome> createState() => _LawyerHomeState();
+}
+
+class _LawyerHomeState extends State<LawyerHome> {
+  int tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final reqs = Store.I.accessRequests().length;
+    final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
+    return Scaffold(
+      appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: const [LangButton()]),
+      body: pages[tab],
+      floatingActionButton: tab < 2
+          ? FloatingActionButton.extended(
+              onPressed: () => openCaseForm(context, null),
+              icon: const Icon(Icons.add),
+              label: Text(t('نیا مقدمہ', 'New case')),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: [
+          NavigationDestination(icon: const Icon(Icons.today), label: t('روزانہ لسٹ', 'Daily list')),
+          NavigationDestination(icon: const Icon(Icons.list_alt), label: t('تمام مقدمات', 'All cases')),
+          NavigationDestination(
+              icon: Badge(isLabelVisible: reqs > 0, label: Text('$reqs'), child: const Icon(Icons.how_to_reg)),
+              label: t('درخواستیں', 'Requests')),
+          NavigationDestination(icon: const Icon(Icons.settings), label: t('ترتیبات', 'Settings')),
+        ],
+      ),
+    );
+  }
+}
+
+void openCase(BuildContext context, CaseRec c) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => CaseDetail(caseId: c.id)));
+
+void openCaseForm(BuildContext context, CaseRec? c) =>
+    Navigator.push(context, MaterialPageRoute(builder: (_) => CaseForm(existing: c)));
+
+// ---------------- daily cause list ----------------
+
+class DailyList extends StatefulWidget {
+  const DailyList({super.key});
+  @override
+  State<DailyList> createState() => _DailyListState();
+}
+
+class _DailyListState extends State<DailyList> {
+  String date = today();
+
+  @override
+  Widget build(BuildContext context) {
+    final td = today();
+    final mine = Store.I.myCases();
+    final list = mine.where((c) => !c.closed && c.next == date).toList()
+      ..sort((a, b) => courtText(a).compareTo(courtText(b)));
+    final overdue = mine.where((c) => !c.closed && c.next.isNotEmpty && c.next.compareTo(td) < 0).toList()
+      ..sort((a, b) => a.next.compareTo(b.next));
+    final label = date == td ? t('آج', 'Today') : date == addDays(td, 1) ? t('کل', 'Tomorrow') : dayName(date);
+
+    final children = <Widget>[
+      Row(children: [
+        IconButton.filledTonal(onPressed: () => setState(() => date = addDays(date, -1)), icon: const Icon(Icons.chevron_left)),
+        Expanded(
+          child: TextButton(
+            onPressed: () async {
+              final d = await pickDate(context, date);
+              if (d != null) setState(() => date = d);
+            },
+            child: Text('$label  ${showDate(date)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          ),
+        ),
+        IconButton.filledTonal(onPressed: () => setState(() => date = addDays(date, 1)), icon: const Icon(Icons.chevron_right)),
+      ]),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Text(t('اس دن کی پیشیاں (${list.length})', 'Hearings on this day (${list.length})'),
+            style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+      ),
+      if (list.isEmpty) Empty(t('اس دن کوئی پیشی نہیں۔', 'No hearings on this day.')),
+    ];
+    String? lastCourt;
+    for (final c in list) {
+      final ct = courtText(c);
+      if (ct != lastCourt) {
+        children.add(Padding(padding: const EdgeInsets.fromLTRB(4, 6, 4, 2), child: Text(ct, style: TextStyle(color: Colors.grey.shade700))));
+        lastCourt = ct;
+      }
+      children.add(CaseCard(c, showDate_: false, onTap: () => openCase(context, c)));
+    }
+    if (date != td) {
+      children.add(Center(child: TextButton(onPressed: () => setState(() => date = td), child: Text(t('آج پر واپس', 'Back to today')))));
+    }
+    if (overdue.isNotEmpty) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 6),
+        child: Text(t('تاریخ گزر گئی، کاروائی درج نہیں (${overdue.length})', 'Date passed, proceedings not entered (${overdue.length})'),
+            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red.shade700)),
+      ));
+      children.addAll(overdue.map((c) => CaseCard(c, onTap: () => openCase(context, c))));
+    }
+    children.add(const SizedBox(height: 80));
+    return ListView(padding: const EdgeInsets.all(12), children: children);
+  }
+}
+
+// ---------------- all cases on one page ----------------
+
+class AllCases extends StatefulWidget {
+  const AllCases({super.key});
+  @override
+  State<AllCases> createState() => _AllCasesState();
+}
+
+class _AllCasesState extends State<AllCases> {
+  String q = '';
+  String filter = 'open';
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = Store.I.myCases();
+    final open = mine.where((c) => !c.closed).length;
+    final ql = q.trim().toLowerCase();
+    final list = mine.where((c) {
+      if (filter == 'open' && c.closed) return false;
+      if (filter == 'closed' && !c.closed) return false;
+      if (ql.isEmpty) return true;
+      return [c.title, c.caseNo, c.caseYear, c.clientName, c.clientPhone, c.partyA, c.partyB, courtText(c), c.stage]
+          .join(' ')
+          .toLowerCase()
+          .contains(ql);
+    }).toList()
+      ..sort((a, b) {
+        if (a.closed != b.closed) return a.closed ? 1 : -1;
+        return (a.next.isEmpty ? '9' : a.next).compareTo(b.next.isEmpty ? '9' : b.next);
+      });
+
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        child: TextField(
+          decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search), hintText: t('تلاش: عنوان، کیس نمبر، کلائنٹ، عدالت', 'Search title, case no., client, court')),
+          onChanged: (v) => setState(() => q = v),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(children: [
+          for (final f in [('open', t('زیر سماعت', 'Pending')), ('closed', t('نمٹ گئے', 'Disposed')), ('all', t('سب', 'All'))])
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ChoiceChip(label: Text(f.$2), selected: filter == f.$1, onSelected: (_) => setState(() => filter = f.$1)),
+            ),
+          const Spacer(),
+          IconButton(tooltip: t('پوری لسٹ بھیجیں', 'Share full list'), icon: const Icon(Icons.share), onPressed: () => _share(list)),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(t('کل ${mine.length} ، زیر سماعت $open ، دکھائے جا رہے ${list.length}',
+              'Total ${mine.length}, pending $open, showing ${list.length}')),
+        ),
+      ),
+      Expanded(
+        child: list.isEmpty
+            ? Empty(mine.isEmpty
+                ? t('ابھی کوئی مقدمہ درج نہیں۔ نیچے والے بٹن سے نیا مقدمہ شامل کریں۔', 'No cases yet. Add one with the button below.')
+                : t('کچھ نہیں ملا۔', 'Nothing found.'))
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
+                itemCount: list.length,
+                itemBuilder: (_, i) => CaseCard(list[i], full: true, onTap: () => openCase(context, list[i])),
+              ),
+      ),
+    ]);
+  }
+
+  void _share(List<CaseRec> list) {
+    final b = StringBuffer('${t('تمام مقدمات کی لسٹ', 'All cases list')} ${showDate(today())}\n\n');
+    for (var i = 0; i < list.length; i++) {
+      final c = list[i];
+      b.writeln('${i + 1}. ${c.title}');
+      b.writeln('${t('کیس نمبر', 'Case No.')} ${caseNoText(c)} ، ${courtText(c)}');
+      b.writeln('${t('کلائنٹ', 'Client')} ${c.clientName} ${c.clientPhone}');
+      b.writeln(c.closed ? statusText(c.status) : '${t('اگلی پیشی', 'Next hearing')} ${showDate(c.next)}');
+      b.writeln();
+    }
+    openUri('https://wa.me/?text=${Uri.encodeComponent(b.toString())}');
+  }
+}
+
+// ---------------- case detail ----------------
+
+class CaseDetail extends StatelessWidget {
+  final String caseId;
+  const CaseDetail({super.key, required this.caseId});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Store.I,
+      builder: (context, _) {
+        final c = Store.I.caseById(caseId);
+        if (c == null) return const Scaffold();
+        final me = Store.I.me!;
+        final lawyer = Store.I.users.where((u) => u.id == c.lawyerId).firstOrNull;
+        final isOwner = c.lawyerId == me.id;
+        final msg = defaultMsg(c, lawyer?.name ?? '');
+        Widget row(String k, String v) => v.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 120, child: Text(k, style: TextStyle(color: Colors.grey.shade700))),
+                  Expanded(child: Text(v)),
+                ]),
+              );
+        final portal = courtOf(c.courtType).url;
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(c.title.isEmpty ? t('مقدمہ', 'Case') : c.title),
+            actions: [if (isOwner) IconButton(icon: const Icon(Icons.edit), onPressed: () => openCaseForm(context, c))],
+          ),
+          body: ListView(padding: const EdgeInsets.all(12), children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  row(t('کیس نمبر', 'Case No.'), caseNoText(c)),
+                  row(t('فریقین', 'Parties'), [c.partyA, c.partyB].where((e) => e.isNotEmpty).join(t(' بنام ', ' vs '))),
+                  row(t('عدالت', 'Court'), courtText(c)),
+                  row(t('صوبہ', 'Province'), Store.I.en ? provinces[c.province]![1] : provinces[c.province]![0]),
+                  row('FIR', [c.firNo, c.firYear, c.policeStation].where((e) => e.isNotEmpty).join(' / ')),
+                  row(t('دائری کی تاریخ', 'Instituted'), c.institutionDate.isEmpty ? '' : showDate(c.institutionDate)),
+                  row(t('حالت', 'Status'), statusText(c.status)),
+                  row(t('مرحلہ', 'Stage'), c.stage),
+                  row(t('اگلی پیشی', 'Next hearing'), c.next.isEmpty ? '' : '${dayName(c.next)} ${showDate(c.next)}'),
+                  row(t('کلائنٹ', 'Client'), [c.clientName, c.clientPhone].where((e) => e.isNotEmpty).join('  ')),
+                  if (isOwner) row(t('وکیل', 'Lawyer'), lawyer?.name ?? ''),
+                  if (!isOwner) row(t('وکیل', 'Lawyer'), [lawyer?.name ?? '', lawyer?.phone ?? ''].join('  ')),
+                  row(t('نوٹس', 'Notes'), isOwner ? c.notes : ''),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    if (isOwner && c.clientPhone.isNotEmpty) ...[
+                      FilledButton.icon(onPressed: () => callNumber(c.clientPhone), icon: const Icon(Icons.call), label: Text(t('کال', 'Call'))),
+                      FilledButton.icon(
+                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1FA855)),
+                          onPressed: () => whatsapp(c.clientPhone, msg),
+                          icon: const Icon(Icons.chat),
+                          label: const Text('WhatsApp')),
+                      OutlinedButton.icon(onPressed: () => smsTo(c.clientPhone, msg), icon: const Icon(Icons.sms), label: const Text('SMS')),
+                    ],
+                    if (!isOwner && lawyer != null)
+                      FilledButton.icon(onPressed: () => callNumber(lawyer.phone), icon: const Icon(Icons.call), label: Text(t('وکیل کو کال', 'Call lawyer'))),
+                    OutlinedButton.icon(
+                      onPressed: () => openUri(portal.isNotEmpty
+                          ? portal
+                          : 'https://www.google.com/search?q=${Uri.encodeComponent('${c.courtName} ${courtOf(c.courtType).en} case status')}'),
+                      icon: const Icon(Icons.public),
+                      label: Text(t('عدالت کی ویب سائٹ', 'Court website')),
+                    ),
+                  ]),
+                ]),
+              ),
+            ),
+            if (isOwner) ...[
+              const SizedBox(height: 4),
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HearingForm(caseRec: c))),
+                icon: const Icon(Icons.edit_note),
+                label: Text(t('پیشی کی کاروائی درج کریں', 'Record hearing proceedings')),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 6),
+              child: Text('${t('پچھلی پیشیاں', 'Previous hearings')} (${c.history.length})',
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+            ),
+            if (c.history.isEmpty) Empty(t('ابھی کوئی ریکارڈ نہیں۔', 'No record yet.')),
+            for (final h in c.history.reversed)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Expanded(child: Text('${dayName(h.date)} ${showDate(h.date)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                      if (h.stage.isNotEmpty) Tag(h.stage),
+                    ]),
+                    if (h.proceedings.isNotEmpty) Text(h.proceedings),
+                    if (h.judge.isNotEmpty) Text('${t('جج', 'Judge')} ${h.judge}', style: TextStyle(color: Colors.grey.shade700)),
+                    Text('${t('اگلی تاریخ', 'Next date')} ${showDate(h.next)}', style: TextStyle(color: Colors.grey.shade700)),
+                  ]),
+                ),
+              ),
+          ]),
+        );
+      },
+    );
+  }
+}
+
+// ---------------- record a hearing ----------------
+
+class HearingForm extends StatefulWidget {
+  final CaseRec caseRec;
+  const HearingForm({super.key, required this.caseRec});
+  @override
+  State<HearingForm> createState() => _HearingFormState();
+}
+
+class _HearingFormState extends State<HearingForm> {
+  late String date;
+  String next = '';
+  bool closed = false;
+  String status = 'decided';
+  final proc = TextEditingController();
+  final judge = TextEditingController();
+  late final TextEditingController stage;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.caseRec;
+    date = c.next.isNotEmpty && c.next.compareTo(today()) <= 0 ? c.next : today();
+    stage = TextEditingController(text: c.stage);
+  }
+
+  Future<void> _save() async {
+    if (next.isEmpty && !closed) return toast(context, t('اگلی تاریخ لکھیں یا مقدمہ نمٹ گیا چنیں', 'Enter next date or mark the case disposed'));
+    if (next.isNotEmpty && next.compareTo(date) <= 0) return toast(context, t('اگلی تاریخ پیشی کے بعد کی ہو', 'Next date must be after the hearing'));
+    final c = widget.caseRec;
+    if (closed) c.status = status;
+    await Store.I.addHearing(
+        c, Hearing(date: date, proceedings: proc.text.trim(), stage: stage.text.trim(), next: closed ? '' : next, judge: judge.text.trim()),
+        closed: closed);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(t('پیشی کی کاروائی', 'Hearing proceedings'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        DateField(label: t('پیشی کی تاریخ', 'Hearing date'), value: date, onChanged: (v) => setState(() => date = v)),
+        const SizedBox(height: 12),
+        TextField(controller: proc, maxLines: 3, decoration: InputDecoration(labelText: t('حکم / کاروائی', 'Order / proceedings'))),
+        const SizedBox(height: 12),
+        StageField(controller: stage),
+        const SizedBox(height: 12),
+        TextField(controller: judge, decoration: InputDecoration(labelText: t('جج کا نام', 'Judge'))),
+        const SizedBox(height: 12),
+        if (!closed) DateField(label: t('اگلی تاریخ پیشی', 'Next hearing date'), value: next, onChanged: (v) => setState(() => next = v)),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(t('مقدمہ ختم ہو گیا', 'Case concluded')),
+          value: closed,
+          onChanged: (v) => setState(() => closed = v),
+        ),
+        if (closed)
+          DropdownButtonFormField<String>(
+            initialValue: status,
+            decoration: InputDecoration(labelText: t('حالت', 'Status')),
+            items: [for (final s in caseStatuses.skip(1)) DropdownMenuItem(value: s, child: Text(statusText(s)))],
+            onChanged: (v) => setState(() => status = v!),
+          ),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: _save, child: Text(t('محفوظ کریں', 'Save'))),
+      ]),
+    );
+  }
+}
+
+class DateField extends StatelessWidget {
+  final String label, value;
+  final ValueChanged<String> onChanged;
+  const DateField({super.key, required this.label, required this.value, required this.onChanged});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: () async {
+          final d = await pickDate(context, value);
+          if (d != null) onChanged(d);
+        },
+        child: InputDecorator(
+          decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.calendar_month)),
+          child: Text(value.isEmpty ? t('تاریخ چنیں', 'Pick a date') : '${dayName(value)} ${showDate(value)}'),
+        ),
+      );
+}
+
+class StageField extends StatelessWidget {
+  final TextEditingController controller;
+  const StageField({super.key, required this.controller});
+  @override
+  Widget build(BuildContext context) {
+    final opts = Store.I.en ? stagesEn : stagesUr;
+    return TextField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: t('مرحلہ / پیشی کا مقصد', 'Stage / purpose'),
+        suffixIcon: PopupMenuButton<String>(
+          icon: const Icon(Icons.arrow_drop_down),
+          onSelected: (v) => controller.text = v,
+          itemBuilder: (_) => [for (final o in opts) PopupMenuItem(value: o, child: Text(o))],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- add / edit case ----------------
+
+class CaseForm extends StatefulWidget {
+  final CaseRec? existing;
+  const CaseForm({super.key, this.existing});
+  @override
+  State<CaseForm> createState() => _CaseFormState();
+}
+
+class _CaseFormState extends State<CaseForm> {
+  late CaseRec c;
+  final ctl = <String, TextEditingController>{};
+  bool allowClient = false;
+
+  static const textFields = [
+    'title', 'partyA', 'partyB', 'district', 'courtName', 'caseCategory', 'caseNo', 'caseYear',
+    'firNo', 'firYear', 'policeStation', 'clientName', 'clientPhone', 'clientCnic', 'stage', 'notes',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    c = widget.existing ?? Store.I.newCase();
+    final j = c.toJson();
+    for (final f in textFields) {
+      ctl[f] = TextEditingController(text: '${j[f] ?? ''}');
+    }
+    ctl['clientCnic']!.text = showCnic(c.clientCnic);
+    allowClient = c.clientCnic.isNotEmpty && c.allowedCnics.contains(c.clientCnic);
+  }
+
+  TextEditingController f(String k) => ctl[k]!;
+
+  Future<void> _save() async {
+    final title = f('title').text.trim(), no = f('caseNo').text.trim();
+    if (title.isEmpty && no.isEmpty) return toast(context, t('عنوان یا کیس نمبر لکھیں', 'Enter a title or case number'));
+    final cnicRaw = f('clientCnic').text.trim();
+    final cnic = cleanCnic(cnicRaw);
+    if (cnicRaw.isNotEmpty && cnic.isEmpty) return toast(context, t('کلائنٹ کا شناختی کارڈ 13 ہندسوں کا ہو', 'Client CNIC must be 13 digits'));
+    if (allowClient && cnic.isEmpty) return toast(context, t('اجازت کے لیے کلائنٹ کا شناختی کارڈ لکھیں', 'Enter the client CNIC to give access'));
+    final old = c.clientCnic;
+    c
+      ..title = title
+      ..caseNo = no
+      ..partyA = f('partyA').text.trim()
+      ..partyB = f('partyB').text.trim()
+      ..district = f('district').text.trim()
+      ..courtName = f('courtName').text.trim()
+      ..caseCategory = f('caseCategory').text.trim()
+      ..caseYear = f('caseYear').text.trim()
+      ..firNo = f('firNo').text.trim()
+      ..firYear = f('firYear').text.trim()
+      ..policeStation = f('policeStation').text.trim()
+      ..clientName = f('clientName').text.trim()
+      ..clientPhone = f('clientPhone').text.replaceAll(RegExp(r'[^0-9+]'), '')
+      ..clientCnic = cnic
+      ..stage = f('stage').text.trim()
+      ..notes = f('notes').text;
+    if (c.title.isEmpty && c.partyA.isNotEmpty) c.title = '${c.partyA}${c.partyB.isNotEmpty ? t(' بنام ', ' vs ') + c.partyB : ''}';
+    c.allowedCnics.remove(old);
+    if (allowClient && cnic.isNotEmpty) {
+      c.allowedCnics.remove(cnic);
+      c.allowedCnics.add(cnic);
+    }
+    c.closed = c.status != 'pending';
+    await Store.I.saveCase(c);
+    if (!mounted) return;
+    toast(context, t('محفوظ ہو گیا', 'Saved'));
+    Navigator.pop(context);
+    if (widget.existing == null) openCase(context, c);
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        content: Text(t('کیا یہ مقدمہ مکمل حذف کر دیں؟', 'Delete this case completely?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t('نہیں', 'No'))),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t('حذف کریں', 'Delete'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await Store.I.deleteCase(c);
+    if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tf(String k, String label, {String? hint, TextInputType? kb, bool ltr = false, int lines = 1}) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+            controller: f(k),
+            keyboardType: kb,
+            maxLines: lines,
+            textDirection: ltr ? TextDirection.ltr : null,
+            decoration: InputDecoration(labelText: label, hintText: hint),
+          ),
+        );
+    Widget pair(Widget a, Widget b) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: a),
+          const SizedBox(width: 8),
+          Expanded(flex: 2, child: b),
+        ]);
+    Widget section(String s) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 8),
+        child: Text(s, style: const TextStyle(fontWeight: FontWeight.bold, color: brand)));
+    final isHc = ['lhc', 'shc', 'ihc', 'phc', 'bhc', 'sc'].contains(c.courtType);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.existing == null ? t('نیا مقدمہ', 'New case') : t('مقدمہ میں ترمیم', 'Edit case')),
+        actions: [if (widget.existing != null) IconButton(icon: const Icon(Icons.delete_outline), onPressed: _delete)],
+      ),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        section(t('عدالت', 'Court')),
+        DropdownButtonFormField<String>(
+          initialValue: c.province,
+          decoration: InputDecoration(labelText: t('صوبہ', 'Province')),
+          items: [for (final e in provinces.entries) DropdownMenuItem(value: e.key, child: Text(Store.I.en ? e.value[1] : e.value[0]))],
+          onChanged: (v) => setState(() => c.province = v!),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: c.courtType,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: t('عدالت کی قسم', 'Court type')),
+          items: [for (final k in courts) DropdownMenuItem(value: k.key, child: Text(Store.I.en ? k.en : k.ur))],
+          onChanged: (v) => setState(() => c.courtType = v!),
+        ),
+        const SizedBox(height: 12),
+        tf('district', isHc ? t('بنچ', 'Bench') : t('ضلع / تحصیل', 'District / tehsil'),
+            hint: isHc ? t('مثلاً لاہور، راولپنڈی، ملتان، بہاولپور', 'e.g. Lahore, Rawalpindi, Multan, Bahawalpur') : t('مثلاً لاہور', 'e.g. Lahore')),
+        tf('courtName', t('عدالت / جج کا نام', 'Court / judge name'), hint: t('جیسا عدالت کی ویب سائٹ پر لکھا ہو', 'As written on the court website')),
+        section(t('مقدمہ', 'Case')),
+        tf('caseCategory', t('کیس کی قسم', 'Case type'), hint: t('مثلاً دعویٰ، رٹ پٹیشن، ضمانت، فیملی', 'e.g. Civil Suit, Writ Petition, Bail, Family')),
+        pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),
+        tf('partyA', t('مدعی / درخواست گزار', 'Plaintiff / petitioner')),
+        tf('partyB', t('مدعا علیہ / مسئول علیہ', 'Defendant / respondent')),
+        tf('title', t('عنوان (خالی ہو تو فریقین سے بن جائے گا)', 'Title (built from parties if empty)')),
+        pair(tf('firNo', t('FIR نمبر', 'FIR number'), ltr: true), tf('firYear', t('FIR سال', 'FIR year'), kb: TextInputType.number, ltr: true)),
+        tf('policeStation', t('تھانہ', 'Police station')),
+        DateField(
+            label: t('دائری کی تاریخ', 'Institution date'),
+            value: c.institutionDate,
+            onChanged: (v) => setState(() => c.institutionDate = v)),
+        const SizedBox(height: 12),
+        DateField(label: t('اگلی تاریخ پیشی', 'Next hearing date'), value: c.next, onChanged: (v) => setState(() => c.next = v)),
+        const SizedBox(height: 12),
+        StageField(controller: f('stage')),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: c.status,
+          decoration: InputDecoration(labelText: t('حالت', 'Status')),
+          items: [for (final s in caseStatuses) DropdownMenuItem(value: s, child: Text(statusText(s)))],
+          onChanged: (v) => setState(() => c.status = v!),
+        ),
+        section(t('کلائنٹ', 'Client')),
+        tf('clientName', t('کلائنٹ کا نام', 'Client name')),
+        tf('clientPhone', t('کلائنٹ کا موبائل نمبر', 'Client mobile'), hint: '03001234567', kb: TextInputType.phone, ltr: true),
+        tf('clientCnic', t('کلائنٹ کا شناختی کارڈ', 'Client CNIC'), hint: '35202-1234567-1', kb: TextInputType.number, ltr: true),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(t('کلائنٹ کو ایپ میں یہ مقدمہ دیکھنے کی اجازت', 'Allow the client to view this case in the app')),
+          value: allowClient,
+          onChanged: (v) => setState(() => allowClient = v),
+        ),
+        tf('notes', t('نوٹس (صرف آپ کے لیے)', 'Notes (only you see these)'), lines: 3),
+        FilledButton(onPressed: _save, child: Text(t('محفوظ کریں', 'Save'))),
+        const SizedBox(height: 24),
+      ]),
+    );
+  }
+}
+
+// ---------------- client access requests ----------------
+
+class AccessRequests extends StatelessWidget {
+  const AccessRequests({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final reqs = Store.I.accessRequests();
+    final granted = <(CaseRec, AppUser)>[];
+    for (final c in Store.I.myCases()) {
+      for (final cnic in c.allowedCnics) {
+        final u = Store.I.users.where((u) => u.cnic == cnic).firstOrNull;
+        if (u != null) granted.add((c, u));
+      }
+    }
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      Text(t('کلائنٹس کی درخواستیں', 'Client requests'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+      Text(t('یہ لوگ ایپ میں آپ کا مقدمہ دیکھنا چاہتے ہیں۔ اجازت دیں گے تو وہ صرف وہی مقدمہ اور اس کی پیشیاں دیکھ سکیں گے، آپ کے نوٹس نہیں۔',
+          'These people want to view your case in the app. If allowed, they see only that case and its hearings, not your notes.')),
+      const SizedBox(height: 8),
+      if (reqs.isEmpty) Empty(t('کوئی نئی درخواست نہیں۔', 'No new requests.')),
+      for (final (c, u) in reqs)
+        Card(
+          child: ListTile(
+            title: Text('${u.name}  ·  ${u.phone}'),
+            subtitle: Text('${c.title}\n${t('کیس نمبر', 'Case No.')} ${caseNoText(c)}  ·  ${t('شناختی کارڈ', 'CNIC')} ${showCnic(u.cnic)}'),
+            isThreeLine: true,
+            trailing: FilledButton(onPressed: () => Store.I.allowClient(c, u.cnic, true), child: Text(t('اجازت دیں', 'Allow'))),
+          ),
+        ),
+      const SizedBox(height: 12),
+      Text(t('جنہیں اجازت دی ہوئی ہے', 'People with access'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+      if (granted.isEmpty) Empty(t('ابھی کسی کو اجازت نہیں دی۔', 'No one has access yet.')),
+      for (final (c, u) in granted)
+        Card(
+          child: ListTile(
+            title: Text(u.name),
+            subtitle: Text(c.title),
+            trailing: TextButton(onPressed: () => Store.I.allowClient(c, u.cnic, false), child: Text(t('اجازت واپس', 'Revoke'))),
+          ),
+        ),
+    ]);
+  }
+}
+
+// ---------------- settings ----------------
+
+class LawyerSettings extends StatelessWidget {
+  const LawyerSettings({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.I;
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      const AccountCard(),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t('پیشی کی یاد دہانی', 'Hearing reminders'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int>(
+              initialValue: s.remindDays,
+              decoration: InputDecoration(labelText: t('کتنے دن پہلے', 'How many days before')),
+              items: [
+                DropdownMenuItem(value: 1, child: Text(t('ایک دن پہلے', '1 day before'))),
+                DropdownMenuItem(value: 2, child: Text(t('دو دن پہلے', '2 days before'))),
+                DropdownMenuItem(value: 12, child: Text(t('دو دن اور ایک دن پہلے دونوں', 'Both 2 days and 1 day before'))),
+              ],
+              onChanged: (v) => s.setRemindDays(v!),
+            ),
+            const SizedBox(height: 8),
+            Text(
+                t('اگلے مرحلے میں کلائنٹ کو server سے خودکار کال اور SMS جائیں گے، چاہے آپ کا فون بند ہو۔',
+                    'In the next phase the server will call and SMS your clients automatically, even if your phone is off.'),
+                style: TextStyle(color: Colors.grey.shade700)),
+          ]),
+        ),
+      ),
+      Center(child: Text(t('کیس ڈائری ورژن 1.0 آزمائشی', 'Case Diary version 1.0 test'), style: TextStyle(color: Colors.grey.shade600))),
+    ]);
+  }
+}

@@ -1,0 +1,332 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'common.dart';
+import 'models.dart';
+import 'store.dart';
+
+/// First screen: choose language, then sign in or create one of the account types.
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget roleButton(Role r, IconData icon, String title, String sub) => Card(
+          child: ListTile(
+            leading: Icon(icon, color: brand, size: 32),
+            title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text(sub),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SignupScreen(role: r))),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: const [LangButton()]),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const SizedBox(height: 8),
+        Icon(Icons.gavel, size: 64, color: brand),
+        const SizedBox(height: 8),
+        Text(t('مقدمات کی ڈائری اور پیشی کی یاد دہانی', 'Case diary and hearing reminders'),
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+        const SizedBox(height: 20),
+        FilledButton.icon(
+          icon: const Icon(Icons.login),
+          label: Text(t('لاگ ان کریں', 'Sign in')),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+        ),
+        const SizedBox(height: 20),
+        Text(t('نیا اکاؤنٹ بنائیں', 'Create a new account'), style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        roleButton(Role.lawyer, Icons.work_outline, t('وکیل', 'Lawyer'),
+            t('اپنے مقدمات، کلائنٹس اور پیشیوں کا ریکارڈ', 'Your cases, clients and hearings')),
+        roleButton(Role.client, Icons.person_outline, t('عوام / کلائنٹ', 'Public / Client'),
+            t('اپنے مقدمے کی پیشی دیکھیں', 'Follow your own case hearings')),
+        const SizedBox(height: 24),
+        Center(
+          child: TextButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignupScreen(role: Role.admin))),
+            child: Text(t('ایپ ٹیم', 'App team'), style: TextStyle(color: Colors.grey.shade600)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final phone = TextEditingController();
+  final otp = TextEditingController();
+  bool sent = false;
+
+  void _send() {
+    try {
+      Store.I.requestLogin(phone.text);
+      setState(() => sent = true);
+    } on AuthError catch (e) {
+      toast(context, t(e.ur, e.en));
+    }
+  }
+
+  Future<void> _verify() async {
+    try {
+      await Store.I.verifyLogin(phone.text, otp.text);
+      if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+    } on AuthError catch (e) {
+      toast(context, t(e.ur, e.en));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(t('لاگ ان', 'Sign in'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        TextField(
+          controller: phone,
+          enabled: !sent,
+          keyboardType: TextInputType.phone,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(labelText: t('موبائل نمبر', 'Mobile number'), hintText: '03001234567'),
+        ),
+        const SizedBox(height: 12),
+        if (sent) ...[
+          OtpHint(),
+          TextField(
+            controller: otp,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: t('OTP کوڈ', 'OTP code')),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _verify, child: Text(t('تصدیق کریں', 'Verify'))),
+        ] else
+          FilledButton(onPressed: _send, child: Text(t('OTP بھیجیں', 'Send OTP'))),
+      ]),
+    );
+  }
+}
+
+/// Until a real SMS provider is connected, the test OTP is shown on screen.
+class OtpHint extends StatelessWidget {
+  const OtpHint({super.key});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(t('آزمائشی ورژن میں OTP ہمیشہ $demoOtp ہے', 'In this test version the OTP is always $demoOtp'),
+            style: TextStyle(color: Colors.orange.shade800)),
+      );
+}
+
+class SignupScreen extends StatefulWidget {
+  final Role role;
+  const SignupScreen({super.key, required this.role});
+  @override
+  State<SignupScreen> createState() => _SignupScreenState();
+}
+
+class _SignupScreenState extends State<SignupScreen> {
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final cnic = TextEditingController();
+  final license = TextEditingController();
+  final council = TextEditingController();
+  final code = TextEditingController();
+  final otp = TextEditingController();
+  bool sent = false;
+  bool terms = false;
+  bool callConsent = false;
+
+  String get title => switch (widget.role) {
+        Role.lawyer => t('وکیل کا اکاؤنٹ', 'Lawyer account'),
+        Role.client => t('عوام / کلائنٹ کا اکاؤنٹ', 'Public / client account'),
+        Role.admin => t('ایپ ٹیم کا اکاؤنٹ', 'App team account'),
+      };
+
+  void _send() {
+    if (!terms) return toast(context, t('آگے بڑھنے کے لیے شرائط منظور کریں', 'Please accept the terms to continue'));
+    if (!callConsent) return toast(context, t('یاد دہانی کی کال اور SMS کی اجازت دیں', 'Please allow reminder calls and SMS'));
+    try {
+      Store.I.checkSignup(
+          role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text, license: license.text, code: code.text);
+      setState(() => sent = true);
+    } on AuthError catch (e) {
+      toast(context, t(e.ur, e.en));
+    }
+  }
+
+  Future<void> _verify() async {
+    try {
+      await Store.I.signup(
+          role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text,
+          license: license.text, barCouncil: council.text, otp: otp.text);
+      if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+    } on AuthError catch (e) {
+      toast(context, t(e.ur, e.en));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget field(TextEditingController c, String label, {String? hint, bool ltr = false, TextInputType? kb}) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextField(
+            controller: c,
+            enabled: !sent,
+            keyboardType: kb,
+            textDirection: ltr ? TextDirection.ltr : null,
+            decoration: InputDecoration(labelText: label, hintText: hint),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(title)),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        field(name, t('پورا نام', 'Full name')),
+        field(phone, t('موبائل نمبر (اسی پر OTP آئے گا)', 'Mobile number (OTP is sent here)'),
+            hint: '03001234567', ltr: true, kb: TextInputType.phone),
+        field(cnic, t('شناختی کارڈ نمبر', 'CNIC number'), hint: '35202-1234567-1', ltr: true, kb: TextInputType.number),
+        if (widget.role == Role.lawyer) ...[
+          field(license, t('بار لائسنس نمبر', 'Bar licence number')),
+          field(council, t('بار کونسل / بار ایسوسی ایشن', 'Bar council / association'), hint: t('مثلاً پنجاب بار کونسل', 'e.g. Punjab Bar Council')),
+        ],
+        if (widget.role == Role.admin) field(code, t('ٹیم کوڈ', 'Team code'), ltr: true, kb: TextInputType.number),
+        Text(t('ایک شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔', 'Only one account per CNIC.'),
+            style: TextStyle(color: Colors.grey.shade700)),
+        if (widget.role == Role.lawyer)
+          Text(t('وکیل کا اکاؤنٹ ایپ ٹیم کی منظوری کے بعد کھلے گا۔', 'Lawyer accounts open after approval by the app team.'),
+              style: TextStyle(color: Colors.grey.shade700)),
+        const SizedBox(height: 8),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: callConsent,
+          onChanged: sent ? null : (v) => setState(() => callConsent = v!),
+          title: Text(t('میں اجازت دیتا ہوں کہ پیشی کی یاد دہانی کے لیے میرے دیے گئے نمبروں پر خودکار کال اور SMS کی جائیں',
+              'I allow automatic reminder calls and SMS to the numbers I give for hearings')),
+        ),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: terms,
+          onChanged: sent ? null : (v) => setState(() => terms = v!),
+          title: Text(t('میں نے شرائط و ضوابط اور رازداری کی پالیسی پڑھ لی ہے اور منظور کرتا ہوں', 'I have read and accept the terms and privacy policy')),
+          subtitle: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TermsScreen())),
+              child: Text(t('شرائط پڑھیں', 'Read the terms')),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (sent) ...[
+          const OtpHint(),
+          TextField(
+            controller: otp,
+            keyboardType: TextInputType.number,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: t('OTP کوڈ', 'OTP code')),
+          ),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: _verify, child: Text(t('اکاؤنٹ بنائیں', 'Create account'))),
+          TextButton(onPressed: () => setState(() => sent = false), child: Text(t('معلومات بدلیں', 'Edit details'))),
+        ] else
+          FilledButton(onPressed: _send, child: Text(t('OTP بھیجیں', 'Send OTP'))),
+      ]),
+    );
+  }
+}
+
+/// Shown to a lawyer until the app team approves the account.
+class PendingApproval extends StatelessWidget {
+  const PendingApproval({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final me = Store.I.me!;
+    return Scaffold(
+      appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: const [LangButton()]),
+      body: ListView(padding: const EdgeInsets.all(24), children: [
+        const Icon(Icons.hourglass_top, size: 56, color: brand),
+        const SizedBox(height: 12),
+        Text(t('${me.name} صاحب، آپ کا اکاؤنٹ بن گیا ہے۔', 'Your account has been created, ${me.name}.'),
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+        const SizedBox(height: 8),
+        Text(
+            t('ایپ ٹیم آپ کا بار لائسنس ${me.license} جانچ کر اکاؤنٹ کی منظوری دے گی۔ منظوری کے بعد آپ مقدمات درج کر سکیں گے۔',
+                'The app team will check your bar licence ${me.license} and approve your account. You can add cases after approval.'),
+            textAlign: TextAlign.center),
+        const SizedBox(height: 24),
+        OutlinedButton(onPressed: () => Store.I.logout(), child: Text(t('لاگ آؤٹ', 'Sign out'))),
+      ]),
+    );
+  }
+}
+
+/// Account card used on settings screens.
+class AccountCard extends StatelessWidget {
+  const AccountCard({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final me = Store.I.me!;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(me.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          Text('${t('موبائل', 'Mobile')} ${me.phone}'),
+          Text('${t('شناختی کارڈ', 'CNIC')} ${showCnic(me.cnic)}'),
+          if (me.role == Role.lawyer) Text('${t('بار لائسنس', 'Bar licence')} ${me.license}'),
+          const SizedBox(height: 8),
+          Row(children: [
+            OutlinedButton(onPressed: () => Store.I.setLang(Store.I.en ? 'ur' : 'en'), child: Text(Store.I.en ? 'اردو' : 'English')),
+            const SizedBox(width: 8),
+            OutlinedButton(onPressed: () => Store.I.logout(), child: Text(t('لاگ آؤٹ', 'Sign out'))),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+
+/// Terms, privacy and the phone permissions the app asks for, with the reason for each.
+class TermsScreen extends StatelessWidget {
+  const TermsScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final items = Store.I.en
+        ? const [
+            ('Use of the app', 'Case Diary is a record keeping and reminder tool. Court records remain the official source; always confirm dates with the court.'),
+            ('Your data', 'Your name, mobile number, CNIC and case records are stored securely on our server and are used only to run the app. They are never sold.'),
+            ('Clients', 'A lawyer may only enter a client\'s details with that client\'s consent. A client sees a case only when its lawyer allows it.'),
+            ('One account per CNIC', 'Each CNIC can have only one account. Accounts with false details will be closed.'),
+            ('Reminder calls and SMS', 'By signing up you agree that the app may call and send SMS reminders to the numbers you provide, before each hearing.'),
+            ('Paid plans', 'Paid features and their prices are shown in the app before you pay.'),
+            ('Phone permissions', 'Notifications: to alert you before hearings. Phone and SMS apps open only when you tap Call, WhatsApp or SMS yourself. The app does not read your contacts, messages or call log.'),
+          ]
+        : const [
+            ('ایپ کا استعمال', 'کیس ڈائری ریکارڈ رکھنے اور یاد دہانی کا ذریعہ ہے۔ سرکاری ریکارڈ عدالت کا ہی ہے، تاریخ ہمیشہ عدالت سے بھی تصدیق کریں۔'),
+            ('آپ کا ڈیٹا', 'آپ کا نام، موبائل نمبر، شناختی کارڈ اور مقدمات کا ریکارڈ ہمارے server پر محفوظ رہتا ہے اور صرف ایپ چلانے کے لیے استعمال ہوتا ہے۔ یہ کسی کو بیچا نہیں جاتا۔'),
+            ('کلائنٹس', 'وکیل کلائنٹ کی معلومات اس کی رضامندی سے ہی درج کرے۔ کلائنٹ کوئی مقدمہ صرف تب دیکھ سکتا ہے جب اس کا وکیل اجازت دے۔'),
+            ('ایک شناختی کارڈ، ایک اکاؤنٹ', 'ہر شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔ غلط معلومات والے اکاؤنٹ بند کر دیے جائیں گے۔'),
+            ('یاد دہانی کی کال اور SMS', 'اکاؤنٹ بنا کر آپ اجازت دیتے ہیں کہ ہر پیشی سے پہلے آپ کے دیے گئے نمبروں پر ایپ کی طرف سے کال اور SMS آئیں۔'),
+            ('پیسوں والے پیکج', 'پیسوں والی سہولتیں اور ان کی قیمت ادائیگی سے پہلے ایپ میں دکھائی جائیں گی۔'),
+            ('فون کی اجازتیں', 'نوٹیفکیشن کی اجازت پیشی سے پہلے الارم کے لیے۔ کال، WhatsApp اور SMS صرف تب کھلتے ہیں جب آپ خود بٹن دبائیں۔ ایپ آپ کے contacts، میسج یا کال لاگ نہیں پڑھتی۔'),
+          ];
+    return Scaffold(
+      appBar: AppBar(title: Text(t('شرائط و ضوابط', 'Terms and conditions'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        for (final (h, b) in items) ...[
+          Text(h, style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+          Padding(padding: const EdgeInsets.only(bottom: 12, top: 2), child: Text(b)),
+        ],
+        Text(t('یہ آزمائشی متن ہے، ایپ store پر جانے سے پہلے وکیل سے جانچ کروا کر حتمی بنایا جائے گا۔',
+            'This is draft text; it will be finalised with legal review before store release.'),
+            style: TextStyle(color: Colors.grey.shade600)),
+      ]),
+    );
+  }
+}
