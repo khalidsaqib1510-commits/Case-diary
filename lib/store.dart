@@ -238,6 +238,21 @@ class Store extends ChangeNotifier {
 
   Future<void> deleteSender(String id) async => _db.from('senders').delete().eq('id', id);
 
+  // ---------------- announcements (admin, server mode) ----------------
+
+  Future<int> audienceCount(Map<String, dynamic> audience) async =>
+      (await _db.rpc('audience_count', params: {'aud': audience}) as num).toInt();
+
+  Future<void> sendBroadcast(Map<String, dynamic> audience, String message, {required bool sms, required bool call}) async {
+    await _db.rpc('send_broadcast', params: {'aud': audience, 'msg': message, 'want_sms': sms, 'want_call': call});
+  }
+
+  Future<List<Map<String, dynamic>>> listBroadcasts() async {
+    if (!serverMode) return [];
+    final rows = await _db.from('broadcasts').select().order('created_at', ascending: false).limit(50);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   /// All reminders of the last [days] days (admin report). Empty in demo mode.
   Future<List<Map<String, dynamic>>> reminderReport({int days = 30}) async {
     if (!serverMode) return [];

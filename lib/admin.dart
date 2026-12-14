@@ -27,7 +27,15 @@ class _AdminHomeState extends State<AdminHome> {
       if (serverMode) const SendersPage(),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(t('ایپ ٹیم', 'App team')), actions: const [LangButton()]),
+      appBar: AppBar(title: Text(t('ایپ ٹیم', 'App team')), actions: [
+        if (serverMode)
+          IconButton(
+            tooltip: t('اعلان بھیجیں', 'Send announcement'),
+            icon: const Icon(Icons.campaign),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastPage())),
+          ),
+        const LangButton(),
+      ]),
       body: pages[tab],
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
@@ -458,6 +466,147 @@ class _SenderFormState extends State<SenderForm> {
             style: TextStyle(color: Colors.grey.shade700)),
         gap,
         FilledButton(onPressed: save, child: Text(t('محفوظ کریں', 'Save'))),
+      ]),
+    );
+  }
+}
+
+/// App team announcements: write one Urdu message and send it as SMS and/or a spoken call
+/// to everyone, lawyers, public, a city, a court, or chosen people.
+class BroadcastPage extends StatefulWidget {
+  const BroadcastPage({super.key});
+  @override
+  State<BroadcastPage> createState() => _BroadcastPageState();
+}
+
+class _BroadcastPageState extends State<BroadcastPage> {
+  String to = 'all';
+  final value = TextEditingController();
+  final msg = TextEditingController();
+  final picked = <String>{};
+  bool sms = true, call = false, busy = false;
+  late Future<List<Map<String, dynamic>>> past = Store.I.listBroadcasts();
+
+  Map<String, dynamic> get audience => {'to': to, 'value': value.text.trim(), 'ids': picked.toList()};
+
+  static const audiences = {
+    'all': ['سب', 'Everyone'],
+    'lawyers': ['تمام وکلاء', 'All lawyers'],
+    'clients': ['تمام عوام / کلائنٹس', 'All public / clients'],
+    'city': ['کسی شہر کے لوگ', 'People in a city'],
+    'court': ['کسی عدالت کے وکلاء اور کلائنٹس', 'Lawyers and clients of a court'],
+    'users': ['خاص افراد', 'Chosen people'],
+  };
+
+  Future<void> send() async {
+    if (msg.text.trim().length < 2) return toast(context, t('پیغام لکھیں', 'Write the message'));
+    if (!sms && !call) return toast(context, t('SMS یا کال میں سے کم از کم ایک چنیں', 'Choose SMS or call'));
+    setState(() => busy = true);
+    try {
+      final n = await Store.I.audienceCount(audience);
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(t('اعلان بھیجیں؟', 'Send announcement?')),
+          content: Text(t('یہ پیغام $n نمبروں پر ${[if (sms) 'SMS', if (call) 'کال'].join(' اور ')} کی صورت میں جائے گا۔ ہر SMS اور کال کا خرچ آئے گا۔',
+              'This goes to $n numbers as ${[if (sms) 'SMS', if (call) 'a call'].join(' and ')}. Each SMS and call costs money.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('واپس', 'Back'))),
+            FilledButton(onPressed: n == 0 ? null : () => Navigator.pop(c, true), child: Text(t('بھیجیں', 'Send'))),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await Store.I.sendBroadcast(audience, msg.text.trim(), sms: sms, call: call);
+      if (!mounted) return;
+      toast(context, t('اعلان قطار میں لگ گیا، ایک دو منٹ میں جانا شروع ہو جائے گا', 'Queued, sending starts within a minute or two'));
+      msg.clear();
+      setState(() => past = Store.I.listBroadcasts());
+    } catch (e) {
+      if (mounted) toast(context, t('نہیں بھیجا جا سکا، server پر phase6.sql چلانا باقی ہو سکتا ہے', 'Could not send; phase6.sql may not be run yet') + '\n$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = Store.I.users.where((u) => u.role != Role.admin).toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(t('اعلان بھیجیں', 'Send announcement'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        DropdownButtonFormField<String>(
+          initialValue: to,
+          decoration: InputDecoration(labelText: t('کس کو', 'To whom')),
+          items: [for (final e in audiences.entries) DropdownMenuItem(value: e.key, child: Text(t(e.value[0], e.value[1])))],
+          onChanged: (v) => setState(() => to = v!),
+        ),
+        if (to == 'city' || to == 'court') ...[
+          const SizedBox(height: 12),
+          TextField(
+              controller: value,
+              decoration: InputDecoration(
+                  labelText: to == 'city' ? t('شہر کا نام', 'City') : t('عدالت یا ضلع کا نام', 'Court or district name'))),
+        ],
+        if (to == 'users') ...[
+          const SizedBox(height: 8),
+          Text(t('${picked.length} افراد چنے گئے', '${picked.length} chosen'), style: TextStyle(color: Colors.grey.shade700)),
+          SizedBox(
+            height: 220,
+            child: ListView(children: [
+              for (final u in people)
+                CheckboxListTile(
+                  dense: true,
+                  value: picked.contains(u.id),
+                  onChanged: (v) => setState(() => v == true ? picked.add(u.id) : picked.remove(u.id)),
+                  title: Text(u.name),
+                  subtitle: Text('${u.role == Role.lawyer ? t('وکیل', 'Lawyer') : t('عوام', 'Public')}  ·  ${u.phone}  ·  ${u.city}'),
+                ),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 12),
+        TextField(
+          controller: msg,
+          maxLines: 5,
+          maxLength: 600,
+          decoration: InputDecoration(
+              labelText: t('پیغام (اردو میں)', 'Message (Urdu)'),
+              hintText: t('مثلاً عید مبارک، یا ایپ کی نئی سہولت کی اطلاع', 'e.g. Eid greetings or news about the app')),
+        ),
+        CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: sms,
+            onChanged: (v) => setState(() => sms = v!),
+            title: const Text('SMS')),
+        CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: call,
+            onChanged: (v) => setState(() => call = v!),
+            title: Text(t('کال، پیغام کمپیوٹر کی اردو آواز میں سنایا جائے گا', 'Call, the message is read out in an Urdu voice'))),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+            onPressed: busy ? null : send, icon: const Icon(Icons.send), label: Text(t('آگے', 'Next'))),
+        _head(t('پچھلے اعلانات', 'Past announcements')),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: past,
+          builder: (context, snap) {
+            final rows = snap.data ?? [];
+            if (rows.isEmpty) return Empty(t('ابھی کوئی اعلان نہیں', 'No announcements yet'));
+            return Column(children: [
+              for (final r in rows)
+                Card(
+                  child: ListTile(
+                    title: Text(r['message'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${showDate((r['created_at'] ?? '').toString().split('T').first)}  ·  '
+                        '${t(audiences[r['audience']?['to']]?[0] ?? '', audiences[r['audience']?['to']]?[1] ?? '')}  ·  '
+                        '${t('بھیجے', 'Sent')} ${r['sent']}/${r['total']}  ·  ${t('ناکام', 'Failed')} ${r['failed']}'),
+                  ),
+                ),
+            ]);
+          },
+        ),
       ]),
     );
   }
