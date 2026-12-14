@@ -81,6 +81,7 @@ AppUser _userFromRow(Map<String, dynamic> r) => AppUser.fromJson({
       'license': r['license'] ?? '', 'barCouncil': r['bar_council'] ?? '',
       'city': r['city'] ?? '', 'profession': r['profession'] ?? '', 'approved': r['approved'] == true,
       'created': (r['created_at'] ?? '').toString().split('T').first,
+      'barId': r['bar_id'] ?? '', 'status': r['status'] ?? 'active', 'statusNote': r['status_note'] ?? '',
     });
 
 /// All app data. Demo mode keeps it on the device; server mode reads and writes
@@ -152,6 +153,9 @@ class Store extends ChangeNotifier {
       loading = false;
       return notifyListeners();
     }
+    try {
+      await listBars(force: _bars.isEmpty);
+    } catch (_) {} // the bar tables exist once phase7.sql has run
     final cs = await _db.from('cases').select().order('next_date');
     cases = (cs as List).map((r) => _caseFromRow(Map<String, dynamic>.from(r))).toList();
     final fs = await _db.from('follows').select();
@@ -237,6 +241,117 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> deleteSender(String id) async => _db.from('senders').delete().eq('id', id);
+
+  // ---------------- bar councils (server mode) ----------------
+
+  List<Map<String, dynamic>> _bars = [];
+
+  /// Approved bars of all of Pakistan, plus any the signed-in person added. Readable before sign-in.
+  Future<List<Map<String, dynamic>>> listBars({bool force = false}) async {
+    if (!serverMode) return [];
+    if (_bars.isEmpty || force) {
+      final rows = await _db.from('bars').select('id,name_en,name_ur,province,district,kind,approved,monthly_free').order('kind').order('name_en');
+      _bars = List<Map<String, dynamic>>.from(rows);
+    }
+    return _bars;
+  }
+
+  Map<String, dynamic>? barById(String id) => _bars.where((b) => b['id'] == id).firstOrNull;
+  String barName(Map<String, dynamic>? b) => b == null ? '' : (en ? b['name_en'] : (b['name_ur'] ?? b['name_en'])).toString();
+
+  Future<String> addBar(String name, String district, String province) async {
+    final id = await _db.rpc('add_bar', params: {'p_name': name, 'p_district': district, 'p_province': province}) as String;
+    await listBars(force: true);
+    return id;
+  }
+
+  Future<void> setMyBar(String barId) async {
+    final b = barById(barId);
+    await _db.from('profiles').update({'bar_id': barId, 'bar_council': b?['name_en'] ?? ''}).eq('id', currentId!);
+    await refresh();
+  }
+
+  /// My posts and requests in bars (president, GS, office-bearer).
+  Future<List<Map<String, dynamic>>> myBarRoles() async {
+    if (!serverMode || currentId == null) return [];
+    final rows = await _db.from('bar_roles').select().eq('user_id', currentId!).inFilter('status', ['pending', 'approved'])
+        .order('created_at');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<String> uploadLetter(Uint8List bytes, String ext) async {
+    final path = '$currentId/${DateTime.now().millisecondsSinceEpoch}.$ext';
+    await _db.storage.from('bar-letters').uploadBinary(path, bytes);
+    return path;
+  }
+
+  Future<void> applyBarRole(String barId, String role, String letterPath, String note) =>
+      _db.rpc('apply_bar_role', params: {'p_bar': barId, 'p_role': role, 'p_letter': letterPath, 'p_note': note});
+
+  Future<List<Map<String, dynamic>>> barMembers(String barId) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('bar_member_names', params: {'p_bar': barId}) as List);
+
+  Future<List<Map<String, dynamic>>> barOfficers(String barId) async => List<Map<String, dynamic>>.from(
+      await _db.from('bar_roles').select().eq('bar_id', barId).eq('status', 'approved').order('created_at'));
+
+  Future<void> addBarOfficer(String barId, String phone, String role, String title) => _db.rpc('add_bar_officer',
+      params: {'p_bar': barId, 'p_phone': cleanPhone(phone), 'p_role': role, 'p_title': title});
+
+  Future<void> removeBarRole(String id) => _db.rpc('remove_bar_role', params: {'p_id': id});
+
+  Future<Map<String, dynamic>> barAudience(String barId, {String day = ''}) async =>
+      Map<String, dynamic>.from(await _db.rpc('bar_audience', params: {'p_bar': barId, 'p_day': day}) as Map);
+
+  Future<void> barSend(String barId, String msg, {required bool sms, required bool call}) =>
+      _db.rpc('bar_send', params: {'p_bar': barId, 'msg': msg, 'want_sms': sms, 'want_call': call});
+
+  Future<void> barStrike(String barId, String day, String msg, {required bool cancel, bool call = false}) => _db.rpc('bar_strike',
+      params: {'p_bar': barId, 'p_day': day, 'msg': msg, 'p_cancel': cancel, 'want_call': call});
+
+  Future<List<Map<String, dynamic>>> listStrikes(String barId) async => List<Map<String, dynamic>>.from(await _db
+      .from('strikes').select().eq('bar_id', barId).gte('day', addDays(today(), -30)).order('day', ascending: false));
+
+  Future<void> reportAccount(String barId, String userId, String reason) =>
+      _db.rpc('report_account', params: {'p_bar': barId, 'p_user': userId, 'p_reason': reason});
+
+  Future<List<Map<String, dynamic>>> myReports() async => List<Map<String, dynamic>>.from(
+      await _db.from('account_reports').select().eq('reported_by', currentId!).order('created_at', ascending: false));
+
+  Future<void> withdrawReport(String id) => _db.rpc('withdraw_report', params: {'p_id': id});
+
+  // app team
+  Future<List<Map<String, dynamic>>> barRoleRequests() async => List<Map<String, dynamic>>.from(
+      await _db.from('bar_roles').select().eq('status', 'pending').order('created_at'));
+
+  Future<List<Map<String, dynamic>>> allBarHeads() async => List<Map<String, dynamic>>.from(await _db
+      .from('bar_roles').select().eq('status', 'approved').inFilter('role', ['president', 'gs']).order('created_at'));
+
+  Future<String> letterUrl(String path) => _db.storage.from('bar-letters').createSignedUrl(path, 600);
+
+  Future<void> decideBarRole(String id, bool ok) async {
+    await _db.rpc('decide_bar_role', params: {'p_id': id, 'p_ok': ok});
+    await refresh();
+  }
+
+  Future<List<Map<String, dynamic>>> openReports() async => List<Map<String, dynamic>>.from(
+      await _db.from('account_reports').select().eq('status', 'open').order('created_at'));
+
+  Future<void> setAccountStatus(String userId, String status, {int days = 0, String note = ''}) async {
+    await _db.rpc('set_account_status', params: {'p_user': userId, 'p_status': status, 'p_days': days, 'p_note': note});
+    await refresh();
+  }
+
+  Future<List<Map<String, dynamic>>> unapprovedBars() async =>
+      List<Map<String, dynamic>>.from(await _db.from('bars').select().eq('approved', false).order('created_at'));
+
+  Future<void> approveBar(String id, bool ok) async {
+    if (ok) {
+      await _db.from('bars').update({'approved': true}).eq('id', id);
+    } else {
+      await _db.from('bars').delete().eq('id', id);
+    }
+    await listBars(force: true);
+  }
 
   // ---------------- announcements (admin, server mode) ----------------
 
@@ -336,7 +451,7 @@ class Store extends ChangeNotifier {
 
   /// [code] is the OTP in demo mode, the new PIN in server mode.
   Future<AppUser> signup({required Role role, required String name, required String phone, required String cnic,
-      String license = '', String barCouncil = '', String city = '', String profession = '', required String code}) async {
+      String license = '', String barCouncil = '', String barId = '', String city = '', String profession = '', required String code}) async {
     if (serverMode) {
       if (!RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
       try {
@@ -368,6 +483,7 @@ class Store extends ChangeNotifier {
           'license': license.trim(), 'bar_council': barCouncil.trim(),
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
           'city': city.trim(), 'profession': profession.trim(),
+          if (barId.isNotEmpty) 'bar_id': barId,
         });
       } on AuthError {
         rethrow;
@@ -385,7 +501,7 @@ class Store extends ChangeNotifier {
     final u = AppUser(
       id: uuid(), role: role, name: name.trim(), phone: cleanPhone(phone), cnic: cleanCnic(cnic),
       license: license.trim(), barCouncil: barCouncil.trim(), city: city.trim(), profession: profession.trim(),
-      approved: role != Role.lawyer, created: today(),
+      approved: true, created: today(), barId: barId,
     );
     users.add(u);
     currentId = u.id;

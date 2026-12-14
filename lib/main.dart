@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'admin.dart';
 import 'auth.dart';
+import 'bar.dart';
 import 'client.dart';
 import 'common.dart';
 import 'lawyer.dart';
@@ -63,7 +64,7 @@ class Root extends StatelessWidget {
         listenable: Store.I,
         // The key makes the whole screen rebuild when the language or the user changes.
         builder: (context, _) => KeyedSubtree(
-          key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}'),
+          key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'),
           child: _screen(),
         ),
       );
@@ -71,6 +72,7 @@ class Root extends StatelessWidget {
   Widget _screen() {
     final me = Store.I.me;
     if (me == null) return const WelcomeScreen();
+    if (me.status != 'active' && me.role != Role.admin) return SuspendedPage(me: me);
     switch (me.role) {
       case Role.lawyer:
         return me.approved ? const LawyerHome() : const PendingApproval();

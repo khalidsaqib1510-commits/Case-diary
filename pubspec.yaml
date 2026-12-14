@@ -41,6 +41,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   supabase_flutter: ^2.18.5
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

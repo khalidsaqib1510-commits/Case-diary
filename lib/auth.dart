@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'bar.dart';
 import 'common.dart';
 import 'models.dart';
 import 'store.dart';
@@ -169,6 +170,7 @@ class _SignupScreenState extends State<SignupScreen> {
   bool busy = false;
   bool terms = false;
   bool callConsent = false;
+  Map<String, dynamic>? bar;
 
   String get title => switch (widget.role) {
         Role.lawyer => t('وکیل کا اکاؤنٹ', 'Lawyer account'),
@@ -177,6 +179,9 @@ class _SignupScreenState extends State<SignupScreen> {
       };
 
   Future<void> _send() async {
+    if (serverMode && widget.role == Role.lawyer && bar == null) {
+      return toast(context, t('اپنی بار ایسوسی ایشن چنیں', 'Choose your bar association'));
+    }
     if (!terms) return toast(context, t('آگے بڑھنے کے لیے شرائط منظور کریں', 'Please accept the terms to continue'));
     if (!callConsent) return toast(context, t('یاد دہانی کی کال اور SMS کی اجازت دیں', 'Please allow reminder calls and SMS'));
     setState(() => busy = true);
@@ -199,7 +204,8 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       await Store.I.signup(
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text,
-          license: license.text, barCouncil: council.text, city: city.text,
+          license: license.text, barCouncil: bar == null ? council.text : '${bar!['name_en']}', barId: bar?['id'] ?? '',
+          city: city.text,
           profession: widget.role == Role.lawyer ? t('وکیل', 'Lawyer') : profession.text, code: otp.text);
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthError catch (e) {
@@ -232,13 +238,28 @@ class _SignupScreenState extends State<SignupScreen> {
         if (widget.role == Role.client) field(profession, t('پیشہ', 'Profession'), hint: t('مثلاً کاروبار، ملازمت، زمیندار', 'e.g. business, job, farmer')),
         if (widget.role == Role.lawyer) ...[
           field(license, t('بار لائسنس نمبر', 'Bar licence number')),
-          field(council, t('بار کونسل / بار ایسوسی ایشن', 'Bar council / association'), hint: t('مثلاً پنجاب بار کونسل', 'e.g. Punjab Bar Council')),
+          if (!serverMode)
+            field(council, t('بار کونسل / بار ایسوسی ایشن', 'Bar council / association'), hint: t('مثلاً پنجاب بار کونسل', 'e.g. Punjab Bar Council'))
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.account_balance),
+                label: Text(bar == null ? t('اپنی بار ایسوسی ایشن چنیں', 'Choose your bar association') : Store.I.barName(bar)),
+                onPressed: sent
+                    ? null
+                    : () async {
+                        final b = await pickBar(context);
+                        if (b != null) setState(() => bar = b);
+                      },
+              ),
+            ),
         ],
         if (widget.role == Role.admin) field(code, t('ٹیم کوڈ', 'Team code'), ltr: true, kb: TextInputType.number),
         Text(t('ایک شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔', 'Only one account per CNIC.'),
             style: TextStyle(color: Colors.grey.shade700)),
         if (widget.role == Role.lawyer)
-          Text(t('وکیل کا اکاؤنٹ ایپ ٹیم کی منظوری کے بعد کھلے گا۔', 'Lawyer accounts open after approval by the app team.'),
+          Text(t('آپ کا نام آپ کی بار کے صدر کی فہرست میں نظر آئے گا۔', 'Your name will appear in your bar president\'s list.'),
               style: TextStyle(color: Colors.grey.shade700)),
         const SizedBox(height: 8),
         CheckboxListTile(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
+import 'bar.dart';
 import 'common.dart';
 import 'models.dart';
 import 'store.dart';
@@ -652,6 +653,16 @@ class LawyerSettings extends StatelessWidget {
     final s = Store.I;
     return ListView(padding: const EdgeInsets.all(12), children: [
       const AccountCard(),
+      if (serverMode)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.account_balance),
+            title: Text(t('بار کونسل', 'Bar council')),
+            subtitle: Text(s.barName(s.barById(s.me?.barId ?? '')).isEmpty ? (s.me?.barCouncil ?? '') : s.barName(s.barById(s.me!.barId))),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BarPage())),
+          ),
+        ),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(12),

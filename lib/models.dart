@@ -17,6 +17,9 @@ class AppUser {
   String profession;
   bool approved; // lawyers need admin approval
   String created;
+  String barId; // the lawyer's bar association (server mode)
+  String status; // active, suspended or blocked (set by the app team)
+  String statusNote;
 
   AppUser({
     required this.id,
@@ -30,17 +33,22 @@ class AppUser {
     this.profession = '',
     this.approved = false,
     this.created = '',
+    this.barId = '',
+    this.status = 'active',
+    this.statusNote = '',
   });
 
   Map<String, dynamic> toJson() => {
         'id': id, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic,
         'license': license, 'barCouncil': barCouncil, 'city': city, 'profession': profession, 'approved': approved, 'created': created,
+        'barId': barId, 'status': status, 'statusNote': statusNote,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] ?? '', role: roleFrom(j['role'] ?? ''), name: j['name'] ?? '',
         phone: j['phone'] ?? '', cnic: j['cnic'] ?? '', license: j['license'] ?? '',
         barCouncil: j['barCouncil'] ?? '', city: j['city'] ?? '', profession: j['profession'] ?? '', approved: j['approved'] == true, created: j['created'] ?? '',
+        barId: j['barId'] ?? '', status: j['status'] ?? 'active', statusNote: j['statusNote'] ?? '',
       );
 }
 

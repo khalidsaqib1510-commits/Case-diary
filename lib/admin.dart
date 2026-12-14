@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
+import 'bar.dart';
 import 'common.dart';
 import 'models.dart';
 import 'store.dart';
@@ -25,6 +26,7 @@ class _AdminHomeState extends State<AdminHome> {
       const _Search(),
       const _Report(),
       if (serverMode) const SendersPage(),
+      if (serverMode) const AdminBars(),
     ];
     return Scaffold(
       appBar: AppBar(title: Text(t('ایپ ٹیم', 'App team')), actions: [
@@ -48,6 +50,7 @@ class _AdminHomeState extends State<AdminHome> {
           NavigationDestination(icon: const Icon(Icons.search), label: t('تلاش', 'Search')),
           NavigationDestination(icon: const Icon(Icons.insights), label: t('رپورٹ', 'Report')),
           if (serverMode) NavigationDestination(icon: const Icon(Icons.cell_tower), label: t('SMS اور کال', 'SMS & calls')),
+          if (serverMode) NavigationDestination(icon: const Icon(Icons.account_balance), label: t('بار', 'Bars')),
         ],
       ),
     );
