@@ -222,6 +222,21 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // ---------------- sender accounts (admin, server mode) ----------------
+
+  Future<List<Map<String, dynamic>>> listSenders() async {
+    if (!serverMode) return [];
+    final rows = await _db.from('senders').select().order('kind').order('priority');
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  Future<void> saveSender(Map<String, dynamic> row) async {
+    if (row['id'] == null) row.remove('id');
+    await _db.from('senders').upsert(row);
+  }
+
+  Future<void> deleteSender(String id) async => _db.from('senders').delete().eq('id', id);
+
   /// Reminders the server sent for my clients (newest first). Empty in demo mode.
   Future<List<Map<String, dynamic>>> recentReminders() async {
     if (!serverMode) return [];

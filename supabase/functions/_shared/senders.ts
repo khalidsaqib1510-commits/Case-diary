@@ -1,26 +1,16 @@
-// Sends SMS and voice calls through whichever provider is configured in the
-// function's secrets (Supabase > Edge Functions > Secrets). No secret lives in code.
+// Sends SMS and calls through the sender accounts the admin adds in the app (table public.senders).
+// Each sender is an HTTP API of a Pakistani company (SMS gateway, robocall, or a gateway app on a spare phone).
+// The message goes through a sender on the same network as the receiver when there is one
+// (by number prefix, a best guess because numbers can be ported), then any other active sender.
 //
-// SMS, Pakistani gateway (any company with an HTTP API):
-//   SMS_API_URL    e.g. https://example-sms.pk/api/send?key=XXXX&to={to}&text={text}&mask=CaseDiary
-//                  {to} becomes 923001234567, {to0} becomes 03001234567, {text} the message (URL-encoded)
-//   SMS_API_METHOD GET (default) or POST (then SMS_API_BODY is sent, with the same placeholders, JSON-escaped)
-//   SMS_API_HEADERS optional JSON of extra headers, e.g. {"x-api-key":"..."}
-// The same settings work with an SMS gateway app on a spare Android phone with a bundle SIM
-// (for example textbee.dev): SMS_API_METHOD=POST,
-//   SMS_API_URL=https://api.textbee.dev/api/v1/gateway/devices/<device id>/send-sms
-//   SMS_API_HEADERS={"x-api-key":"<key>"}  SMS_API_BODY={"recipients":["+{to}"],"message":"{text}"}
-// SMS or calls through Twilio:
-//   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a Twilio number, +1...)
-//   SMS_VIA=twilio forces Twilio for SMS even when SMS_API_URL is set.
-// Calls through a Pakistani robocall / voice-broadcast company (shows a Pakistani number):
-//   CALL_API_URL   e.g. https://portal.robocall.pk/api/calls?api_key=XXXX&caller_id={to}&voice_id=12&text1={date}
-//                  {to} = 923001234567, {to0} = 03001234567, {date} = hearing date dd-mm-yyyy, {days} = 1 or 2
-//   CALL_API_HEADERS optional JSON of extra headers. When CALL_API_URL is set it is used instead of Twilio.
-// Calls through Twilio (shows a foreign number):
-//   CALL_AUDIO_URL  optional public .mp3 of a recorded Urdu message; otherwise a spoken Hindi/Urdu text is used.
+// Placeholders in url / body: {to} = 923001234567, {to0} = 03001234567, {text} = message,
+// {date} = hearing date dd-mm-yyyy, {days} = 1 or 2. In url they are URL-encoded, in body JSON-escaped.
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-const env = (k: string) => Deno.env.get(k) ?? "";
+export type Kind = "sms" | "call";
+type Sender = {
+  name: string; kind: Kind; network: string; method: string; url: string; body: string; headers: string; priority: number;
+};
 
 export function intl(phone: string): string {
   const d = phone.replace(/\D/g, "");
@@ -29,70 +19,65 @@ export function intl(phone: string): string {
   return d;
 }
 
-export function smsConfigured(): boolean {
-  return env("SMS_API_URL") !== "" || twilioConfigured();
-}
-export function callConfigured(): boolean {
-  return env("CALL_API_URL") !== "" || twilioConfigured();
-}
-export function twilioConfigured(): boolean {
-  return env("TWILIO_ACCOUNT_SID") !== "" && env("TWILIO_AUTH_TOKEN") !== "" && env("TWILIO_FROM") !== "";
-}
-
-async function twilio(path: string, form: Record<string, string>): Promise<string> {
-  const sid = env("TWILIO_ACCOUNT_SID");
-  const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: "Basic " + btoa(`${sid}:${env("TWILIO_AUTH_TOKEN")}`),
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams(form),
-  });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`Twilio ${res.status}: ${body.message ?? ""}`);
-  return body.sid ?? "";
+/** Network by the number's prefix (03XX). Ported numbers keep their old prefix, so this is a guess. */
+export function networkOf(phone: string): string {
+  const p = "0" + intl(phone).slice(2, 5); // e.g. 0300
+  const n = Number(p.slice(1, 3)); // 30..34
+  if (p === "0355") return "scom";
+  if (n === 30 || n === 32) return "jazz";
+  if (n === 31 || p === "0370") return "zong";
+  if (n === 33) return "ufone";
+  if (n === 34) return "telenor";
+  return "any";
 }
 
-export async function sendSms(phone: string, text: string): Promise<string> {
+export async function loadSenders(db: SupabaseClient): Promise<Sender[]> {
+  const { data } = await db.from("senders").select().eq("active", true).order("priority");
+  return (data ?? []) as Sender[];
+}
+
+/** Senders to try for this receiver, best first: same network, then 'any', then the rest. */
+export function pick(senders: Sender[], kind: Kind, phone: string): Sender[] {
+  const net = networkOf(phone);
+  const rank = (s: Sender) => (s.network === net ? 0 : s.network === "any" ? 1 : 2);
+  return senders.filter((s) => s.kind === kind).sort((a, b) => rank(a) - rank(b) || a.priority - b.priority);
+}
+
+async function callApi(s: Sender, vars: Record<string, string>): Promise<string> {
+  const fill = (t: string, esc: (v: string) => string) =>
+    Object.entries(vars).reduce((acc, [k, v]) => acc.replaceAll(`{${k}}`, esc(v)), t);
+  const url = fill(s.url, encodeURIComponent);
+  let headers: Record<string, string> = {};
+  try {
+    headers = JSON.parse(s.headers || "{}");
+  } catch { /* bad JSON: no extra headers */ }
+  const res = s.method === "POST"
+    ? await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: fill(s.body, (v) => JSON.stringify(v).slice(1, -1)),
+    })
+    : await fetch(url, { headers });
+  const out = (await res.text()).slice(0, 300);
+  if (!res.ok) throw new Error(`${s.name} ${res.status}: ${out}`);
+  return out;
+}
+
+/** Tries each suitable sender until one works. Returns which sender was used. */
+export async function deliver(
+  senders: Sender[], kind: Kind, phone: string, vars: { text?: string; date?: string; days?: string },
+): Promise<{ sender: string; ref: string }> {
+  const list = pick(senders, kind, phone);
+  if (!list.length) throw new Error(`no active ${kind} sender`);
   const to = intl(phone);
-  if (env("SMS_API_URL") && env("SMS_VIA") !== "twilio") {
-    const fill = (t: string, esc: (s: string) => string) =>
-      t.replaceAll("{to}", esc(to)).replaceAll("{to0}", esc("0" + to.slice(2))).replaceAll("{text}", esc(text));
-    const method = (env("SMS_API_METHOD") || "GET").toUpperCase();
-    const url = fill(env("SMS_API_URL"), encodeURIComponent);
-    const res = method === "POST"
-      ? await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...JSON.parse(env("SMS_API_HEADERS") || "{}") },
-        body: fill(env("SMS_API_BODY"), (s) => JSON.stringify(s).slice(1, -1)),
-      })
-      : await fetch(url, { headers: JSON.parse(env("SMS_API_HEADERS") || "{}") });
-    const out = (await res.text()).slice(0, 300);
-    if (!res.ok) throw new Error(`SMS ${res.status}: ${out}`);
-    return out;
+  const all = { to, to0: "0" + to.slice(2), text: "", date: "", days: "", ...vars };
+  const errors: string[] = [];
+  for (const s of list) {
+    try {
+      return { sender: s.name, ref: await callApi(s, all) };
+    } catch (e) {
+      errors.push(String(e));
+    }
   }
-  if (twilioConfigured()) return await twilio("Messages.json", { To: "+" + to, From: env("TWILIO_FROM"), Body: text });
-  throw new Error("no SMS provider configured");
-}
-
-const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
-
-export async function placeCall(phone: string, spoken: string, date = "", days = 1): Promise<string> {
-  if (env("CALL_API_URL")) {
-    const to = intl(phone);
-    const url = env("CALL_API_URL").replaceAll("{to}", to).replaceAll("{to0}", "0" + to.slice(2))
-      .replaceAll("{date}", encodeURIComponent(date)).replaceAll("{days}", String(days));
-    const res = await fetch(url, { headers: JSON.parse(env("CALL_API_HEADERS") || "{}") });
-    const out = (await res.text()).slice(0, 300);
-    if (!res.ok) throw new Error(`Call ${res.status}: ${out}`);
-    return out;
-  }
-  if (!twilioConfigured()) throw new Error("no call provider configured");
-  const audio = env("CALL_AUDIO_URL");
-  const say = `<Say language="hi-IN" voice="Google.hi-IN-Standard-A">${xml(spoken)}</Say>`;
-  const twiml = audio
-    ? `<Response><Play>${xml(audio)}</Play>${say}</Response>`
-    : `<Response>${say}<Pause length="1"/>${say}</Response>`;
-  return await twilio("Calls.json", { To: "+" + intl(phone), From: env("TWILIO_FROM"), Twiml: twiml });
+  throw new Error(errors.join(" | ").slice(0, 300));
 }
