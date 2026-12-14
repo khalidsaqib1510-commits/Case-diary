@@ -62,7 +62,7 @@ jobs:
           flutter-version: 3.50.3
       - run: flutter pub get
       - run: flutter build web --release --base-href /Case-diary/ --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: build/web
       - id: deploy
