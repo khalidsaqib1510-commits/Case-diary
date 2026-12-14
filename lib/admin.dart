@@ -6,6 +6,7 @@ import 'court.dart';
 import 'common.dart';
 import 'models.dart';
 import 'store.dart';
+import 'team.dart';
 
 /// App team interface: approve lawyers and see everything.
 class AdminHome extends StatefulWidget {
@@ -21,45 +22,67 @@ class _AdminHomeState extends State<AdminHome> {
   Widget build(BuildContext context) {
     final s = Store.I;
     final pending = s.lawyers.where((u) => !u.approved).toList();
-    final pages = [
-      _Lawyers(pending: pending),
-      _People(users: s.clients, empty: t('ابھی کوئی کلائنٹ نہیں۔', 'No clients yet.')),
-      const _Search(),
-      const _Report(),
-      if (serverMode) const SendersPage(),
-      if (serverMode) const AdminBars(),
+    // each tab shows only if this team member has its permission; the owner has all of them
+    final tabs = <(Widget, NavigationDestination)>[
+      if (s.can('lawyers'))
+        (
+          _Lawyers(pending: pending),
+          NavigationDestination(
+              icon: Badge(isLabelVisible: pending.isNotEmpty, label: Text('${pending.length}'), child: const Icon(Icons.work_outline)),
+              label: t('وکلاء', 'Lawyers'))
+        ),
+      if (s.can('public'))
+        (
+          _People(users: s.clients, empty: t('ابھی کوئی کلائنٹ نہیں۔', 'No clients yet.')),
+          NavigationDestination(icon: const Icon(Icons.people_outline), label: t('عوام', 'Public'))
+        ),
+      if (s.can('search')) (const _Search(), NavigationDestination(icon: const Icon(Icons.search), label: t('تلاش', 'Search'))),
+      if (s.can('report')) (const _Report(), NavigationDestination(icon: const Icon(Icons.insights), label: t('رپورٹ', 'Report'))),
+      if (serverMode && s.isOwner)
+        (const SendersPage(), NavigationDestination(icon: const Icon(Icons.cell_tower), label: t('SMS اور کال', 'SMS & calls'))),
+      if (serverMode && s.can('bars'))
+        (const AdminBars(), NavigationDestination(icon: const Icon(Icons.account_balance), label: t('بار', 'Bars'))),
     ];
+    if (tab >= tabs.length) tab = 0;
+    final title = s.isOwner ? t('ٹیم', 'Team') : (s.teamTitle.isNotEmpty ? s.teamTitle : t('ٹیم', 'Team'));
     return Scaffold(
-      appBar: AppBar(title: Text('${t('ٹیم', 'Team')} $appBuild'), actions: [
-        if (serverMode)
+      appBar: AppBar(title: Text('$title $appBuild'), actions: [
+        if (serverMode && s.can('courts'))
           IconButton(
             tooltip: t('عدالتیں', 'Courts'),
             icon: const Icon(Icons.gavel),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminCourts())),
           ),
-        if (serverMode)
+        if (serverMode && s.can('broadcast'))
           IconButton(
             tooltip: t('اعلان بھیجیں', 'Send announcement'),
             icon: const Icon(Icons.campaign),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastPage())),
           ),
+        if (serverMode && s.isOwner)
+          IconButton(
+            tooltip: t('ٹیم کے ملازمین', 'Team members'),
+            icon: const Icon(Icons.manage_accounts),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamPage())),
+          ),
+        if (!s.isOwner)
+          IconButton(
+            tooltip: t('میرا اپنا اکاؤنٹ', 'My own account'),
+            icon: const Icon(Icons.person_outline),
+            onPressed: () => s.setPersonalView(true),
+          ),
         const LangButton(),
       ]),
-      body: pages[tab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => tab = i),
-        destinations: [
-          NavigationDestination(
-              icon: Badge(isLabelVisible: pending.isNotEmpty, label: Text('${pending.length}'), child: const Icon(Icons.work_outline)),
-              label: t('وکلاء', 'Lawyers')),
-          NavigationDestination(icon: const Icon(Icons.people_outline), label: t('عوام', 'Public')),
-          NavigationDestination(icon: const Icon(Icons.search), label: t('تلاش', 'Search')),
-          NavigationDestination(icon: const Icon(Icons.insights), label: t('رپورٹ', 'Report')),
-          if (serverMode) NavigationDestination(icon: const Icon(Icons.cell_tower), label: t('SMS اور کال', 'SMS & calls')),
-          if (serverMode) NavigationDestination(icon: const Icon(Icons.account_balance), label: t('بار', 'Bars')),
-        ],
-      ),
+      body: tabs.isEmpty
+          ? Empty(t('آپ کے لیے اوپر والے بٹن کھلے ہیں۔ مزید اختیار مالک دے سکتا ہے۔', 'Use the buttons at the top. The owner can give you more sections.'))
+          : tabs[tab].$1,
+      bottomNavigationBar: tabs.length < 2
+          ? null
+          : NavigationBar(
+              selectedIndex: tab,
+              onDestinationSelected: (i) => setState(() => tab = i),
+              destinations: [for (final x in tabs) x.$2],
+            ),
     );
   }
 }

@@ -167,6 +167,7 @@ class Store extends ChangeNotifier {
             id: r['id'], clientId: r['client_id'], courtType: r['court_type'], caseNo: r['case_no'],
             caseYear: r['case_year'] ?? '', created: (r['created_at'] ?? '').toString().split('T').first))
         .toList();
+    await loadMyTeam();
     final role = me!.role;
     if (role == Role.court) {
       try {
@@ -175,7 +176,7 @@ class Store extends ChangeNotifier {
     }
     if (role == Role.lawyer && me!.approved) {
       final rq = await _db.rpc('access_requests') as List;
-      final cnics = <String>{for (final c in cases) ...c.allowedCnics};
+      final cnics = <String>{for (final c in myCases()) ...c.allowedCnics};
       final people = cnics.isEmpty ? [] : await _db.rpc('people_by_cnic', params: {'p_cnics': cnics.toList()}) as List;
       for (final p in people) {
         _addUser(AppUser(id: p['id'], role: Role.client, name: p['name'], phone: p['phone'], cnic: p['cnic'], approved: true));
@@ -190,10 +191,10 @@ class Store extends ChangeNotifier {
       }
     }
     if (role == Role.client) {
-      for (final f in follows) {
+      for (final f in myFollows()) {
         _exists[f.id] = await _db.rpc('case_exists', params: {'p_court': f.courtType, 'p_no': f.caseNo, 'p_year': f.caseYear}) == true;
       }
-      for (final lid in {for (final c in cases) c.lawyerId}) {
+      for (final lid in {for (final c in cases) if (c.allowedCnics.contains(me!.cnic)) c.lawyerId}) {
         final r = await _db.rpc('lawyer_contact', params: {'p_lawyer': lid}) as List;
         if (r.isNotEmpty) _addUser(AppUser(id: lid, role: Role.lawyer, name: r[0]['name'], phone: r[0]['phone'], cnic: '', approved: true));
       }
@@ -626,6 +627,8 @@ class Store extends ChangeNotifier {
 
   Future<void> logout() async {
     currentId = null;
+    personalView = false;
+    teamPerms = {};
     if (serverMode) {
       await _db.auth.signOut();
       users = [];
@@ -637,6 +640,59 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------- app team (owner + employees) ----------------
+
+  /// Sections this user may open in the team page; the owner (role admin) has all of them.
+  Set<String> teamPerms = {};
+  bool teamSuspended = false;
+  String teamTitle = '';
+
+  /// A team member who switched to their own lawyer/client/court screen.
+  bool personalView = false;
+
+  bool get isOwner => me?.role == Role.admin;
+  bool get isTeam => isOwner || teamPerms.isNotEmpty;
+  bool can(String perm) => isOwner || teamPerms.contains(perm);
+
+  static const allPerms = ['lawyers', 'public', 'search', 'report', 'bars', 'courts', 'broadcast'];
+
+  Future<void> loadMyTeam() async {
+    teamPerms = {};
+    teamSuspended = false;
+    teamTitle = '';
+    if (!serverMode || me == null || me!.role == Role.admin) return;
+    try {
+      final r = await _db.rpc('my_team');
+      if (r is Map) {
+        teamPerms = {for (final p in (r['perms'] as List? ?? [])) p.toString()};
+        teamSuspended = r['status'] == 'suspended';
+        teamTitle = (r['title'] ?? '').toString();
+      }
+    } catch (_) {} // my_team exists once phase9.sql has run
+  }
+
+  void setPersonalView(bool v) {
+    personalView = v;
+    notifyListeners();
+  }
+
+  Future<List<Map<String, dynamic>>> teamList() async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('team_list') as List);
+
+  Future<void> teamAdd(String phone, List<String> perms, String preset, String title) => _db.rpc('team_add',
+      params: {'p_phone': cleanPhone(phone), 'p_perms': perms, 'p_preset': preset, 'p_title': title});
+
+  Future<void> teamUpdate(String userId, List<String> perms, String preset, String title, bool active) => _db.rpc('team_update',
+      params: {'p_user': userId, 'p_perms': perms, 'p_preset': preset, 'p_title': title, 'p_status': active ? 'active' : 'suspended'});
+
+  Future<void> teamRemove(String userId) => _db.rpc('team_remove', params: {'p_user': userId});
+
+  Future<List<Map<String, dynamic>>> teamLog({String? actor}) async {
+    var q = _db.from('team_log').select();
+    if (actor != null) q = q.eq('actor', actor);
+    return List<Map<String, dynamic>>.from(await q.order('created_at', ascending: false).limit(300));
+  }
+
   // ---------------- admin ----------------
 
   List<AppUser> get lawyers => users.where((u) => u.role == Role.lawyer).toList();
@@ -644,7 +700,12 @@ class Store extends ChangeNotifier {
 
   Future<void> setApproved(String userId, bool v) async {
     if (serverMode) {
-      await _db.from('profiles').update({'approved': v}).eq('id', userId);
+      try {
+        await _db.rpc('set_lawyer_approved', params: {'p_user': userId, 'p_ok': v});
+      } catch (_) {
+        // before phase9.sql the owner changes the profile directly
+        await _db.from('profiles').update({'approved': v}).eq('id', userId);
+      }
       return refresh();
     }
     users.firstWhere((u) => u.id == userId).approved = v;

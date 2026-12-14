@@ -65,7 +65,8 @@ class Root extends StatelessWidget {
         listenable: Store.I,
         // The key makes the whole screen rebuild when the language or the user changes.
         builder: (context, _) => KeyedSubtree(
-          key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'),
+          key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'
+              '|${Store.I.teamPerms.length}|${Store.I.personalView}'),
           child: _screen(),
         ),
       );
@@ -74,6 +75,15 @@ class Root extends StatelessWidget {
     final me = Store.I.me;
     if (me == null) return const WelcomeScreen();
     if (me.status != 'active' && me.role != Role.admin) return SuspendedPage(me: me);
+    // an app team employee opens the team page first, and can switch to their own account
+    if (me.role != Role.admin && Store.I.isTeam) {
+      if (!Store.I.personalView) return const AdminHome();
+      return _WithTeamBar(child: _home(me));
+    }
+    return _home(me);
+  }
+
+  Widget _home(AppUser me) {
     switch (me.role) {
       case Role.lawyer:
         return me.approved ? const LawyerHome() : const PendingApproval();
@@ -85,4 +95,32 @@ class Root extends StatelessWidget {
         return const CourtHome();
     }
   }
+}
+
+/// A thin bar above a team employee's own screen that leads back to the team page.
+class _WithTeamBar extends StatelessWidget {
+  const _WithTeamBar({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Material(
+          color: Theme.of(context).colorScheme.secondaryContainer,
+          child: SafeArea(
+            bottom: false,
+            child: InkWell(
+              onTap: () => Store.I.setPersonalView(false),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(children: [
+                  const Icon(Icons.badge_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(t('ٹیم کے صفحے پر واپس جائیں', 'Back to the team page'))),
+                  const Icon(Icons.chevron_right, size: 18),
+                ]),
+              ),
+            ),
+          ),
+        ),
+        Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: child)),
+      ]);
 }
