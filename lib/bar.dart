@@ -460,11 +460,10 @@ class _Message extends StatefulWidget {
 
 class _MessageState extends State<_Message> {
   final msg = TextEditingController();
-  bool sms = true, call = false, busy = false;
+  bool sms = false, call = false, busy = false;
 
   Future<void> _send() async {
     if (msg.text.trim().length < 2) return toast(context, t('پیغام لکھیں', 'Write the message'));
-    if (!sms && !call) return toast(context, t('SMS یا کال چنیں', 'Choose SMS or call'));
     setState(() => busy = true);
     try {
       final a = await Store.I.barAudience(widget.barId);
@@ -473,8 +472,8 @@ class _MessageState extends State<_Message> {
         context: context,
         builder: (c) => AlertDialog(
           title: Text(t('بھیجنے کی تصدیق', 'Confirm sending')),
-          content: Text(t('یہ پیغام ${a['count']} نمبروں پر جائے گا۔ اس مہینے کی مفت حد ${a['free']} میں سے ${a['used']} استعمال ہو چکے ہیں۔',
-              'This goes to ${a['count']} numbers. ${a['used']} of this month\'s free ${a['free']} are used.')),
+          content: Text(t('یہ پیغام بار کے سب وکلاء کی ایپ میں مفت نظر آئے گا۔${sms || call ? ' ساتھ ${a['count']} نمبروں پر SMS یا کال جائے گی۔ اس مہینے کی مفت حد ${a['free']} میں سے ${a['used']} استعمال ہو چکے ہیں۔' : ''}',
+              'This shows free in the app of every lawyer of the bar.${sms || call ? ' SMS or calls also go to ${a['count']} numbers. ${a['used']} of this month\'s free ${a['free']} are used.' : ''}')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('واپس', 'Back'))),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('بھیجیں', 'Send'))),

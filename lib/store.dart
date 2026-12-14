@@ -472,8 +472,8 @@ class Store extends ChangeNotifier {
   Future<int> audienceCount(Map<String, dynamic> audience) async =>
       (await _db.rpc('audience_count', params: {'aud': audience}) as num).toInt();
 
-  Future<void> sendBroadcast(Map<String, dynamic> audience, String message, {required bool sms, required bool call}) async {
-    await _db.rpc('send_broadcast', params: {'aud': audience, 'msg': message, 'want_sms': sms, 'want_call': call});
+  Future<void> sendBroadcast(Map<String, dynamic> audience, String message, {required bool sms, required bool call, bool app = false}) async {
+    await _db.rpc('send_broadcast', params: {'aud': audience, 'msg': message, 'want_sms': sms, 'want_call': call, 'want_app': app});
   }
 
   Future<List<Map<String, dynamic>>> listBroadcasts() async {

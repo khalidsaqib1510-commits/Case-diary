@@ -852,14 +852,64 @@ class _AdminCourtsState extends State<AdminCourts> {
   late Future<List<Map<String, dynamic>>> courts = Store.I.listCourts();
   String q = '';
 
+  Future<void> _add() async {
+    final name = TextEditingController(), district = TextEditingController();
+    final seats = TextEditingController(text: '1');
+    Map<String, dynamic>? bar;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text(t('نئی عدالت', 'New court')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: name, decoration: InputDecoration(labelText: t('عدالت کا نام', 'Court name'),
+                  hintText: t('مثلاً سیشن کورٹ لاہور، سول جج کورٹ نمبر 3', 'e.g. Sessions Court Lahore, Civil Judge Court No. 3'))),
+              TextField(controller: district, decoration: InputDecoration(labelText: t('ضلع / تحصیل', 'District / tehsil'))),
+              TextField(controller: seats, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: t('ججوں کی نشستیں', 'Judge seats'))),
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: () async {
+                  final b = await pickBar(c);
+                  if (b != null) set(() => bar = b);
+                },
+                child: Text(bar == null ? t('اس عدالت کی بار چنیں', 'Choose this court\'s bar') : Store.I.barName(bar)),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('واپس', 'Back'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('شامل کریں', 'Add'))),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final id = await Store.I.createCourt(name.text, district.text, '', (bar?['id'] ?? '') == '' ? null : bar!['id']);
+      final n = int.tryParse(seats.text) ?? 1;
+      if (n != 1) await Store.I.setJudgeSeats(id, n);
+      setState(() => courts = Store.I.listCourts());
+    } catch (e) {
+      if (mounted) toast(context, _err(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(t('عدالتیں', 'Courts'))),
+        floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: Text(t('نئی عدالت', 'New court'))),
         body: _future(courts, (List<Map<String, dynamic>> all) {
           final list = all.where((c) => q.isEmpty || '${c['name']} ${c['district']}'.toLowerCase().contains(q)).toList();
           return ListView(padding: const EdgeInsets.all(12), children: [
             TextField(onChanged: (v) => setState(() => q = v.trim().toLowerCase()), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('تلاش', 'Search'))),
             Text(t('کل ${all.length} عدالتیں', '${all.length} courts')),
+            if (all.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(t('ابھی کوئی عدالت نہیں۔ جب جج یا عدالتی عملہ اکاؤنٹ بنا کر اپنی عدالت شامل کرے گا، یا آپ نیچے "نئی عدالت" سے شامل کریں گے، تو یہاں نظر آئے گی۔ کسی عدالت کو دبانے پر اس کی ججوں کی نشستیں، لوگوں کی تصدیق اور ہٹانے کے بٹن کھلتے ہیں۔',
+                    'No courts yet. A court appears here when a judge or court staff joins and adds it, or when you add one with "New court" below. Tap a court to set judge seats, verify or remove people.')),
+              ),
             for (final c in list)
               ListTile(
                 title: Text('${c['name']}'),

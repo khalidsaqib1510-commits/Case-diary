@@ -30,7 +30,7 @@ class _AdminHomeState extends State<AdminHome> {
       if (serverMode) const AdminBars(),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text('${t('ایپ ٹیم', 'App team')}  ·  build-$appBuild'), actions: [
+      appBar: AppBar(title: Text('${t('ٹیم', 'Team')} $appBuild'), actions: [
         if (serverMode)
           IconButton(
             tooltip: t('عدالتیں', 'Courts'),
@@ -494,7 +494,7 @@ class _BroadcastPageState extends State<BroadcastPage> {
   final value = TextEditingController();
   final msg = TextEditingController();
   final picked = <String>{};
-  bool sms = true, call = false, busy = false;
+  bool app = true, sms = false, call = false, busy = false;
   late Future<List<Map<String, dynamic>>> past = Store.I.listBroadcasts();
 
   Map<String, dynamic> get audience => {'to': to, 'value': value.text.trim(), 'ids': picked.toList()};
@@ -510,7 +510,7 @@ class _BroadcastPageState extends State<BroadcastPage> {
 
   Future<void> send() async {
     if (msg.text.trim().length < 2) return toast(context, t('پیغام لکھیں', 'Write the message'));
-    if (!sms && !call) return toast(context, t('SMS یا کال میں سے کم از کم ایک چنیں', 'Choose SMS or call'));
+    if (!app && !sms && !call) return toast(context, t('ایپ، SMS یا کال میں سے کم از کم ایک چنیں', 'Choose app, SMS or call'));
     setState(() => busy = true);
     try {
       final n = await Store.I.audienceCount(audience);
@@ -519,8 +519,8 @@ class _BroadcastPageState extends State<BroadcastPage> {
         context: context,
         builder: (c) => AlertDialog(
           title: Text(t('اعلان بھیجیں؟', 'Send announcement?')),
-          content: Text(t('یہ پیغام $n نمبروں پر ${[if (sms) 'SMS', if (call) 'کال'].join(' اور ')} کی صورت میں جائے گا۔ ہر SMS اور کال کا خرچ آئے گا۔',
-              'This goes to $n numbers as ${[if (sms) 'SMS', if (call) 'a call'].join(' and ')}. Each SMS and call costs money.')),
+          content: Text(t('یہ پیغام $n لوگوں تک ${[if (app) 'ایپ میں نوٹس', if (sms) 'SMS', if (call) 'کال'].join('، ')} کی صورت میں جائے گا۔${sms || call ? ' ہر SMS اور کال کا خرچ آئے گا، ایپ کا نوٹس مفت ہے۔' : ' ایپ کا نوٹس مفت ہے۔'}',
+              'This goes to $n people as ${[if (app) 'an in-app notice', if (sms) 'SMS', if (call) 'a call'].join(', ')}.${sms || call ? ' Each SMS and call costs money; the in-app notice is free.' : ' The in-app notice is free.'}')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('واپس', 'Back'))),
             FilledButton(onPressed: n == 0 ? null : () => Navigator.pop(c, true), child: Text(t('بھیجیں', 'Send'))),
@@ -528,7 +528,7 @@ class _BroadcastPageState extends State<BroadcastPage> {
         ),
       );
       if (ok != true) return;
-      await Store.I.sendBroadcast(audience, msg.text.trim(), sms: sms, call: call);
+      await Store.I.sendBroadcast(audience, msg.text.trim(), sms: sms, call: call, app: app);
       if (!mounted) return;
       toast(context, t('اعلان قطار میں لگ گیا، ایک دو منٹ میں جانا شروع ہو جائے گا', 'Queued, sending starts within a minute or two'));
       msg.clear();
@@ -585,6 +585,11 @@ class _BroadcastPageState extends State<BroadcastPage> {
               labelText: t('پیغام (اردو میں)', 'Message (Urdu)'),
               hintText: t('مثلاً عید مبارک، یا ایپ کی نئی سہولت کی اطلاع', 'e.g. Eid greetings or news about the app')),
         ),
+        CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            value: app,
+            onChanged: (v) => setState(() => app = v!),
+            title: Text(t('ایپ میں نوٹس (مفت)، سب کی ایپ میں گھنٹی والے خانے میں نظر آئے گا', 'In-app notice (free), shows under the bell in everyone\'s app'))),
         CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             value: sms,
