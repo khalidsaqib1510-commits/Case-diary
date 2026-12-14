@@ -42,3 +42,28 @@ jobs:
           name: Case Diary test build ${{ github.run_number }}
           make_latest: true
           files: case-diary.apk
+
+  # Web version for computers and iPhones, served by GitHub Pages at
+  # https://khalidsaqib1510-commits.github.io/Case-diary/ (Pages must be set once to "GitHub Actions" in repo Settings > Pages).
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+      - run: flutter pub get
+      - run: flutter build web --release --base-href /Case-diary/ --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deploy
+        uses: actions/deploy-pages@v4
