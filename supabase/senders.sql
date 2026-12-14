@@ -1,5 +1,10 @@
--- Sender accounts (Pakistani SMS / call companies), managed by the admin from the app.
+-- Admin update: sender accounts (Pakistani SMS / call companies) managed from the app,
+-- city and profession on accounts, spoken call reminders, faster daily runs.
 -- Run once in Supabase > SQL Editor after phase2.sql. Safe to run again.
+
+alter table public.profiles add column if not exists city text not null default '';
+alter table public.profiles add column if not exists profession text not null default '';
+
 create table if not exists public.senders (
   id uuid primary key default gen_random_uuid(),
   name text not null,

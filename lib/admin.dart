@@ -22,7 +22,8 @@ class _AdminHomeState extends State<AdminHome> {
     final pages = [
       _Lawyers(pending: pending),
       _People(users: s.clients, empty: t('ابھی کوئی کلائنٹ نہیں۔', 'No clients yet.')),
-      _Overview(),
+      const _Search(),
+      const _Report(),
       if (serverMode) const SendersPage(),
     ];
     return Scaffold(
@@ -36,7 +37,8 @@ class _AdminHomeState extends State<AdminHome> {
               icon: Badge(isLabelVisible: pending.isNotEmpty, label: Text('${pending.length}'), child: const Icon(Icons.work_outline)),
               label: t('وکلاء', 'Lawyers')),
           NavigationDestination(icon: const Icon(Icons.people_outline), label: t('عوام', 'Public')),
-          NavigationDestination(icon: const Icon(Icons.insights), label: t('خلاصہ', 'Overview')),
+          NavigationDestination(icon: const Icon(Icons.search), label: t('تلاش', 'Search')),
+          NavigationDestination(icon: const Icon(Icons.insights), label: t('رپورٹ', 'Report')),
           if (serverMode) NavigationDestination(icon: const Icon(Icons.cell_tower), label: t('SMS اور کال', 'SMS & calls')),
         ],
       ),
@@ -55,7 +57,7 @@ class _Lawyers extends StatelessWidget {
       return Card(
         child: ListTile(
           title: Text(u.name),
-          subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}\n${t('لائسنس', 'Licence')} ${u.license}  ${u.barCouncil}  ·  ${t('مقدمات', 'Cases')} $n'),
+          subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${u.city}\n${t('لائسنس', 'Licence')} ${u.license}  ${u.barCouncil}  ·  ${t('مقدمات', 'Cases')} $n'),
           isThreeLine: true,
           trailing: u.approved
               ? TextButton(onPressed: () => Store.I.setApproved(u.id, false), child: Text(t('روکیں', 'Suspend')))
@@ -88,29 +90,192 @@ class _People extends StatelessWidget {
           Card(
             child: ListTile(
               title: Text(u.name),
-              subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${t('مقدمات', 'Cases')} ${Store.I.follows.where((f) => f.clientId == u.id).length}'),
+              subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${[u.city, u.profession].where((x) => x.isNotEmpty).join('، ')}'
+                  '  ·  ${t('مقدمات', 'Cases')} ${Store.I.follows.where((f) => f.clientId == u.id).length}'),
             ),
           ),
       ]);
 }
 
-class _Overview extends StatelessWidget {
+/// Network of a Pakistani mobile number by its prefix (a guess: ported numbers keep the old prefix).
+String networkOf(String phone) {
+  final p = cleanPhone(phone);
+  if (p.length < 4) return 'any';
+  if (p.startsWith('0355')) return 'scom';
+  final n = int.tryParse(p.substring(1, 3)) ?? 0;
+  if (n == 30 || n == 32) return 'jazz';
+  if (n == 31 || p.startsWith('0370')) return 'zong';
+  if (n == 33) return 'ufone';
+  if (n == 34) return 'telenor';
+  return 'any';
+}
+
+Widget _stat(String label, Object v) => Card(
+      child: ListTile(
+          dense: true,
+          title: Text(label),
+          trailing: Text('$v', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: brand))),
+    );
+
+Widget _head(String text) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 4),
+      child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+    );
+
+/// Totals: accounts, cases, numbers by network, and reminder calls and SMS of the last 30 days.
+class _Report extends StatefulWidget {
+  const _Report();
+  @override
+  State<_Report> createState() => _ReportState();
+}
+
+class _ReportState extends State<_Report> {
+  late Future<List<Map<String, dynamic>>> rem = Store.I.reminderReport();
+
   @override
   Widget build(BuildContext context) {
     final s = Store.I;
     final td = today();
     final upcoming = s.cases.where((c) => !c.closed && c.next.isNotEmpty && c.next.compareTo(td) >= 0 && c.next.compareTo(addDays(td, 2)) <= 0).length;
-    Widget stat(String label, int v) => Card(
-          child: ListTile(title: Text(label), trailing: Text('$v', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: brand))),
-        );
+
+    // every public number the app knows: public accounts and client numbers in cases
+    final numbers = <String>{
+      for (final u in s.clients) cleanPhone(u.phone),
+      for (final c in s.cases) cleanPhone(c.clientPhone),
+    }..remove('');
+    final byNet = <String, int>{};
+    for (final n in numbers) {
+      byNet.update(networkOf(n), (v) => v + 1, ifAbsent: () => 1);
+    }
+
+    return RefreshIndicator(
+      onRefresh: () async {
+        await s.refresh();
+        setState(() => rem = s.reminderReport());
+      },
+      child: ListView(padding: const EdgeInsets.all(12), children: [
+        _head(t('خلاصہ', 'Overview')),
+        _stat(t('وکلاء', 'Lawyers'), s.lawyers.length),
+        _stat(t('عوام / کلائنٹس', 'Public / clients'), s.clients.length),
+        _stat(t('کل مقدمات', 'Total cases'), s.cases.length),
+        _stat(t('زیر سماعت مقدمات', 'Pending cases'), s.cases.where((c) => !c.closed).length),
+        _stat(t('اگلے دو دن کی پیشیاں', 'Hearings in the next 2 days'), upcoming),
+        _head(t('عوامی نمبر نیٹ ورک کے حساب سے (${numbers.length})', 'Public numbers by network (${numbers.length})')),
+        for (final e in byNet.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+          _stat(e.key == 'any' ? t('نامعلوم', 'Unknown') : _networks[e.key]![1], e.value),
+        Text(t('نیٹ ورک نمبر کے شروع کے ہندسوں سے اندازہ ہے، منتقل شدہ نمبر غلط گنے جا سکتے ہیں۔', 'Network is guessed from the prefix; ported numbers may be counted wrong.'),
+            style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: rem,
+          builder: (context, snap) {
+            if (!snap.hasData) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+            final rows = snap.data!;
+            int count(String kind, String status) => rows.where((r) => r['kind'] == kind && r['status'] == status).length;
+            final bySender = <String, int>{};
+            final byDay = <String, List<int>>{};
+            for (final r in rows) {
+              if (r['status'] == 'sent') bySender.update(r['sender_name'] ?? '', (v) => v + 1, ifAbsent: () => 1);
+              final day = (r['created_at'] ?? '').toString().split('T').first;
+              final d = byDay.putIfAbsent(day, () => [0, 0, 0]);
+              if (r['status'] == 'sent') {
+                d[r['kind'] == 'call' ? 0 : 1]++;
+              } else {
+                d[2]++;
+              }
+            }
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _head(t('یاد دہانیاں، پچھلے 30 دن', 'Reminders, last 30 days')),
+              _stat(t('کالیں گئیں', 'Calls placed'), count('call', 'sent')),
+              _stat(t('SMS گئے', 'SMS sent'), count('sms', 'sent')),
+              _stat(t('ناکام', 'Failed'), rows.where((r) => r['status'] == 'failed').length),
+              _stat(t('کمپنی نہ ہونے سے رکے', 'Held, no provider'), rows.where((r) => r['status'] == 'skipped').length),
+              if (bySender.isNotEmpty) _head(t('اکاؤنٹ کے حساب سے', 'By account')),
+              for (final e in bySender.entries) _stat(e.key.isEmpty ? '-' : e.key, e.value),
+              if (byDay.isNotEmpty) _head(t('دن کے حساب سے (کال / SMS / ناکام)', 'By day (calls / SMS / failed)')),
+              for (final e in byDay.entries)
+                Card(child: ListTile(dense: true, title: Text(showDate(e.key)), trailing: Text('${e.value[0]} / ${e.value[1]} / ${e.value[2]}'))),
+              Text(t('کال اٹھائی گئی یا نہیں، یہ کال والی کمپنی جڑنے کے بعد اس کی رپورٹ سے شامل ہوگا۔', 'Whether a call was answered will be added from the call company\'s report once connected.'),
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+            ]);
+          },
+        ),
+        const SizedBox(height: 12),
+        const AccountCard(),
+      ]),
+    );
+  }
+}
+
+/// Search everything the app holds: lawyers, public users and cases, by name, city, profession,
+/// court, case title or lawyer name.
+class _Search extends StatefulWidget {
+  const _Search();
+  @override
+  State<_Search> createState() => _SearchState();
+}
+
+class _SearchState extends State<_Search> {
+  String q = '';
+  String what = 'cases';
+
+  bool hit(List<String> fields) => q.isEmpty || fields.any((f) => f.toLowerCase().contains(q));
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.I;
+    String lawyerName(String id) => s.users.where((u) => u.id == id).firstOrNull?.name ?? '';
+    final List<Widget> results;
+    if (what == 'cases') {
+      final list = s.cases.where((c) => hit([c.title, c.courtName, c.district, c.caseNo, c.partyA, c.partyB, c.clientName,
+            c.clientPhone, lawyerName(c.lawyerId), c.history.isEmpty ? '' : c.history.last.judge])).toList();
+      results = [
+        Text(t('${list.length} مقدمات', '${list.length} cases'), style: TextStyle(color: Colors.grey.shade700)),
+        for (final c in list)
+          Card(
+            child: ListTile(
+              title: Text(c.title.isNotEmpty ? c.title : '${c.partyA} / ${c.partyB}'),
+              subtitle: Text('${c.courtName} ${c.district}  ·  ${t('وکیل', 'Lawyer')} ${lawyerName(c.lawyerId)}\\n'
+                  '${t('کلائنٹ', 'Client')} ${c.clientName} ${c.clientPhone}  ·  ${t('اگلی پیشی', 'Next')} ${c.next.isEmpty ? '-' : showDate(c.next)}'),
+              isThreeLine: true,
+            ),
+          ),
+      ];
+    } else {
+      final role = what == 'lawyers' ? Role.lawyer : Role.client;
+      final list = s.users.where((u) => u.role == role && hit([u.name, u.phone, u.cnic, u.city, u.profession, u.license, u.barCouncil])).toList();
+      results = [
+        Text(t('${list.length} افراد', '${list.length} people'), style: TextStyle(color: Colors.grey.shade700)),
+        for (final u in list)
+          Card(
+            child: ListTile(
+              title: Text(u.name),
+              subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}\\n'
+                  '${[u.city, u.profession, if (u.role == Role.lawyer) '${t('لائسنس', 'Licence')} ${u.license} ${u.barCouncil}'].where((x) => x.trim().isNotEmpty).join('  ·  ')}'),
+              isThreeLine: true,
+              trailing: Text(networkOf(u.phone) == 'any' ? '' : _networks[networkOf(u.phone)]![1]),
+            ),
+          ),
+      ];
+    }
     return ListView(padding: const EdgeInsets.all(12), children: [
-      stat(t('وکلاء', 'Lawyers'), s.lawyers.length),
-      stat(t('عوام / کلائنٹس', 'Public / clients'), s.clients.length),
-      stat(t('کل مقدمات', 'Total cases'), s.cases.length),
-      stat(t('زیر سماعت مقدمات', 'Pending cases'), s.cases.where((c) => !c.closed).length),
-      stat(t('اگلے دو دن کی پیشیاں (کال جائے گی)', 'Hearings in next 2 days (calls due)'), upcoming),
-      const SizedBox(height: 12),
-      const AccountCard(),
+      TextField(
+        decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: t('نام، شہر، پیشہ، عدالت، کیس یا وکیل', 'Name, city, profession, court, case or lawyer')),
+        onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+      ),
+      const SizedBox(height: 8),
+      SegmentedButton<String>(
+        segments: [
+          ButtonSegment(value: 'cases', label: Text(t('مقدمات', 'Cases'))),
+          ButtonSegment(value: 'lawyers', label: Text(t('وکلاء', 'Lawyers'))),
+          ButtonSegment(value: 'public', label: Text(t('عوام', 'Public'))),
+        ],
+        selected: {what},
+        onSelectionChanged: (v) => setState(() => what = v.first),
+      ),
+      const SizedBox(height: 8),
+      ...results,
     ]);
   }
 }

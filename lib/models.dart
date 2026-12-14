@@ -13,6 +13,8 @@ class AppUser {
   String cnic;
   String license; // bar licence number (lawyers only)
   String barCouncil;
+  String city;
+  String profession;
   bool approved; // lawyers need admin approval
   String created;
 
@@ -24,19 +26,21 @@ class AppUser {
     required this.cnic,
     this.license = '',
     this.barCouncil = '',
+    this.city = '',
+    this.profession = '',
     this.approved = false,
     this.created = '',
   });
 
   Map<String, dynamic> toJson() => {
         'id': id, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic,
-        'license': license, 'barCouncil': barCouncil, 'approved': approved, 'created': created,
+        'license': license, 'barCouncil': barCouncil, 'city': city, 'profession': profession, 'approved': approved, 'created': created,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
         id: j['id'] ?? '', role: roleFrom(j['role'] ?? ''), name: j['name'] ?? '',
         phone: j['phone'] ?? '', cnic: j['cnic'] ?? '', license: j['license'] ?? '',
-        barCouncil: j['barCouncil'] ?? '', approved: j['approved'] == true, created: j['created'] ?? '',
+        barCouncil: j['barCouncil'] ?? '', city: j['city'] ?? '', profession: j['profession'] ?? '', approved: j['approved'] == true, created: j['created'] ?? '',
       );
 }
 

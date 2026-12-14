@@ -78,7 +78,8 @@ CaseRec _caseFromRow(Map<String, dynamic> r) => CaseRec.fromJson({
 
 AppUser _userFromRow(Map<String, dynamic> r) => AppUser.fromJson({
       'id': r['id'], 'role': r['role'], 'name': r['name'], 'phone': r['phone'], 'cnic': r['cnic'],
-      'license': r['license'] ?? '', 'barCouncil': r['bar_council'] ?? '', 'approved': r['approved'] == true,
+      'license': r['license'] ?? '', 'barCouncil': r['bar_council'] ?? '',
+      'city': r['city'] ?? '', 'profession': r['profession'] ?? '', 'approved': r['approved'] == true,
       'created': (r['created_at'] ?? '').toString().split('T').first,
     });
 
@@ -237,6 +238,15 @@ class Store extends ChangeNotifier {
 
   Future<void> deleteSender(String id) async => _db.from('senders').delete().eq('id', id);
 
+  /// All reminders of the last [days] days (admin report). Empty in demo mode.
+  Future<List<Map<String, dynamic>>> reminderReport({int days = 30}) async {
+    if (!serverMode) return [];
+    final since = DateTime.now().subtract(Duration(days: days)).toUtc().toIso8601String();
+    final rows = await _db.from('reminders').select('kind,status,sender_name,to_phone,created_at')
+        .gte('created_at', since).order('created_at', ascending: false).limit(10000);
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
   /// Reminders the server sent for my clients (newest first). Empty in demo mode.
   Future<List<Map<String, dynamic>>> recentReminders() async {
     if (!serverMode) return [];
@@ -311,7 +321,7 @@ class Store extends ChangeNotifier {
 
   /// [code] is the OTP in demo mode, the new PIN in server mode.
   Future<AppUser> signup({required Role role, required String name, required String phone, required String cnic,
-      String license = '', String barCouncil = '', required String code}) async {
+      String license = '', String barCouncil = '', String city = '', String profession = '', required String code}) async {
     if (serverMode) {
       if (!RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
       try {
@@ -342,6 +352,7 @@ class Store extends ChangeNotifier {
           'id': uid, 'role': role.name, 'name': name.trim(), 'phone': cleanPhone(phone), 'cnic': cleanCnic(cnic),
           'license': license.trim(), 'bar_council': barCouncil.trim(),
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
+          'city': city.trim(), 'profession': profession.trim(),
         });
       } on AuthError {
         rethrow;
@@ -358,7 +369,8 @@ class Store extends ChangeNotifier {
     if (code.trim() != demoOtp) throw AuthError('OTP غلط ہے', 'Wrong OTP');
     final u = AppUser(
       id: uuid(), role: role, name: name.trim(), phone: cleanPhone(phone), cnic: cleanCnic(cnic),
-      license: license.trim(), barCouncil: barCouncil.trim(), approved: role != Role.lawyer, created: today(),
+      license: license.trim(), barCouncil: barCouncil.trim(), city: city.trim(), profession: profession.trim(),
+      approved: role != Role.lawyer, created: today(),
     );
     users.add(u);
     currentId = u.id;

@@ -160,6 +160,8 @@ class _SignupScreenState extends State<SignupScreen> {
   final cnic = TextEditingController();
   final license = TextEditingController();
   final council = TextEditingController();
+  final city = TextEditingController();
+  final profession = TextEditingController();
   final code = TextEditingController();
   final otp = TextEditingController();
   final otp2 = TextEditingController();
@@ -197,7 +199,8 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       await Store.I.signup(
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text,
-          license: license.text, barCouncil: council.text, code: otp.text);
+          license: license.text, barCouncil: council.text, city: city.text,
+          profession: widget.role == Role.lawyer ? t('وکیل', 'Lawyer') : profession.text, code: otp.text);
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthError catch (e) {
       if (mounted) toast(context, t(e.ur, e.en));
@@ -225,6 +228,8 @@ class _SignupScreenState extends State<SignupScreen> {
         field(phone, serverMode ? t('موبائل نمبر', 'Mobile number') : t('موبائل نمبر (اسی پر OTP آئے گا)', 'Mobile number (OTP is sent here)'),
             hint: '03001234567', ltr: true, kb: TextInputType.phone),
         field(cnic, t('شناختی کارڈ نمبر', 'CNIC number'), hint: '35202-1234567-1', ltr: true, kb: TextInputType.number),
+        field(city, t('شہر', 'City'), hint: t('مثلاً لاہور', 'e.g. Lahore')),
+        if (widget.role == Role.client) field(profession, t('پیشہ', 'Profession'), hint: t('مثلاً کاروبار، ملازمت، زمیندار', 'e.g. business, job, farmer')),
         if (widget.role == Role.lawyer) ...[
           field(license, t('بار لائسنس نمبر', 'Bar licence number')),
           field(council, t('بار کونسل / بار ایسوسی ایشن', 'Bar council / association'), hint: t('مثلاً پنجاب بار کونسل', 'e.g. Punjab Bar Council')),
@@ -358,7 +363,8 @@ class TermsScreen extends StatelessWidget {
     final items = Store.I.en
         ? const [
             ('Use of the app', 'Case Diary is a record keeping and reminder tool. Court records remain the official source; always confirm dates with the court.'),
-            ('Your data', 'Your name, mobile number, CNIC and case records are stored securely on our server and are used only to run the app. They are never sold.'),
+            ('Your data', 'Your name, mobile number, CNIC, city, profession and case records are stored securely on our server and are used only to run the app. They are never sold.'),
+            ('Who can see your data', 'The app team (administrator) can see account details and case records to run, check and support the service, and keeps reports of reminder calls and SMS. Nobody else can.'),
             ('Clients', 'A lawyer may only enter a client\'s details with that client\'s consent. A client sees a case only when its lawyer allows it.'),
             ('One account per CNIC', 'Each CNIC can have only one account. Accounts with false details will be closed.'),
             ('Reminder calls and SMS', 'By signing up you agree that the app may call and send SMS reminders to the numbers you provide, before each hearing.'),
@@ -367,7 +373,8 @@ class TermsScreen extends StatelessWidget {
           ]
         : const [
             ('ایپ کا استعمال', 'کیس ڈائری ریکارڈ رکھنے اور یاد دہانی کا ذریعہ ہے۔ سرکاری ریکارڈ عدالت کا ہی ہے، تاریخ ہمیشہ عدالت سے بھی تصدیق کریں۔'),
-            ('آپ کا ڈیٹا', 'آپ کا نام، موبائل نمبر، شناختی کارڈ اور مقدمات کا ریکارڈ ہمارے server پر محفوظ رہتا ہے اور صرف ایپ چلانے کے لیے استعمال ہوتا ہے۔ یہ کسی کو بیچا نہیں جاتا۔'),
+            ('آپ کا ڈیٹا', 'آپ کا نام، موبائل نمبر، شناختی کارڈ، شہر، پیشہ اور مقدمات کا ریکارڈ ہمارے server پر محفوظ رہتا ہے اور صرف ایپ چلانے کے لیے استعمال ہوتا ہے۔ یہ کسی کو بیچا نہیں جاتا۔'),
+            ('آپ کا ڈیٹا کون دیکھ سکتا ہے', 'ایپ ٹیم (ایڈمن) سروس چلانے، جانچنے اور مدد کے لیے اکاؤنٹ کی معلومات اور مقدمات کا ریکارڈ دیکھ سکتی ہے، اور یاد دہانی کی کالوں اور SMS کی رپورٹ رکھتی ہے۔ اس کے علاوہ کوئی نہیں دیکھ سکتا۔'),
             ('کلائنٹس', 'وکیل کلائنٹ کی معلومات اس کی رضامندی سے ہی درج کرے۔ کلائنٹ کوئی مقدمہ صرف تب دیکھ سکتا ہے جب اس کا وکیل اجازت دے۔'),
             ('ایک شناختی کارڈ، ایک اکاؤنٹ', 'ہر شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔ غلط معلومات والے اکاؤنٹ بند کر دیے جائیں گے۔'),
             ('یاد دہانی کی کال اور SMS', 'اکاؤنٹ بنا کر آپ اجازت دیتے ہیں کہ ہر پیشی سے پہلے آپ کے دیے گئے نمبروں پر ایپ کی طرف سے کال اور SMS آئیں۔'),
