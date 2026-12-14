@@ -363,6 +363,7 @@ class AccountCard extends StatelessWidget {
           Text('${t('موبائل', 'Mobile')} ${me.phone}'),
           Text('${t('شناختی کارڈ', 'CNIC')} ${showCnic(me.cnic)}'),
           if (me.role == Role.lawyer) Text('${t('بار لائسنس', 'Bar licence')} ${me.license}'),
+          Text('${t('ایپ ورژن', 'App version')} build-${appBuild.isEmpty ? '?' : appBuild}', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 8),
           Row(children: [
             OutlinedButton(onPressed: () => Store.I.setLang(Store.I.en ? 'ur' : 'en'), child: Text(Store.I.en ? 'اردو' : 'English')),

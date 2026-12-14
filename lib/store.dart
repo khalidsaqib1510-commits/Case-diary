@@ -11,6 +11,8 @@ import 'models.dart';
 /// runs in demo mode and keeps everything on the device.
 const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+/// The GitHub build number, shown in the account card so everyone can see which version is installed.
+const appBuild = String.fromEnvironment('BUILD');
 bool get serverMode => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
 
 /// Demo OTP for demo mode only.

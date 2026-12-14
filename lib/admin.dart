@@ -29,7 +29,7 @@ class _AdminHomeState extends State<AdminHome> {
       if (serverMode) const AdminBars(),
     ];
     return Scaffold(
-      appBar: AppBar(title: Text(t('ایپ ٹیم', 'App team')), actions: [
+      appBar: AppBar(title: Text('${t('ایپ ٹیم', 'App team')}  ·  build-$appBuild'), actions: [
         if (serverMode)
           IconButton(
             tooltip: t('اعلان بھیجیں', 'Send announcement'),
