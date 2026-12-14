@@ -2,7 +2,7 @@
 // 1 or 2 days before their hearing, as each lawyer chose. Works with the phone off:
 // the server sends, not the lawyer's phone.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { placeCall, sendSms, smsConfigured, twilioConfigured } from "../_shared/senders.ts";
+import { callConfigured, placeCall, sendSms, smsConfigured } from "../_shared/senders.ts";
 
 const monthsHi = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
 
@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
       `${d} ${monthsHi[m - 1]} को है। ज़्यादा जानकारी के लिए अपने वकील से राबता करें। शुक्रिया।`;
 
     for (const kind of ["sms", "call"] as const) {
-      const ready = kind === "sms" ? smsConfigured() : twilioConfigured();
+      const ready = kind === "sms" ? smsConfigured() : callConfigured();
       const key = { case_id: r.case_id, to_phone: r.client_phone, kind, hearing_date: r.hearing_date };
       const { data: prev } = await db.from("reminders").select("status").match(key).maybeSingle();
       if (prev && prev.status !== "failed") continue; // already done
@@ -50,7 +50,7 @@ Deno.serve(async (req) => {
         report.skipped++;
       } else {
         try {
-          const ref = kind === "sms" ? await sendSms(r.client_phone, sms) : await placeCall(r.client_phone, spoken);
+          const ref = kind === "sms" ? await sendSms(r.client_phone, sms) : await placeCall(r.client_phone, spoken, showDate(r.hearing_date), away);
           row = { ...row, status: "sent", provider_ref: ref, error: "" };
           report.sent++;
         } catch (e) {

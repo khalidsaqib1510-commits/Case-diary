@@ -13,7 +13,11 @@
 // SMS or calls through Twilio:
 //   TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a Twilio number, +1...)
 //   SMS_VIA=twilio forces Twilio for SMS even when SMS_API_URL is set.
-// Calls:
+// Calls through a Pakistani robocall / voice-broadcast company (shows a Pakistani number):
+//   CALL_API_URL   e.g. https://portal.robocall.pk/api/calls?api_key=XXXX&caller_id={to}&voice_id=12&text1={date}
+//                  {to} = 923001234567, {to0} = 03001234567, {date} = hearing date dd-mm-yyyy, {days} = 1 or 2
+//   CALL_API_HEADERS optional JSON of extra headers. When CALL_API_URL is set it is used instead of Twilio.
+// Calls through Twilio (shows a foreign number):
 //   CALL_AUDIO_URL  optional public .mp3 of a recorded Urdu message; otherwise a spoken Hindi/Urdu text is used.
 
 const env = (k: string) => Deno.env.get(k) ?? "";
@@ -27,6 +31,9 @@ export function intl(phone: string): string {
 
 export function smsConfigured(): boolean {
   return env("SMS_API_URL") !== "" || twilioConfigured();
+}
+export function callConfigured(): boolean {
+  return env("CALL_API_URL") !== "" || twilioConfigured();
 }
 export function twilioConfigured(): boolean {
   return env("TWILIO_ACCOUNT_SID") !== "" && env("TWILIO_AUTH_TOKEN") !== "" && env("TWILIO_FROM") !== "";
@@ -71,7 +78,16 @@ export async function sendSms(phone: string, text: string): Promise<string> {
 
 const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export async function placeCall(phone: string, spoken: string): Promise<string> {
+export async function placeCall(phone: string, spoken: string, date = "", days = 1): Promise<string> {
+  if (env("CALL_API_URL")) {
+    const to = intl(phone);
+    const url = env("CALL_API_URL").replaceAll("{to}", to).replaceAll("{to0}", "0" + to.slice(2))
+      .replaceAll("{date}", encodeURIComponent(date)).replaceAll("{days}", String(days));
+    const res = await fetch(url, { headers: JSON.parse(env("CALL_API_HEADERS") || "{}") });
+    const out = (await res.text()).slice(0, 300);
+    if (!res.ok) throw new Error(`Call ${res.status}: ${out}`);
+    return out;
+  }
   if (!twilioConfigured()) throw new Error("no call provider configured");
   const audio = env("CALL_AUDIO_URL");
   const say = `<Say language="hi-IN" voice="Google.hi-IN-Standard-A">${xml(spoken)}</Say>`;
