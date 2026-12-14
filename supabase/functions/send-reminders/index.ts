@@ -3,6 +3,7 @@
 // Works with the lawyer's phone off: the server sends, not the phone.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { deliver, loadSenders } from "../_shared/senders.ts";
+import { speechUrl, spokenText } from "../_shared/tts.ts";
 
 function showDate(ymd: string) {
   const [y, m, d] = ymd.split("-");
@@ -32,7 +33,7 @@ Deno.serve(async (req) => {
     const caseText = [r.title, r.case_no && `کیس نمبر ${r.case_no}${r.case_year ? "/" + r.case_year : ""}`]
       .filter(Boolean).join("، ");
     const text = `یاد دہانی: ${r.client_name ? "محترم " + r.client_name + "، " : ""}آپ کے مقدمے ${caseText} کی پیشی ` +
-      `${when} ${showDate(r.hearing_date)} کو ${r.court_name || "عدالت"} میں ہے۔ وکیل ${r.lawyer_name} ${r.lawyer_phone}۔ کیس ڈائری`;
+      `${when} ${showDate(r.hearing_date)} کو ${[r.judge && "جج صاحب " + r.judge, r.court_name].filter(Boolean).join("، ") || "عدالت"} میں ہے۔ وکیل ${r.lawyer_name} ${r.lawyer_phone}۔ کیس ڈائری`;
 
     for (const kind of ["sms", "call"] as const) {
       const key = { case_id: r.case_id, to_phone: r.client_phone, kind, hearing_date: r.hearing_date };
@@ -40,8 +41,10 @@ Deno.serve(async (req) => {
       if (prev && prev.status === "sent") continue;
       let row: Record<string, unknown> = { ...key, lawyer_id: r.lawyer_id };
       try {
+        const speech = spokenText(r, away);
         const { sender, ref } = await deliver(senders, kind, r.client_phone,
-          { text, date: showDate(r.hearing_date), days: String(away) });
+          { text, speech, date: showDate(r.hearing_date), days: String(away) },
+          () => speechUrl(db, speech, `${r.case_id}-${r.hearing_date}`));
         row = { ...row, status: "sent", sender_name: sender, provider_ref: ref, error: "" };
         report.sent++;
       } catch (e) {

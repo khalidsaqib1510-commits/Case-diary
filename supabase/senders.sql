@@ -19,3 +19,24 @@ drop policy if exists "admin manages senders" on public.senders;
 create policy "admin manages senders" on public.senders for all using (public.is_admin()) with check (public.is_admin());
 
 alter table public.reminders add column if not exists sender_name text not null default '';
+
+-- Spoken call reminders: the judge from the latest hearing, and a public folder for the generated audio.
+drop function if exists public.due_reminders();
+create or replace function public.due_reminders()
+returns table(case_id uuid, lawyer_id uuid, lawyer_name text, lawyer_phone text, client_name text, client_phone text,
+              hearing_date text, court_name text, judge text, case_no text, case_year text, title text)
+language sql stable security definer set search_path = public
+as $$
+  with d as (select (now() at time zone 'Asia/Karachi')::date as today)
+  select c.id, p.id, p.name, p.phone, c.client_name, c.client_phone, c.next_date, c.court_name,
+         coalesce(c.history -> -1 ->> 'judge', ''), c.case_no, c.case_year, c.title
+  from cases c join profiles p on p.id = c.lawyer_id, d
+  where not c.closed and c.remind_client and c.client_phone <> '' and c.next_date ~ '^\d{4}-\d{2}-\d{2}$'
+    and p.role = 'lawyer' and p.approved and p.reminders_on
+    and ((p.remind_days in (1, 12) and c.next_date::date = d.today + 1)
+      or (p.remind_days in (2, 12) and c.next_date::date = d.today + 2))
+$$;
+revoke execute on function public.due_reminders() from public, anon, authenticated;
+grant execute on function public.due_reminders() to service_role;
+
+insert into storage.buckets (id, name, public) values ('call-audio', 'call-audio', true) on conflict (id) do nothing;

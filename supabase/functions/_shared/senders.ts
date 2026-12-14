@@ -4,7 +4,8 @@
 // (by number prefix, a best guess because numbers can be ported), then any other active sender.
 //
 // Placeholders in url / body: {to} = 923001234567, {to0} = 03001234567, {text} = message,
-// {date} = hearing date dd-mm-yyyy, {days} = 1 or 2. In url they are URL-encoded, in body JSON-escaped.
+// {date} = hearing date dd-mm-yyyy, {days} = 1 or 2, {audio} = link to the spoken Urdu message (calls),
+// {speech} = the same message as text, for companies that speak text themselves. In url they are URL-encoded, in body JSON-escaped.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 export type Kind = "sms" | "call";
@@ -65,15 +66,21 @@ async function callApi(s: Sender, vars: Record<string, string>): Promise<string>
 
 /** Tries each suitable sender until one works. Returns which sender was used. */
 export async function deliver(
-  senders: Sender[], kind: Kind, phone: string, vars: { text?: string; date?: string; days?: string },
+  senders: Sender[], kind: Kind, phone: string,
+  vars: { text?: string; date?: string; days?: string; speech?: string },
+  audio?: () => Promise<string>,
 ): Promise<{ sender: string; ref: string }> {
   const list = pick(senders, kind, phone);
   if (!list.length) throw new Error(`no active ${kind} sender`);
   const to = intl(phone);
-  const all = { to, to0: "0" + to.slice(2), text: "", date: "", days: "", ...vars };
+  const all: Record<string, string> = { to, to0: "0" + to.slice(2), text: "", date: "", days: "", speech: "", ...vars };
   const errors: string[] = [];
   for (const s of list) {
     try {
+      if ((s.url + s.body).includes("{audio}") && all.audio === undefined) {
+        if (!audio) throw new Error("no audio for this message");
+        all.audio = await audio();
+      }
       return { sender: s.name, ref: await callApi(s, all) };
     } catch (e) {
       errors.push(String(e));
