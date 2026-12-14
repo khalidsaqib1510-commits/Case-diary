@@ -186,12 +186,13 @@ class SenderForm extends StatefulWidget {
 
 class _SenderFormState extends State<SenderForm> {
   late final r = Map<String, dynamic>.from(widget.row ??
-      {'kind': 'sms', 'network': 'any', 'method': 'GET', 'url': '', 'body': '', 'headers': '{}', 'active': true, 'priority': 1, 'name': ''});
+      {'kind': 'sms', 'network': 'any', 'method': 'GET', 'url': '', 'body': '', 'headers': '{}', 'active': true, 'priority': 1, 'max_parallel': 5, 'name': ''});
   late final name = TextEditingController(text: r['name']);
   late final url = TextEditingController(text: r['url']);
   late final body = TextEditingController(text: r['body']);
   late final headers = TextEditingController(text: r['headers']);
   late final priority = TextEditingController(text: '${r['priority']}');
+  late final parallel = TextEditingController(text: '${r['max_parallel'] ?? 5}');
 
   Future<void> save() async {
     if (name.text.trim().isEmpty || !url.text.trim().startsWith('https://')) {
@@ -202,7 +203,8 @@ class _SenderFormState extends State<SenderForm> {
       ..['url'] = url.text.trim()
       ..['body'] = body.text.trim()
       ..['headers'] = headers.text.trim().isEmpty ? '{}' : headers.text.trim()
-      ..['priority'] = int.tryParse(priority.text) ?? 1;
+      ..['priority'] = int.tryParse(priority.text) ?? 1
+      ..['max_parallel'] = (int.tryParse(parallel.text) ?? 5).clamp(1, 200);
     r.remove('created_at');
     try {
       await Store.I.saveSender(r);
@@ -273,6 +275,12 @@ class _SenderFormState extends State<SenderForm> {
             controller: priority,
             keyboardType: TextInputType.number,
             decoration: dec(t('ترتیب (1 پہلے)', 'Order (1 first)'))),
+        gap,
+        TextField(
+            controller: parallel,
+            keyboardType: TextInputType.number,
+            decoration: dec(t('ایک وقت میں کتنی کالیں یا SMS', 'How many at the same time'),
+                t('ایک SIM والا فون: 1', 'A single SIM phone: 1'))),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           value: r['active'] == true,

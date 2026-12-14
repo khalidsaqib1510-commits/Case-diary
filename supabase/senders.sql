@@ -19,6 +19,19 @@ drop policy if exists "admin manages senders" on public.senders;
 create policy "admin manages senders" on public.senders for all using (public.is_admin()) with check (public.is_admin());
 
 alter table public.reminders add column if not exists sender_name text not null default '';
+alter table public.reminders add column if not exists attempts int not null default 0;
+-- how many calls or messages one account may send at the same time (a single SIM phone: 1)
+alter table public.senders add column if not exists max_parallel int not null default 5 check (max_parallel between 1 and 200);
+
+-- run every 15 minutes from 10:00 to 12:45 Pakistan time, so large days finish and failures are retried (3 tries)
+select cron.unschedule('case-diary-reminders') where exists (select 1 from cron.job where jobname = 'case-diary-reminders');
+select cron.schedule('case-diary-reminders', '*/15 5-7 * * *', $job$
+  select net.http_post(
+    url := 'https://lrcsfrynwmrbnaxanmdq.supabase.co/functions/v1/send-reminders',
+    headers := jsonb_build_object('Content-Type', 'application/json',
+      'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret')),
+    body := '{}'::jsonb)
+$job$);
 
 -- Spoken call reminders: the judge from the latest hearing, and a public folder for the generated audio.
 drop function if exists public.due_reminders();

@@ -10,7 +10,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 export type Kind = "sms" | "call";
 type Sender = {
-  name: string; kind: Kind; network: string; method: string; url: string; body: string; headers: string; priority: number;
+  id: string; max_parallel: number; name: string; kind: Kind; network: string; method: string; url: string; body: string; headers: string; priority: number;
 };
 
 export function intl(phone: string): string {
@@ -42,6 +42,19 @@ export function pick(senders: Sender[], kind: Kind, phone: string): Sender[] {
   const net = networkOf(phone);
   const rank = (s: Sender) => (s.network === net ? 0 : s.network === "any" ? 1 : 2);
   return senders.filter((s) => s.kind === kind).sort((a, b) => rank(a) - rank(b) || a.priority - b.priority);
+}
+
+// Limits how many messages each account sends at once (a single SIM can do only one call at a time).
+const busy = new Map<string, number>();
+async function withSlot<T>(s: Sender, fn: () => Promise<T>): Promise<T> {
+  const max = Math.max(1, s.max_parallel || 5);
+  while ((busy.get(s.id) ?? 0) >= max) await new Promise((r) => setTimeout(r, 100));
+  busy.set(s.id, (busy.get(s.id) ?? 0) + 1);
+  try {
+    return await fn();
+  } finally {
+    busy.set(s.id, (busy.get(s.id) ?? 1) - 1);
+  }
 }
 
 async function callApi(s: Sender, vars: Record<string, string>): Promise<string> {
@@ -81,7 +94,7 @@ export async function deliver(
         if (!audio) throw new Error("no audio for this message");
         all.audio = await audio();
       }
-      return { sender: s.name, ref: await callApi(s, all) };
+      return { sender: s.name, ref: await withSlot(s, () => callApi(s, all)) };
     } catch (e) {
       errors.push(String(e));
     }
