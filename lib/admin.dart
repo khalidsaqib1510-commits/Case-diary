@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
 import 'bar.dart';
+import 'court.dart';
 import 'common.dart';
 import 'models.dart';
 import 'store.dart';
@@ -30,6 +31,12 @@ class _AdminHomeState extends State<AdminHome> {
     ];
     return Scaffold(
       appBar: AppBar(title: Text('${t('ایپ ٹیم', 'App team')}  ·  build-$appBuild'), actions: [
+        if (serverMode)
+          IconButton(
+            tooltip: t('عدالتیں', 'Courts'),
+            icon: const Icon(Icons.gavel),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminCourts())),
+          ),
         if (serverMode)
           IconButton(
             tooltip: t('اعلان بھیجیں', 'Send announcement'),

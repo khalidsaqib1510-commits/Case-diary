@@ -4,6 +4,7 @@ import 'admin.dart';
 import 'auth.dart';
 import 'bar.dart';
 import 'client.dart';
+import 'court.dart';
 import 'common.dart';
 import 'lawyer.dart';
 import 'models.dart';
@@ -80,6 +81,8 @@ class Root extends StatelessWidget {
         return const ClientHome();
       case Role.admin:
         return const AdminHome();
+      case Role.court:
+        return const CourtHome();
     }
   }
 }

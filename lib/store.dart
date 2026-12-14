@@ -65,6 +65,7 @@ Map<String, dynamic> _caseToRow(CaseRec c) => {
       'client_phone': c.clientPhone, 'client_cnic': c.clientCnic, 'next_date': c.next, 'stage': c.stage, 'notes': c.notes,
       'status': c.status, 'closed': c.closed, 'history': c.history.map((h) => h.toJson()).toList(),
       'allowed_cnics': c.allowedCnics, 'portal_id': c.portalId,
+      if (c.courtId.isNotEmpty) 'court_id': c.courtId else 'court_id': null,
     };
 
 CaseRec _caseFromRow(Map<String, dynamic> r) => CaseRec.fromJson({
@@ -74,7 +75,7 @@ CaseRec _caseFromRow(Map<String, dynamic> r) => CaseRec.fromJson({
       'policeStation': r['police_station'], 'institutionDate': r['institution_date'], 'clientName': r['client_name'],
       'clientPhone': r['client_phone'], 'clientCnic': r['client_cnic'], 'next': r['next_date'], 'stage': r['stage'],
       'notes': r['notes'], 'status': r['status'], 'closed': r['closed'], 'history': r['history'] ?? [],
-      'allowedCnics': r['allowed_cnics'] ?? [], 'portalId': r['portal_id'],
+      'allowedCnics': r['allowed_cnics'] ?? [], 'portalId': r['portal_id'], 'courtId': r['court_id'] ?? '',
       'lastFetched': r['last_fetched'] ?? '', 'created': (r['created_at'] ?? '').toString().split('T').first,
     });
 
@@ -167,6 +168,11 @@ class Store extends ChangeNotifier {
             caseYear: r['case_year'] ?? '', created: (r['created_at'] ?? '').toString().split('T').first))
         .toList();
     final role = me!.role;
+    if (role == Role.court) {
+      try {
+        await loadMyCourt();
+      } catch (_) {}
+    }
     if (role == Role.lawyer && me!.approved) {
       final rq = await _db.rpc('access_requests') as List;
       final cnics = <String>{for (final c in cases) ...c.allowedCnics};
@@ -354,6 +360,112 @@ class Store extends ChangeNotifier {
     }
     await listBars(force: true);
   }
+
+  // ---------------- courts (server mode) ----------------
+
+  Map<String, dynamic>? myCourt; // my court membership row, with the court inside under 'courts'
+
+  Future<Map<String, dynamic>?> loadMyCourt() async {
+    if (!serverMode || currentId == null) return null;
+    final r = await _db.from('court_members').select('*, courts(*)').eq('user_id', currentId!)
+        .inFilter('status', ['pending', 'approved']).maybeSingle();
+    myCourt = r == null ? null : Map<String, dynamic>.from(r);
+    return myCourt;
+  }
+
+  Future<List<Map<String, dynamic>>> listCourts() async =>
+      List<Map<String, dynamic>>.from(await _db.from('courts').select().order('district').order('name'));
+
+  Future<String> createCourt(String name, String district, String province, String? barId) async =>
+      await _db.rpc('create_court', params: {'p_name': name, 'p_district': district, 'p_province': province, 'p_bar': barId}) as String;
+
+  Future<String> uploadCourtDoc(Uint8List bytes, String ext) async {
+    final path = '$currentId/${DateTime.now().millisecondsSinceEpoch}.$ext';
+    await _db.storage.from('court-docs').uploadBinary(path, bytes);
+    return path;
+  }
+
+  Future<void> joinCourt(String courtId, String post, String title, String doc) async {
+    await _db.rpc('join_court', params: {'p_court': courtId, 'p_post': post, 'p_title': title, 'p_doc': doc});
+    await loadMyCourt();
+    notifyListeners();
+  }
+
+  Future<List<Map<String, dynamic>>> courtPeople(String courtId) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('court_people', params: {'p_court': courtId}) as List);
+
+  Future<void> decideCourtMember(String id, bool ok) => _db.rpc('decide_court_member', params: {'p_id': id, 'p_ok': ok});
+
+  Future<void> removeCourtMember(String id, {bool self = false}) async {
+    await _db.rpc('remove_court_member', params: {'p_id': id});
+    if (self) {
+      await loadMyCourt();
+      notifyListeners();
+    }
+  }
+
+  Future<void> setStaffCap(String courtId, int n) async {
+    await _db.rpc('set_court_staff_cap', params: {'p_court': courtId, 'p_cap': n});
+    await loadMyCourt();
+  }
+
+  Future<List<Map<String, dynamic>>> causeList(String courtId, String from, String to) async => List<Map<String, dynamic>>.from(
+      await _db.rpc('court_cause_list', params: {'p_court': courtId, 'p_from': from, 'p_to': to}) as List);
+
+  Future<void> addEntry(String courtId, Map<String, dynamic> row) =>
+      _db.from('court_entries').insert({...row, 'court_id': courtId, 'created_by': currentId});
+
+  Future<void> deleteEntry(String id) => _db.from('court_entries').delete().eq('id', id);
+
+  Future<List<Map<String, dynamic>>> remarks(String courtId, String key) async => List<Map<String, dynamic>>.from(await _db
+      .from('court_remarks').select().eq('court_id', courtId).eq('case_key', key).order('created_at'));
+
+  Future<void> addRemark(String courtId, String key, String body) =>
+      _db.from('court_remarks').insert({'court_id': courtId, 'case_key': key, 'body': body.trim(), 'created_by': currentId});
+
+  Future<void> markRemark(String id, bool done) =>
+      _db.from('court_remarks').update({'done': done, 'done_by': done ? currentId : null}).eq('id', id);
+
+  Future<List<Map<String, dynamic>>> drafts(String courtId, String key) async => List<Map<String, dynamic>>.from(await _db
+      .from('court_drafts').select().eq('court_id', courtId).eq('case_key', key).order('created_at'));
+
+  Future<void> saveDraft(String? id, String courtId, String key, String body) =>
+      _db.rpc('save_draft', params: {'p_id': id, 'p_court': courtId, 'p_key': key, 'p_body': body});
+
+  Future<void> decideDraft(String id, String status) => _db.rpc('decide_draft', params: {'p_id': id, 'p_status': status});
+
+  Future<List<Map<String, dynamic>>> courtMessages(String courtId) async => List<Map<String, dynamic>>.from(await _db
+      .from('court_messages').select().eq('court_id', courtId).order('created_at', ascending: false).limit(200));
+
+  Future<void> sendCourtMessage(String courtId, String body, {Uint8List? bytes, String fileName = ''}) async {
+    var path = '';
+    if (bytes != null) {
+      final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+      path = '$courtId/${DateTime.now().millisecondsSinceEpoch}_$safe';
+      await _db.storage.from('court-files').uploadBinary(path, bytes);
+    }
+    await _db.from('court_messages').insert({'court_id': courtId, 'user_id': currentId, 'body': body.trim(), 'file_path': path, 'file_name': fileName});
+  }
+
+  Future<String> courtFileUrl(String path) => _db.storage.from('court-files').createSignedUrl(path, 600);
+
+  Future<void> courtNotice(String courtId, String kind, String? day, String msg, {bool sms = false}) => _db.rpc('court_notice',
+      params: {'p_court': courtId, 'p_kind': kind, 'p_day': day, 'p_msg': msg, 'want_sms': sms});
+
+  Future<List<Map<String, dynamic>>> courtNotices(String courtId) async => List<Map<String, dynamic>>.from(await _db
+      .from('notices').select().eq('court_id', courtId).order('created_at', ascending: false).limit(100));
+
+  Future<List<Map<String, dynamic>>> myNotices() async {
+    if (!serverMode) return [];
+    return List<Map<String, dynamic>>.from(await _db.rpc('my_notices') as List);
+  }
+
+  // app team
+  Future<void> setJudgeSeats(String courtId, int n) => _db.rpc('set_judge_seats', params: {'p_court': courtId, 'p_seats': n});
+  Future<void> verifyCourtMember(String memberId, bool ok) => _db.rpc('verify_court_member', params: {'p_id': memberId, 'p_ok': ok});
+  Future<String> courtDocUrl(String path) => _db.storage.from('court-docs').createSignedUrl(path, 600);
+  Future<List<Map<String, dynamic>>> courtMemberRows(String courtId) async =>
+      List<Map<String, dynamic>>.from(await _db.from('court_members').select().eq('court_id', courtId).inFilter('status', ['pending', 'approved']));
 
   // ---------------- announcements (admin, server mode) ----------------
 

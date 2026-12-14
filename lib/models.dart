@@ -1,7 +1,7 @@
 // Data models for Case Diary. Kept as plain maps-in/maps-out so the same
 // shapes can be stored locally (demo mode) or in the server database later.
 
-enum Role { lawyer, client, admin }
+enum Role { lawyer, client, admin, court }
 
 Role roleFrom(String s) => Role.values.firstWhere((r) => r.name == s, orElse: () => Role.client);
 
@@ -97,6 +97,7 @@ class CaseRec {
   String status; // pending / decided / disposed / transferred
   String lastFetched; // when the online record was last checked
   String portalId; // the portal's own case id, once found
+  String courtId; // the court in the app's court list (server mode), '' when not linked
   String clientName;
   String clientPhone;
   String clientCnic;
@@ -128,6 +129,7 @@ class CaseRec {
     this.status = 'pending',
     this.lastFetched = '',
     this.portalId = '',
+    this.courtId = '',
     this.clientName = '',
     this.clientPhone = '',
     this.clientCnic = '',
@@ -147,7 +149,7 @@ class CaseRec {
         'id': id, 'lawyerId': lawyerId, 'title': title, 'caseNo': caseNo, 'caseYear': caseYear,
         'caseCategory': caseCategory, 'courtType': courtType, 'province': province, 'district': district, 'courtName': courtName,
         'partyA': partyA, 'partyB': partyB, 'firNo': firNo, 'firYear': firYear, 'policeStation': policeStation,
-        'institutionDate': institutionDate, 'status': status, 'lastFetched': lastFetched, 'portalId': portalId, 'clientName': clientName, 'clientPhone': clientPhone, 'clientCnic': clientCnic,
+        'institutionDate': institutionDate, 'status': status, 'lastFetched': lastFetched, 'portalId': portalId, 'courtId': courtId, 'clientName': clientName, 'clientPhone': clientPhone, 'clientCnic': clientCnic,
         'next': next, 'stage': stage, 'notes': notes, 'closed': closed,
         'history': history.map((h) => h.toJson()).toList(), 'allowedCnics': allowedCnics, 'created': created,
       };
@@ -157,7 +159,7 @@ class CaseRec {
         caseYear: j['caseYear'] ?? '', caseCategory: j['caseCategory'] ?? '', province: j['province'] ?? 'punjab', district: j['district'] ?? '',
         partyA: j['partyA'] ?? '', partyB: j['partyB'] ?? '', firNo: j['firNo'] ?? '', firYear: j['firYear'] ?? '',
         policeStation: j['policeStation'] ?? '', institutionDate: j['institutionDate'] ?? '',
-        status: j['status'] ?? 'pending', lastFetched: j['lastFetched'] ?? '', portalId: j['portalId'] ?? '',
+        status: j['status'] ?? 'pending', lastFetched: j['lastFetched'] ?? '', portalId: j['portalId'] ?? '', courtId: j['courtId'] ?? '',
         courtType: j['courtType'] ?? 'dist', courtName: j['courtName'] ?? '', clientName: j['clientName'] ?? '',
         clientPhone: j['clientPhone'] ?? '', clientCnic: j['clientCnic'] ?? '', next: j['next'] ?? '',
         stage: j['stage'] ?? '', notes: j['notes'] ?? '', closed: j['closed'] == true,

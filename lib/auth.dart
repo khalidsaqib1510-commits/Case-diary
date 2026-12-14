@@ -40,6 +40,9 @@ class WelcomeScreen extends StatelessWidget {
             t('اپنے مقدمات، کلائنٹس اور پیشیوں کا ریکارڈ', 'Your cases, clients and hearings')),
         roleButton(Role.client, Icons.person_outline, t('عوام / کلائنٹ', 'Public / Client'),
             t('اپنے مقدمے کی پیشی دیکھیں', 'Follow your own case hearings')),
+        if (serverMode)
+          roleButton(Role.court, Icons.account_balance, t('جج / عدالتی عملہ', 'Judge / court staff'),
+              t('عدالت کی cause list، ریمارکس اور دفتر', 'Court cause list, remarks and office')),
         const SizedBox(height: 24),
         if (!serverMode) Center(
           child: TextButton(
@@ -120,6 +123,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 context, MaterialPageRoute(builder: (_) => const SignupScreen(role: Role.lawyer))),
             child: Text(t('نیا اکاؤنٹ بنائیں (وکیل)', 'Create a new account (Lawyer)')),
           ),
+          OutlinedButton(
+            onPressed: () => Navigator.pushReplacement(
+                context, MaterialPageRoute(builder: (_) => const SignupScreen(role: Role.court))),
+            child: Text(t('نیا اکاؤنٹ بنائیں (جج / عدالتی عملہ)', 'Create a new account (Judge / court staff)')),
+          ),
         ] else if (sent) ...[
           OtpHint(),
           TextField(
@@ -176,6 +184,7 @@ class _SignupScreenState extends State<SignupScreen> {
         Role.lawyer => t('وکیل کا اکاؤنٹ', 'Lawyer account'),
         Role.client => t('عوام / کلائنٹ کا اکاؤنٹ', 'Public / client account'),
         Role.admin => t('ایپ ٹیم کا اکاؤنٹ', 'App team account'),
+        Role.court => t('جج / عدالتی عملے کا اکاؤنٹ', 'Judge / court staff account'),
       };
 
   Future<void> _send() async {
@@ -206,7 +215,7 @@ class _SignupScreenState extends State<SignupScreen> {
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text,
           license: license.text, barCouncil: bar == null ? council.text : '${bar!['name_en']}', barId: bar?['id'] ?? '',
           city: city.text,
-          profession: widget.role == Role.lawyer ? t('وکیل', 'Lawyer') : profession.text, code: otp.text);
+          profession: widget.role == Role.lawyer ? t('وکیل', 'Lawyer') : widget.role == Role.court ? t('عدالت', 'Court') : profession.text, code: otp.text);
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthError catch (e) {
       if (mounted) toast(context, t(e.ur, e.en));

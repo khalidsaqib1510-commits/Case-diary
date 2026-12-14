@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
 import 'bar.dart';
+import 'court.dart';
 import 'common.dart';
 import 'models.dart';
 import 'store.dart';
@@ -20,7 +21,15 @@ class _LawyerHomeState extends State<LawyerHome> {
     final reqs = Store.I.accessRequests().length;
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
-      appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: const [LangButton()]),
+      appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
+        if (serverMode)
+          IconButton(
+            tooltip: t('اطلاعات', 'Notices'),
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NoticesPage())),
+          ),
+        const LangButton(),
+      ]),
       body: pages[tab],
       floatingActionButton: tab < 2
           ? FloatingActionButton.extended(
@@ -456,6 +465,56 @@ class _CaseFormState extends State<CaseForm> {
   }
 
   TextEditingController f(String k) => ctl[k]!;
+  String linkedCourt = '';
+
+  /// Links the case to a court that uses the app, so it appears on that court's cause list.
+  Future<void> _linkCourt() async {
+    List<Map<String, dynamic>> all;
+    try {
+      all = await Store.I.listCourts();
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+      return;
+    }
+    if (!mounted) return;
+    var q = f('district').text.trim().toLowerCase();
+    final picked = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final list = all.where((x) => q.isEmpty || '${x['name']} ${x['district']}'.toLowerCase().contains(q)).take(100).toList();
+          return AlertDialog(
+            title: Text(t('عدالت چنیں', 'Choose court')),
+            content: SizedBox(
+              width: 500,
+              height: 400,
+              child: Column(children: [
+                TextFormField(initialValue: q, onChanged: (v) => set(() => q = v.trim().toLowerCase()),
+                    decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('عدالت یا ضلع', 'Court or district'))),
+                Expanded(
+                  child: list.isEmpty
+                      ? Center(child: Text(t('یہ عدالت ابھی ایپ میں نہیں', 'This court is not in the app yet')))
+                      : ListView(children: [
+                          for (final x in list) ListTile(title: Text('${x['name']}'), subtitle: Text('${x['district']}'), onTap: () => Navigator.pop(ctx, x)),
+                        ]),
+                ),
+              ]),
+            ),
+            actions: [
+              if (c.courtId.isNotEmpty) TextButton(onPressed: () => Navigator.pop(ctx, <String, dynamic>{'id': ''}), child: Text(t('جوڑ ختم کریں', 'Unlink'))),
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('واپس', 'Back'))),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      c.courtId = picked['id'] ?? '';
+      linkedCourt = '${picked['name'] ?? ''}';
+      if (linkedCourt.isNotEmpty && f('courtName').text.trim().isEmpty) f('courtName').text = linkedCourt;
+    });
+  }
 
   Future<void> _save() async {
     final title = f('title').text.trim(), no = f('caseNo').text.trim();
@@ -559,6 +618,17 @@ class _CaseFormState extends State<CaseForm> {
         tf('district', isHc ? t('بنچ', 'Bench') : t('ضلع / تحصیل', 'District / tehsil'),
             hint: isHc ? t('مثلاً لاہور، راولپنڈی، ملتان، بہاولپور', 'e.g. Lahore, Rawalpindi, Multan, Bahawalpur') : t('مثلاً لاہور', 'e.g. Lahore')),
         tf('courtName', t('عدالت / جج کا نام', 'Court / judge name'), hint: t('جیسا عدالت کی ویب سائٹ پر لکھا ہو', 'As written on the court website')),
+        if (serverMode)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OutlinedButton.icon(
+              icon: Icon(c.courtId.isEmpty ? Icons.link : Icons.check_circle),
+              label: Text(c.courtId.isEmpty
+                  ? t('ایپ میں موجود عدالت سے جوڑیں (اختیاری)', 'Link to a court in the app (optional)')
+                  : t('عدالت سے جڑا ہوا: $linkedCourt', 'Linked to court: $linkedCourt')),
+              onPressed: _linkCourt,
+            ),
+          ),
         section(t('مقدمہ', 'Case')),
         tf('caseCategory', t('کیس کی قسم', 'Case type'), hint: t('مثلاً دعویٰ، رٹ پٹیشن، ضمانت، فیملی', 'e.g. Civil Suit, Writ Petition, Bail, Family')),
         pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),

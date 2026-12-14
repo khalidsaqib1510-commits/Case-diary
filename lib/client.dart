@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
 import 'common.dart';
+import 'court.dart';
 import 'lawyer.dart';
 import 'models.dart';
 import 'store.dart';
@@ -15,7 +16,15 @@ class ClientHome extends StatelessWidget {
   Widget build(BuildContext context) {
     final follows = Store.I.myFollows();
     return Scaffold(
-      appBar: AppBar(title: Text(t('میرے مقدمات', 'My cases')), actions: const [LangButton()]),
+      appBar: AppBar(title: Text(t('میرے مقدمات', 'My cases')), actions: [
+        if (serverMode)
+          IconButton(
+            tooltip: t('اطلاعات', 'Notices'),
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NoticesPage())),
+          ),
+        const LangButton(),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FollowForm())),
         icon: const Icon(Icons.add),
