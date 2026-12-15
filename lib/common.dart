@@ -65,9 +65,9 @@ Future<void> openUri(String u) async {
   } catch (_) {}
 }
 
-void callNumber(String phone) => openUri('tel:$phone');
+void callNumber(String phone) => openUri('tel:${dialPhone(phone)}');
 void whatsapp(String phone, String text) => openUri('https://wa.me/${waPhone(phone)}?text=${Uri.encodeComponent(text)}');
-void smsTo(String phone, String text) => openUri('sms:$phone?body=${Uri.encodeComponent(text)}');
+void smsTo(String phone, String text) => openUri('sms:${dialPhone(phone)}?body=${Uri.encodeComponent(text)}');
 
 void toast(BuildContext context, String msg) {
   ScaffoldMessenger.of(context)
@@ -193,7 +193,8 @@ class LangButton extends StatelessWidget {
 
 /// Shows the selected country; tapping opens the list. Country changes the court system and bar list only.
 class CountryTile extends StatelessWidget {
-  const CountryTile({super.key});
+  const CountryTile({super.key, this.onChanged});
+  final VoidCallback? onChanged;
   @override
   Widget build(BuildContext context) => ListTile(
         contentPadding: EdgeInsets.zero,
@@ -205,6 +206,7 @@ class CountryTile extends StatelessWidget {
           final c = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const CountryPickerPage()));
           if (c == null || c == Store.I.country) return;
           await Store.I.setCountry(c);
+          onChanged?.call();
           if (context.mounted) toast(context, '${t('ملک', 'Country')}: ${countryName(activeCountry)}');
         },
       );
@@ -252,3 +254,6 @@ class _CountryPickerPageState extends State<CountryPickerPage> {
     );
   }
 }
+
+String phoneHint() => activeCountry.code == 'PK' ? '03001234567' : '+${activeCountry.dial} ...';
+String idHint() => activeCountry.code == 'PK' ? '35202-1234567-1' : (activeCountry.idDigits > 0 ? '1' * activeCountry.idDigits : '');

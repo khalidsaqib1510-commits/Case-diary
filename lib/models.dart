@@ -268,23 +268,53 @@ const stagesUr = ['ابتدائی سماعت', 'نوٹس / طلبی', 'جواب 
 const stagesEn = ['Preliminary hearing', 'Notice / Summons', 'Written statement', 'Framing of issues', 'Plaintiff evidence', 'Defendant evidence', 'Arguments', 'Charge framing', 'Bail', 'Order / Judgment'];
 
 /// Normalises a CNIC to 13 digits, or '' when invalid.
+/// ID card number: Pakistan's CNIC is 13 digits; other countries keep 5 to 20 letters/digits (Aadhaar, NID, ...).
 String cleanCnic(String s) {
-  final d = s.replaceAll(RegExp(r'[^0-9]'), '');
-  return d.length == 13 ? d : '';
+  if (activeCountry.code == 'PK') {
+    final d = s.replaceAll(RegExp(r'[^0-9]'), '');
+    return d.length == 13 ? d : '';
+  }
+  final d = s.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
+  final n = activeCountry.idDigits;
+  if (n > 0 && RegExp(r'^\d+$').hasMatch(d)) return d.length == n ? d : '';
+  return d.length >= 5 && d.length <= 20 ? d : '';
 }
 
-String showCnic(String d) => d.length == 13 ? '\u2066${d.substring(0, 5)}-${d.substring(5, 12)}-${d.substring(12)}\u2069' : d;
+String showCnic(String d) => d.length == 13 && activeCountry.code == 'PK' ? '\u2066${d.substring(0, 5)}-${d.substring(5, 12)}-${d.substring(12)}\u2069' : d;
 
-/// Normalises a Pakistani mobile number to 03XXXXXXXXX, or '' when invalid.
+/// Normalises a mobile number. Pakistan: 03XXXXXXXXX (as before). Other countries: 00 + country code + number,
+/// e.g. 00919876543210 for India, so numbers of different countries never clash.
 String cleanPhone(String s) {
   var d = s.replaceAll(RegExp(r'[^0-9]'), '');
-  if (d.startsWith('0092')) d = d.substring(4);
-  if (d.startsWith('92')) d = d.substring(2);
-  if (d.length == 10 && d.startsWith('3')) d = '0$d';
-  return RegExp(r'^03\d{9}$').hasMatch(d) ? d : '';
+  if (d.startsWith('0092') || (d.startsWith('92') && d.length == 12)) {
+    d = d.startsWith('0092') ? d.substring(4) : d.substring(2);
+    if (d.length == 10 && d.startsWith('3')) d = '0$d';
+    return RegExp(r'^03\d{9}$').hasMatch(d) ? d : '';
+  }
+  if (RegExp(r'^03\d{9}$').hasMatch(d) && activeCountry.code == 'PK') return d;
+  if (d.startsWith('00')) {
+    // already international: keep a known country code
+    final x = d.substring(2);
+    for (final c in countries) {
+      if (c.code != 'PK' && x.startsWith(c.dial) && x.length - c.dial.length >= 6 && x.length - c.dial.length <= 12) return d;
+    }
+    return '';
+  }
+  final c = activeCountry;
+  if (c.code == 'PK') {
+    if (d.length == 10 && d.startsWith('3')) d = '0$d';
+    return RegExp(r'^03\d{9}$').hasMatch(d) ? d : '';
+  }
+  if (d.startsWith(c.dial) && d.length - c.dial.length >= 8) d = d.substring(c.dial.length);
+  d = d.replaceFirst(RegExp(r'^0+'), '');
+  return d.length >= 6 && d.length <= 12 ? '00${c.dial}$d' : '';
 }
 
+/// A number ready for the phone's dialer: + country code + number for international ones.
+String dialPhone(String p) => p.startsWith('00') ? '+${p.substring(2)}' : p;
+
 String waPhone(String p) {
+  if (p.startsWith('00')) return p.substring(2);
   final d = cleanPhone(p);
   return d.isEmpty ? p.replaceAll(RegExp(r'[^0-9]'), '') : '92${d.substring(1)}';
 }

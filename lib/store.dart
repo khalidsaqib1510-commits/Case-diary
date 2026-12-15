@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'i18n.dart';
 import 'local_files.dart';
+import 'countries.dart';
 import 'models.dart';
 
 /// Server settings come from the build (--dart-define). Without them the app
@@ -600,7 +601,7 @@ class Store extends ChangeNotifier {
   Future<void> checkSignup({required Role role, required String name, required String phone, required String cnic, String license = '', String code = ''}) async {
     if (name.trim().length < 3) throw AuthError('پورا نام لکھیں', 'Enter your full name');
     if (cleanPhone(phone).isEmpty) throw AuthError('درست موبائل نمبر لکھیں، جیسے 03001234567', 'Enter a valid mobile number, e.g. 03001234567');
-    if (cleanCnic(cnic).isEmpty) throw AuthError('شناختی کارڈ کے 13 ہندسے لکھیں', 'Enter the 13 digit CNIC');
+    if (cleanCnic(cnic).isEmpty) throw activeCountry.code == 'PK' ? AuthError('شناختی کارڈ کے 13 ہندسے لکھیں', 'Enter the 13 digit CNIC') : AuthError('${activeCountry.idUr} کا درست نمبر لکھیں', 'Enter a valid ${activeCountry.idEn} number');
     if (role == Role.lawyer && license.trim().isEmpty) throw AuthError('بار لائسنس نمبر لکھیں', 'Enter your bar licence number');
     if (role == Role.admin && (serverMode || code.trim() != adminCode)) throw AuthError('ٹیم کوڈ غلط ہے', 'Wrong team code');
     String? taken;
@@ -936,7 +937,7 @@ class Store extends ChangeNotifier {
   /// Signs in with an ID card number and PIN through the login-id server function.
   Future<void> loginWithId(String cnic, String pin) async {
     if (!RegExp(r'^\d{6}$').hasMatch(pin.trim())) throw AuthError('6 ہندسوں کا PIN لکھیں', 'Enter your 6 digit PIN');
-    final id = cnic.replaceAll(RegExp(r'[^0-9]'), '');
+    final id = cnic.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
     if (id.length < 5) throw AuthError('شناختی کارڈ نمبر لکھیں', 'Enter the ID card number');
     try {
       final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pin.trim()});

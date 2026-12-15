@@ -110,7 +110,7 @@ class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindi
         smsTo(phone, queueMessage(i));
       case 'call':
         // direct call (the lawyer allowed calls once); falls back to the dialer
-        FlutterPhoneDirectCaller.callNumber(phone).then((ok) {
+        FlutterPhoneDirectCaller.callNumber(dialPhone(phone)).then((ok) {
           if (ok != true) callNumber(phone);
         }).catchError((_) => callNumber(phone));
       default:

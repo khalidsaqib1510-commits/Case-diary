@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bar.dart';
 import 'common.dart';
 import 'community.dart';
+import 'countries.dart';
 import 'identity.dart';
 import 'models.dart';
 import 'store.dart';
@@ -127,8 +128,8 @@ class _LoginScreenState extends State<LoginScreen> {
           keyboardType: byId ? TextInputType.number : TextInputType.phone,
           textDirection: TextDirection.ltr,
           decoration: byId
-              ? InputDecoration(labelText: t('شناختی کارڈ نمبر', 'ID card number'), hintText: '3520212345671')
-              : InputDecoration(labelText: t('موبائل نمبر', 'Mobile number'), hintText: '03001234567'),
+              ? InputDecoration(labelText: t('${activeCountry.idUr} نمبر', '${activeCountry.idEn} number'), hintText: idHint())
+              : InputDecoration(labelText: t('موبائل نمبر', 'Mobile number'), hintText: phoneHint()),
         ),
         const SizedBox(height: 12),
         if (serverMode) ...[
@@ -270,11 +271,12 @@ class _SignupScreenState extends State<SignupScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: const [LangButton()]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (serverMode) const CountryTile(),
+        if (serverMode) CountryTile(onChanged: () => setState(() => bar = null)),
         field(name, t('پورا نام', 'Full name')),
         field(phone, serverMode ? t('موبائل نمبر', 'Mobile number') : t('موبائل نمبر (اسی پر OTP آئے گا)', 'Mobile number (OTP is sent here)'),
-            hint: '03001234567', ltr: true, kb: TextInputType.phone),
-        field(cnic, t('شناختی کارڈ نمبر', 'CNIC number'), hint: '35202-1234567-1', ltr: true, kb: TextInputType.number),
+            hint: phoneHint(), ltr: true, kb: TextInputType.phone),
+        field(cnic, t('${activeCountry.idUr} نمبر', '${activeCountry.idEn} number'), hint: idHint(), ltr: true,
+            kb: activeCountry.code == 'PK' ? TextInputType.number : TextInputType.text),
         field(city, t('شہر', 'City'), hint: t('مثلاً لاہور', 'e.g. Lahore')),
         if (widget.role == Role.client) field(profession, t('پیشہ', 'Profession'), hint: t('مثلاً کاروبار، ملازمت، زمیندار', 'e.g. business, job, farmer')),
         if (widget.role == Role.lawyer) ...[
@@ -403,7 +405,7 @@ class AccountCard extends StatelessWidget {
           if (serverMode) ...[const MyPhotoEditor(radius: 30), const SizedBox(height: 8)],
           Text(me.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           Text('${t('موبائل', 'Mobile')} ${me.phone}'),
-          Text('${t('شناختی کارڈ', 'CNIC')} ${showCnic(me.cnic)}'),
+          Text('${t(activeCountry.idUr, activeCountry.idEn)} ${showCnic(me.cnic)}'),
           if (me.role == Role.lawyer) Text('${t('بار لائسنس', 'Bar licence')} ${me.license}'),
           Text('${t('ایپ ورژن', 'App version')} build-${appBuild.isEmpty ? '?' : appBuild}', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 8),

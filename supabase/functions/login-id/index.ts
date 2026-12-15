@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   let cnic = "", pin = "";
   try {
     const b = await req.json();
-    cnic = String(b.cnic ?? "").replace(/\D/g, "");
+    cnic = String(b.cnic ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "");
     pin = String(b.pin ?? "").trim();
   } catch {
     return json({ error: "bad request" }, 400);
