@@ -373,6 +373,19 @@ class ShareRequests extends StatefulWidget {
 
 class _ShareRequestsState extends State<ShareRequests> {
   late Future<List<Map<String, dynamic>>> clients = Store.I.myLawyerRequests();
+  late Future<List<Map<String, dynamic>>> waiting = Store.I.clientsWaitingForMe();
+
+  Future<void> adopt(Map<String, dynamic> w) async {
+    try {
+      await Store.I.adoptFollow(w['follow_id']);
+      if (mounted) {
+        toast(context, t('مقدمہ آپ کی ڈائری میں شامل ہو گیا اور کلائنٹ سے جڑ گیا', 'Case added to your diary and linked to the client'));
+        setState(() => waiting = Store.I.clientsWaitingForMe());
+      }
+    } catch (e) {
+      if (mounted) toast(context, _err(e));
+    }
+  }
 
   Future<void> acceptClient(Map<String, dynamic> r, bool ok) async {
     var picked = <String>{};
@@ -396,12 +409,30 @@ class _ShareRequestsState extends State<ShareRequests> {
   @override
   Widget build(BuildContext context) {
     final lawyers = Store.I.pendingShareRequests();
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: clients,
+    return FutureBuilder<List<List<Map<String, dynamic>>>>(
+      future: Future.wait([clients, waiting]),
       builder: (context, snap) {
-        final cl = snap.data ?? [];
-        if (lawyers.isEmpty && cl.isEmpty) return const SizedBox.shrink();
+        final cl = snap.data?[0] ?? <Map<String, dynamic>>[];
+        final wt = snap.data?[1] ?? <Map<String, dynamic>>[];
+        if (lawyers.isEmpty && cl.isEmpty && wt.isEmpty) return const SizedBox.shrink();
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (wt.isNotEmpty) ...[
+            Text(t('کلائنٹ جنہوں نے آپ کو اپنا وکیل لکھا', 'Clients who named you as their lawyer'),
+                style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+            Text(t('شامل کریں دبانے سے مقدمہ ان کی لکھی تفصیل کے ساتھ آپ کی ڈائری میں آ جائے گا اور کلائنٹ اسے دیکھ سکے گا۔ بعد میں آپ تفصیل بدل سکتے ہیں۔',
+                'Add puts the case in your diary with what the client wrote, and the client can see it. You can edit it later.'),
+                style: TextStyle(color: Colors.grey.shade700)),
+            for (final w in wt)
+              Card(
+                child: ListTile(
+                  title: Text('${w['client_name']}  ·  ${w['client_phone']}'),
+                  subtitle: Text('${w['title'] ?? ''}\n${courtName(w['court_type'] ?? '')} ${w['court_name'] ?? ''}  ·  ${w['case_no']}/${w['case_year']}'),
+                  isThreeLine: true,
+                  trailing: FilledButton(onPressed: () => adopt(w), child: Text(t('شامل کریں', 'Add'))),
+                ),
+              ),
+            const SizedBox(height: 12),
+          ],
           if (cl.isNotEmpty) ...[
             Text(t('QR سے جڑنے والے کلائنٹ', 'Clients connecting by QR'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
             for (final r in cl)

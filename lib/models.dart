@@ -177,12 +177,41 @@ class Follow {
   String caseNo;
   String caseYear;
   String created;
-  Follow({required this.id, required this.clientId, required this.courtType, required this.caseNo, this.caseYear = '', this.created = ''});
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'clientId': clientId, 'courtType': courtType, 'caseNo': caseNo, 'caseYear': caseYear, 'created': created};
+  // the client's own record, for when the lawyer is not on the app
+  String title, courtName, district, courtId, lawyerName, lawyerPhone, next, stage, notes, invitedAt;
+  List<Hearing> history;
+  Follow({
+    required this.id,
+    required this.clientId,
+    required this.courtType,
+    required this.caseNo,
+    this.caseYear = '',
+    this.created = '',
+    this.title = '',
+    this.courtName = '',
+    this.district = '',
+    this.courtId = '',
+    this.lawyerName = '',
+    this.lawyerPhone = '',
+    this.next = '',
+    this.stage = '',
+    this.notes = '',
+    this.invitedAt = '',
+    List<Hearing>? history,
+  }) : history = history ?? [];
+  Map<String, dynamic> toJson() => {
+        'id': id, 'clientId': clientId, 'courtType': courtType, 'caseNo': caseNo, 'caseYear': caseYear, 'created': created,
+        'title': title, 'courtName': courtName, 'district': district, 'courtId': courtId, 'lawyerName': lawyerName,
+        'lawyerPhone': lawyerPhone, 'next': next, 'stage': stage, 'notes': notes, 'invitedAt': invitedAt,
+        'history': history.map((h) => h.toJson()).toList(),
+      };
   factory Follow.fromJson(Map<String, dynamic> j) => Follow(
       id: j['id'] ?? '', clientId: j['clientId'] ?? '', courtType: j['courtType'] ?? '', caseNo: j['caseNo'] ?? '',
-      caseYear: j['caseYear'] ?? '', created: j['created'] ?? '');
+      caseYear: j['caseYear'] ?? '', created: j['created'] ?? '', title: j['title'] ?? '', courtName: j['courtName'] ?? '',
+      district: j['district'] ?? '', courtId: j['courtId'] ?? '', lawyerName: j['lawyerName'] ?? '',
+      lawyerPhone: j['lawyerPhone'] ?? '', next: j['next'] ?? '', stage: j['stage'] ?? '', notes: j['notes'] ?? '',
+      invitedAt: j['invitedAt'] ?? '',
+      history: [for (final h in (j['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]);
 }
 
 /// Court systems and the public portal each one publishes case status on.

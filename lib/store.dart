@@ -165,7 +165,12 @@ class Store extends ChangeNotifier {
     follows = (fs as List)
         .map((r) => Follow(
             id: r['id'], clientId: r['client_id'], courtType: r['court_type'], caseNo: r['case_no'],
-            caseYear: r['case_year'] ?? '', created: (r['created_at'] ?? '').toString().split('T').first))
+            caseYear: r['case_year'] ?? '', created: (r['created_at'] ?? '').toString().split('T').first,
+            title: r['title'] ?? '', courtName: r['court_name'] ?? '', district: r['district'] ?? '',
+            courtId: r['court_id'] ?? '', lawyerName: r['lawyer_name'] ?? '', lawyerPhone: r['lawyer_phone'] ?? '',
+            next: r['next_date'] ?? '', stage: r['stage'] ?? '', notes: r['notes'] ?? '',
+            invitedAt: (r['invited_at'] ?? '').toString(),
+            history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]))
         .toList();
     await loadMyTeam();
     await loadShares();
@@ -193,6 +198,7 @@ class Store extends ChangeNotifier {
       }
     }
     if (role == Role.client) {
+      await _loadCourtDates();
       for (final f in myFollows()) {
         _exists[f.id] = await _db.rpc('case_exists', params: {'p_court': f.courtType, 'p_no': f.caseNo, 'p_year': f.caseYear}) == true;
       }
@@ -971,22 +977,111 @@ class Store extends ChangeNotifier {
 
   List<Follow> myFollows() => follows.where((f) => f.clientId == currentId).toList();
 
-  Future<void> follow(String courtType, String caseNo, String caseYear) async {
+  Map<String, dynamic> _followDetails(Follow f) => {
+        'title': f.title.trim(), 'court_name': f.courtName.trim(), 'district': f.district.trim(),
+        'court_id': f.courtId.isEmpty ? null : f.courtId, 'lawyer_name': f.lawyerName.trim(),
+        'lawyer_phone': f.lawyerPhone.trim().isEmpty ? '' : cleanPhone(f.lawyerPhone), 'next_date': f.next, 'stage': f.stage.trim(),
+        'notes': f.notes.trim(), 'history': f.history.map((h) => h.toJson()).toList(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      };
+
+  /// Saves the client's own details of a followed case (title, court, lawyer, next date, own hearing notes).
+  Future<void> saveFollowDetails(Follow f) async {
+    if (serverMode) {
+      try {
+        await _db.from('follows').update(_followDetails(f)).eq('id', f.id);
+      } catch (e) {
+        if ('$e'.contains('column') || '$e'.contains('PGRST204')) {
+          throw AuthError('server پر phase13-own-cases.sql چلانا باقی ہے', 'Run phase13-own-cases.sql on the server first');
+        }
+        throw _netError(e);
+      }
+      return refresh();
+    }
+    await _save();
+  }
+
+  Future<void> addOwnHearing(Follow f, Hearing h) async {
+    f.history.add(h);
+    f.history.sort((a, b) => a.date.compareTo(b.date));
+    if (h.stage.isNotEmpty) f.stage = h.stage;
+    f.next = h.next;
+    await saveFollowDetails(f);
+  }
+
+  Future<void> markInvited(Follow f) async {
+    if (!serverMode) return;
+    try {
+      await _db.from('follows').update({'invited_at': DateTime.now().toUtc().toIso8601String()}).eq('id', f.id);
+    } catch (_) {}
+  }
+
+  /// Next hearings from cause lists of courts on the app, per follow id: (day, stage, court).
+  Map<String, (String, String, String)> courtDates = {};
+
+  Future<void> _loadCourtDates() async {
+    courtDates = {};
+    try {
+      final r = await _db.rpc('follow_court_dates') as List;
+      for (final x in r) {
+        courtDates[x['follow_id']] = ('${x['day']}', x['stage'] ?? '', x['court'] ?? '');
+      }
+      // the court's own list fills in the client's next date when theirs is empty or already past
+      for (final f in myFollows()) {
+        final d = courtDates[f.id];
+        if (d != null && (f.next.isEmpty || f.next.compareTo(today()) < 0) && d.$1 != f.next) {
+          await _db.from('follows').update({'next_date': d.$1}).eq('id', f.id);
+          f.next = d.$1;
+        }
+      }
+    } catch (_) {} // exists once phase13-own-cases.sql has run
+  }
+
+  Future<List<Map<String, dynamic>>> clientsWaitingForMe() async {
+    try {
+      return List<Map<String, dynamic>>.from(await _db.rpc('clients_waiting_for_me') as List);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> adoptFollow(String followId) async {
+    await _db.rpc('adopt_follow', params: {'p_follow': followId});
+    await refresh();
+  }
+
+  Future<void> follow(String courtType, String caseNo, String caseYear, {Follow? details}) async {
     if (caseNo.trim().isEmpty) throw AuthError('کیس نمبر لکھیں', 'Enter the case number');
     if (myFollows().any((f) => sameCase(f.courtType, f.caseNo, f.caseYear, courtType, caseNo, caseYear))) {
       throw AuthError('یہ مقدمہ پہلے سے آپ کی لسٹ میں ہے', 'This case is already in your list');
     }
     if (serverMode) {
       try {
-        await _db.from('follows').insert(
-            {'client_id': currentId, 'court_type': courtType, 'case_no': caseNo.trim(), 'case_year': caseYear.trim()});
+        final row = {'client_id': currentId, 'court_type': courtType, 'case_no': caseNo.trim(), 'case_year': caseYear.trim()};
+        if (details != null) {
+          try {
+            await _db.from('follows').insert({...row, ..._followDetails(details)});
+            return await refresh();
+          } catch (e) {
+            if (!'$e'.contains('column') && !'$e'.contains('PGRST204')) rethrow;
+            // before phase13-own-cases.sql only the case number can be kept
+          }
+        }
+        await _db.from('follows').insert(row);
       } catch (e) {
         throw _netError(e);
       }
       return refresh();
     }
-    follows.add(Follow(
-        id: uuid(), clientId: currentId!, courtType: courtType, caseNo: caseNo.trim(), caseYear: caseYear.trim(), created: today()));
+    final f = details ?? Follow(id: '', clientId: '', courtType: courtType, caseNo: caseNo);
+    f
+      ..id = uuid()
+      ..clientId = currentId!
+      ..courtType = courtType
+      ..caseNo = caseNo.trim()
+      ..caseYear = caseYear.trim()
+      ..created = today();
+    follows.add(f);
     await _save();
   }
 

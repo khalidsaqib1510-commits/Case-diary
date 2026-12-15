@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin.dart';
+import 'alarms.dart';
 import 'auth.dart';
 import 'bar.dart';
 import 'client.dart';
@@ -15,6 +16,8 @@ import 'store.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.load();
+  await initAlarms();
+  scheduleAlarms();
   runApp(const CaseDiaryApp());
 }
 
