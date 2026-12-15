@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
+import 'community.dart';
 import 'messages.dart';
 import 'models.dart';
 import 'store.dart';
@@ -48,6 +49,7 @@ class _AdminHomeState extends State<AdminHome> {
     final title = s.isOwner ? t('ٹیم', 'Team') : (s.teamTitle.isNotEmpty ? s.teamTitle : t('ٹیم', 'Team'));
     return Scaffold(
       appBar: AppBar(title: Text('$title $appBuild'), actions: [
+        if (serverMode) const CommunityButton(),
         if (serverMode && s.can('courts'))
           IconButton(
             tooltip: t('عدالتیں', 'Courts'),
