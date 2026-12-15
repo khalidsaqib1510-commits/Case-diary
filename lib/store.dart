@@ -95,6 +95,7 @@ class Store extends ChangeNotifier {
   Store._();
 
   late SharedPreferences _p;
+  SharedPreferences get prefs => _p;
   String lang = 'ur';
   List<AppUser> users = [];
   List<CaseRec> cases = [];

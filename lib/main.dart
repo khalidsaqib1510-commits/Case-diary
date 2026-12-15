@@ -12,12 +12,14 @@ import 'demo.dart';
 import 'community.dart';
 import 'lawyer.dart';
 import 'models.dart';
+import 'reminder_queue.dart';
 import 'share.dart';
 import 'store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.load();
+  onOpenQueue = () => navKey.currentState?.push(MaterialPageRoute(builder: (_) => const ReminderQueuePage()));
   await initAlarms();
   scheduleAlarms();
   runApp(const CaseDiaryApp());

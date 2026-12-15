@@ -7,6 +7,7 @@ import 'common.dart';
 import 'community.dart';
 import 'messages.dart';
 import 'models.dart';
+import 'reminder_queue.dart';
 import 'scan.dart';
 import 'share.dart';
 import 'store.dart';
@@ -26,6 +27,17 @@ class _LawyerHomeState extends State<LawyerHome> {
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
+        if (queueFor().isNotEmpty)
+          IconButton(
+            tooltip: t('آج کی یاد دہانی لسٹ', 'Today\'s reminder list'),
+            icon: Badge(
+              isLabelVisible: pendingToday() > 0,
+              label: Text('${pendingToday()}'),
+              child: const Icon(Icons.campaign_outlined),
+            ),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReminderQueuePage()))
+                .then((_) => setState(() {})),
+          ),
         if (serverMode) const CommunityButton(),
         if (serverMode) const InboxButton(),
         IconButton(
@@ -780,6 +792,15 @@ class LawyerSettings extends StatelessWidget {
     final s = Store.I;
     return ListView(padding: const EdgeInsets.all(12), children: [
       const AccountCard(),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.campaign_outlined),
+          title: Text(t('کلائنٹس کو یاد دہانی (اپنے موبائل سے)', 'Remind clients (from my phone)')),
+          subtitle: Text(t('روزانہ لسٹ، WhatsApp / SMS / کال، الارم کا وقت', 'Daily list, WhatsApp / SMS / call, alarm time')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReminderQueuePage())),
+        ),
+      ),
       if (serverMode)
         Card(
           child: ListTile(

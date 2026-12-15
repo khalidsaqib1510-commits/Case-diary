@@ -6,6 +6,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import 'models.dart';
+import 'reminder_queue.dart';
 import 'store.dart';
 
 /// Free hearing alarms made by the phone itself: no internet, SMS or call needed.
@@ -16,6 +17,15 @@ bool _ready = false;
 String _last = '';
 Timer? _debounce;
 
+/// Opens the reminder list page when the lawyer taps its alarm (set by main.dart).
+void Function()? onOpenQueue;
+
+/// Forces the next scheduling run (after the reminder list or its settings change).
+void rescheduleAlarms() {
+  _last = '';
+  scheduleAlarms();
+}
+
 bool get _supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 Future<void> initAlarms() async {
@@ -23,8 +33,17 @@ Future<void> initAlarms() async {
   try {
     tzdata.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation('Asia/Karachi'));
-    await _plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+    await _plugin.initialize(
+      settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
+      onDidReceiveNotificationResponse: (r) {
+        if (r.payload == 'queue') onOpenQueue?.call();
+      },
+    );
     _ready = true;
+    final launch = await _plugin.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true && launch?.notificationResponse?.payload == 'queue') {
+      Timer(const Duration(seconds: 3), () => onOpenQueue?.call());
+    }
     Store.I.addListener(() {
       _debounce?.cancel();
       _debounce = Timer(const Duration(seconds: 2), scheduleAlarms);
@@ -66,12 +85,22 @@ Future<void> scheduleAlarms() async {
   if (!_ready) return;
   final days = _hearings();
   final before = switch (Store.I.remindDays) { 1 => [1], 2 => [2], _ => [2, 1] };
-  final sig = '${Store.I.me?.id}|$before|${(days.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).map((e) => '${e.key}:${e.value.join(',')}').join(';')}';
+  // the lawyer's own reminder list: day -> clients still to remind
+  final queue = <String, int>{};
+  if (Store.I.me?.role == Role.lawyer && queueOn) {
+    for (var o = 0; o < 7; o++) {
+      final d = DateTime.now().add(Duration(days: o));
+      if (!queueDays.contains(d.weekday)) continue;
+      final n = queueFor(offset: o).where((i) => !isDone(i)).length;
+      if (n > 0) queue['${d.year}-${d.month}-${d.day}'] = n;
+    }
+  }
+  final sig = 'q:$queue|$queueTime|$queueHourly|${Store.I.me?.id}|$before|${(days.entries.toList()..sort((a, b) => a.key.compareTo(b.key))).map((e) => '${e.key}:${e.value.join(',')}').join(';')}';
   if (sig == _last) return;
   _last = sig;
   try {
     await _plugin.cancelAll();
-    if (days.isEmpty) return;
+    if (days.isEmpty && queue.isEmpty) return;
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await android?.requestNotificationsPermission();
     final now = tz.TZDateTime.now(tz.local);
@@ -109,6 +138,38 @@ Future<void> scheduleAlarms() async {
           ),
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         );
+      }
+    }
+    var qid = 5000;
+    final hm = queueTime.split(':');
+    for (final e in queue.entries) {
+      final p = e.key.split('-').map(int.parse).toList();
+      var at = tz.TZDateTime(tz.local, p[0], p[1], p[2], int.parse(hm[0]), int.parse(hm[1]));
+      final end = tz.TZDateTime(tz.local, p[0], p[1], p[2], 21);
+      var first = true;
+      while ((first || queueHourly) && !at.isAfter(end)) {
+        if (at.isAfter(now)) {
+          final title = Store.I.en ? 'Send today\'s reminders: ${e.value} client(s)' : 'آج کی یاد دہانی بھیجیں: ${e.value} کلائنٹ';
+          final body = Store.I.en ? 'Tap to open the list and send by WhatsApp, SMS or call.' : 'لسٹ کھولیں اور WhatsApp، SMS یا کال سے بھیجیں۔';
+          await _plugin.zonedSchedule(
+            id: qid++,
+            scheduledDate: at,
+            title: title,
+            body: body,
+            payload: 'queue',
+            notificationDetails: NotificationDetails(
+              android: AndroidNotificationDetails(
+                'reminder_list',
+                Store.I.en ? 'Client reminder list' : 'کلائنٹ یاد دہانی لسٹ',
+                importance: Importance.high,
+                priority: Priority.high,
+              ),
+            ),
+            androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          );
+        }
+        first = false;
+        at = at.add(const Duration(hours: 1));
       }
     }
   } catch (e) {
