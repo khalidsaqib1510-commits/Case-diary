@@ -62,13 +62,14 @@ class Hearing {
   String judge;
   String source; // 'manual' or 'online'
 
-  Hearing({required this.date, this.proceedings = '', this.stage = '', this.next = '', this.judge = '', this.source = 'manual'});
+  String by; // who recorded it, when not the case's own lawyer
+  Hearing({required this.date, this.proceedings = '', this.stage = '', this.next = '', this.judge = '', this.source = 'manual', this.by = ''});
 
   Map<String, dynamic> toJson() =>
-      {'date': date, 'proc': proceedings, 'stage': stage, 'next': next, 'judge': judge, 'source': source};
+      {'date': date, 'proc': proceedings, 'stage': stage, 'next': next, 'judge': judge, 'source': source, if (by.isNotEmpty) 'by': by};
   factory Hearing.fromJson(Map<String, dynamic> j) => Hearing(
       date: j['date'] ?? '', proceedings: j['proc'] ?? '', stage: j['stage'] ?? '', next: j['next'] ?? '',
-      judge: j['judge'] ?? '', source: j['source'] ?? 'manual');
+      judge: j['judge'] ?? '', source: j['source'] ?? 'manual', by: j['by'] ?? '');
 }
 
 /// Case status values used by Pakistani court portals.

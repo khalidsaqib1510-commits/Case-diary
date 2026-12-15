@@ -168,6 +168,7 @@ class Store extends ChangeNotifier {
             caseYear: r['case_year'] ?? '', created: (r['created_at'] ?? '').toString().split('T').first))
         .toList();
     await loadMyTeam();
+    await loadShares();
     final role = me!.role;
     if (role == Role.court) {
       try {
@@ -628,6 +629,7 @@ class Store extends ChangeNotifier {
   Future<void> logout() async {
     currentId = null;
     personalView = false;
+    shares = [];
     teamPerms = {};
     if (serverMode) {
       await _db.auth.signOut();
@@ -670,6 +672,87 @@ class Store extends ChangeNotifier {
   Future<void> deleteCaseFile(Map<String, dynamic> f) async {
     await _db.storage.from('case-files').remove([f['path'] as String]);
     await _db.from('case_files').delete().eq('id', f['id']);
+  }
+
+  // ---------------- QR codes and sharing ----------------
+
+  /// Shares of my cases and cases shared with me (pending and approved), from case_share_list.
+  List<Map<String, dynamic>> shares = [];
+
+  Future<void> loadShares() async {
+    shares = [];
+    if (!serverMode || me?.role != Role.lawyer) return;
+    try {
+      shares = List<Map<String, dynamic>>.from(await _db.rpc('case_share_list') as List);
+    } catch (_) {} // exists once phase11-share.sql has run
+  }
+
+  /// The approved share that lets me see someone else's case, if any.
+  Map<String, dynamic>? myShareOf(String caseId) =>
+      shares.where((s) => s['case_id'] == caseId && s['lawyer_id'] == currentId && s['status'] == 'approved').firstOrNull;
+
+  List<CaseRec> sharedWithMe() => cases.where((c) => c.lawyerId != currentId && myShareOf(c.id) != null).toList();
+
+  List<Map<String, dynamic>> sharesOfCase(String caseId) =>
+      shares.where((s) => s['case_id'] == caseId && s['lawyer_id'] != currentId).toList();
+
+  List<Map<String, dynamic>> pendingShareRequests() =>
+      shares.where((s) => s['status'] == 'pending' && s['lawyer_id'] != currentId).toList();
+
+  Future<String> myShareCode() async =>
+      (await _db.from('profiles').select('share_code').eq('id', currentId!).single())['share_code'] ?? '';
+
+  Future<String> caseShareCode(String caseId) async =>
+      (await _db.from('cases').select('share_code').eq('id', caseId).single())['share_code'] ?? '';
+
+  Future<String> renewMyCode() async => await _db.rpc('renew_my_code') as String;
+  Future<String> renewCaseCode(String caseId) async => await _db.rpc('renew_case_code', params: {'p_case': caseId}) as String;
+
+  Future<Map<String, dynamic>?> caseByCode(String code) async {
+    final r = await _db.rpc('case_by_code', params: {'p_code': code}) as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  Future<Map<String, dynamic>?> lawyerByCode(String code) async {
+    final r = await _db.rpc('lawyer_by_code', params: {'p_code': code}) as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  Future<void> requestCaseShare(String code, String level) async {
+    await _db.rpc('request_case_share', params: {'p_code': code, 'p_level': level});
+    await loadShares();
+    notifyListeners();
+  }
+
+  Future<void> decideCaseShare(String id, String status, String level) async {
+    await _db.rpc('decide_case_share', params: {'p_id': id, 'p_status': status, 'p_level': level});
+    await refresh();
+  }
+
+  Future<void> leaveCaseShare(String caseId) async {
+    await _db.rpc('leave_case_share', params: {'p_case': caseId});
+    await refresh();
+  }
+
+  Future<String> connectLawyer(String code) async => await _db.rpc('connect_lawyer', params: {'p_code': code}) as String;
+
+  Future<String> followByCode(String code) async {
+    final title = await _db.rpc('follow_by_code', params: {'p_code': code}) as String;
+    await refresh();
+    return title;
+  }
+
+  Future<List<Map<String, dynamic>>> myLawyerRequests() async {
+    try {
+      return List<Map<String, dynamic>>.from(await _db.rpc('my_lawyer_requests') as List);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> decideLawyerRequest(String id, bool ok, List<String> caseIds) async {
+    await _db.rpc('decide_lawyer_request', params: {'p_id': id, 'p_ok': ok, 'p_cases': caseIds});
+    await refresh();
   }
 
   // ---------------- app team (owner + employees) ----------------
@@ -775,6 +858,11 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> addHearing(CaseRec c, Hearing h, {required bool closed}) async {
+    if (serverMode && c.lawyerId != currentId) {
+      // a lawyer this case was shared with ("record hearings" access)
+      await _db.rpc('shared_add_hearing', params: {'p_case': c.id, 'p_hearing': h.toJson(), 'p_closed': closed});
+      return refresh();
+    }
     c.history.add(h);
     c.history.sort((a, b) => a.date.compareTo(b.date));
     if (h.stage.isNotEmpty) c.stage = h.stage;

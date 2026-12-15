@@ -6,6 +6,7 @@ import 'court.dart';
 import 'common.dart';
 import 'models.dart';
 import 'scan.dart';
+import 'share.dart';
 import 'store.dart';
 
 class LawyerHome extends StatefulWidget {
@@ -19,7 +20,7 @@ class _LawyerHomeState extends State<LawyerHome> {
 
   @override
   Widget build(BuildContext context) {
-    final reqs = Store.I.accessRequests().length;
+    final reqs = Store.I.accessRequests().length + Store.I.pendingShareRequests().length;
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
@@ -185,6 +186,19 @@ class _AllCasesState extends State<AllCases> {
           IconButton(tooltip: t('پوری لسٹ بھیجیں', 'Share full list'), icon: const Icon(Icons.share), onPressed: () => _share(list)),
         ]),
       ),
+      if (Store.I.sharedWithMe().isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Card(
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.folder_shared_outlined),
+              title: Text('${t('مجھ سے شیئر کیے گئے مقدمات', 'Cases shared with me')} (${Store.I.sharedWithMe().length})'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SharedCasesPage(open: openCase))),
+            ),
+          ),
+        ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Align(
@@ -235,8 +249,11 @@ class CaseDetail extends StatelessWidget {
         final c = Store.I.caseById(caseId);
         if (c == null) return const Scaffold();
         final me = Store.I.me!;
-        final lawyer = Store.I.users.where((u) => u.id == c.lawyerId).firstOrNull;
+        final share = Store.I.myShareOf(c.id);
+        final lawyer = Store.I.users.where((u) => u.id == c.lawyerId).firstOrNull ??
+            (share == null ? null : AppUser(id: c.lawyerId, role: Role.lawyer, name: share['owner_name'] ?? '', phone: share['owner_phone'] ?? '', cnic: '', approved: true));
         final isOwner = c.lawyerId == me.id;
+        final canRecord = isOwner || share?['level'] == 'edit';
         final msg = defaultMsg(c, lawyer?.name ?? '');
         Widget row(String k, String v) => v.isEmpty
             ? const SizedBox.shrink()
@@ -251,7 +268,24 @@ class CaseDetail extends StatelessWidget {
         return Scaffold(
           appBar: AppBar(
             title: Text(c.title.isEmpty ? t('مقدمہ', 'Case') : c.title),
-            actions: [if (isOwner) IconButton(icon: const Icon(Icons.edit), onPressed: () => openCaseForm(context, c))],
+            actions: [
+              if (isOwner && serverMode)
+                IconButton(
+                  tooltip: t('QR اور شیئر', 'QR and sharing'),
+                  icon: const Icon(Icons.qr_code_2),
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CaseSharePage(caseRec: c))),
+                ),
+              if (isOwner) IconButton(icon: const Icon(Icons.edit), onPressed: () => openCaseForm(context, c)),
+              if (share != null)
+                IconButton(
+                  tooltip: t('یہ شیئر چھوڑ دیں', 'Leave this shared case'),
+                  icon: const Icon(Icons.logout),
+                  onPressed: () async {
+                    await Store.I.leaveCaseShare(c.id);
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                ),
+            ],
           ),
           body: ListView(padding: const EdgeInsets.all(12), children: [
             Card(
@@ -295,7 +329,7 @@ class CaseDetail extends StatelessWidget {
                 ]),
               ),
             ),
-            if (isOwner) ...[
+            if (canRecord) ...[
               const SizedBox(height: 4),
               FilledButton.tonalIcon(
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => HearingForm(caseRec: c))),
@@ -321,6 +355,7 @@ class CaseDetail extends StatelessWidget {
                     ]),
                     if (h.proceedings.isNotEmpty) Text(h.proceedings),
                     if (h.judge.isNotEmpty) Text('${t('جج', 'Judge')} ${h.judge}', style: TextStyle(color: Colors.grey.shade700)),
+                    if (h.by.isNotEmpty) Text('${t('درج کردہ', 'Recorded by')} ${h.by}', style: TextStyle(color: Colors.grey.shade700)),
                     Text('${t('اگلی تاریخ', 'Next date')} ${showDate(h.next)}', style: TextStyle(color: Colors.grey.shade700)),
                   ]),
                 ),
@@ -692,6 +727,7 @@ class AccessRequests extends StatelessWidget {
       }
     }
     return ListView(padding: const EdgeInsets.all(12), children: [
+      if (serverMode) const ShareRequests(),
       Text(t('کلائنٹس کی درخواستیں', 'Client requests'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
       Text(t('یہ لوگ ایپ میں آپ کا مقدمہ دیکھنا چاہتے ہیں۔ اجازت دیں گے تو وہ صرف وہی مقدمہ اور اس کی پیشیاں دیکھ سکیں گے، آپ کے نوٹس نہیں۔',
           'These people want to view your case in the app. If allowed, they see only that case and its hearings, not your notes.')),
@@ -730,6 +766,16 @@ class LawyerSettings extends StatelessWidget {
     final s = Store.I;
     return ListView(padding: const EdgeInsets.all(12), children: [
       const AccountCard(),
+      if (serverMode)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.qr_code_2),
+            title: Text(t('میرا QR code', 'My QR code')),
+            subtitle: Text(t('کلائنٹ اسکین کر کے آپ سے جڑ سکیں', 'Clients scan it to connect with you')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())),
+          ),
+        ),
       if (serverMode)
         Card(
           child: ListTile(

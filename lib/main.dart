@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'admin.dart';
@@ -8,6 +9,7 @@ import 'court.dart';
 import 'common.dart';
 import 'lawyer.dart';
 import 'models.dart';
+import 'share.dart';
 import 'store.dart';
 
 Future<void> main() async {
@@ -26,6 +28,7 @@ class CaseDiaryApp extends StatelessWidget {
       builder: (context, _) {
         final s = Store.I;
         return MaterialApp(
+          navigatorKey: navKey,
           title: t('کیس ڈائری', 'Case Diary'),
           debugShowCheckedModeBanner: false,
           locale: Locale(s.lang),
@@ -57,6 +60,8 @@ class CaseDiaryApp extends StatelessWidget {
   }
 }
 
+final navKey = GlobalKey<NavigatorState>();
+
 /// Sends each signed-in user to their own interface.
 class Root extends StatelessWidget {
   const Root({super.key});
@@ -67,9 +72,27 @@ class Root extends StatelessWidget {
         builder: (context, _) => KeyedSubtree(
           key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'
               '|${Store.I.teamPerms.length}|${Store.I.personalView}'),
-          child: _screen(),
+          child: _withLink(context, _screen()),
         ),
       );
+
+  static bool _linkDone = false;
+
+  /// On the web, a link like ...?case=CODE or ...?lawyer=CODE (from a QR code) is handled once after sign-in.
+  Widget _withLink(BuildContext context, Widget child) {
+    if (kIsWeb && !_linkDone && Store.I.me != null) {
+      final q = Uri.base.queryParameters;
+      final kind = q.containsKey('case') ? 'case' : (q.containsKey('lawyer') ? 'lawyer' : null);
+      _linkDone = true;
+      if (kind != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final ctx = navKey.currentContext;
+          if (ctx != null) handleShareCode(ctx, kind, q[kind]!);
+        });
+      }
+    }
+    return child;
+  }
 
   Widget _screen() {
     final me = Store.I.me;

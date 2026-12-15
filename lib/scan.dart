@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'common.dart';
+import 'share.dart';
 import 'store.dart';
 
 /// A scanned or picked document, ready to upload.
@@ -239,6 +240,14 @@ class _QrScanPageState extends State<QrScanPage> {
     final text = code?.rawValue ?? '';
     if (text.isEmpty || showing) return;
     showing = true;
+    final share = parseShareCode(text);
+    if (share != null) {
+      await controller.stop();
+      if (!mounted) return;
+      await handleShareCode(context, share.$1, share.$2);
+      if (mounted) Navigator.pop(context);
+      return;
+    }
     final isLink = text.startsWith('http://') || text.startsWith('https://');
     await showModalBottomSheet(
       context: context,

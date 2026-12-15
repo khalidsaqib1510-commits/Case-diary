@@ -5,6 +5,7 @@ import 'common.dart';
 import 'court.dart';
 import 'lawyer.dart';
 import 'models.dart';
+import 'scan.dart';
 import 'store.dart';
 
 /// Public / client interface: follow your own case by court + number + year.
@@ -17,6 +18,12 @@ class ClientHome extends StatelessWidget {
     final follows = Store.I.myFollows();
     return Scaffold(
       appBar: AppBar(title: Text(t('میرے مقدمات', 'My cases')), actions: [
+        if (serverMode)
+          IconButton(
+            tooltip: t('وکیل یا مقدمے کا QR اسکین کریں', 'Scan a lawyer or case QR'),
+            icon: const Icon(Icons.qr_code_scanner),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QrScanPage())),
+          ),
         if (serverMode)
           IconButton(
             tooltip: t('اطلاعات', 'Notices'),
