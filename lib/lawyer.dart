@@ -5,6 +5,7 @@ import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
 import 'models.dart';
+import 'scan.dart';
 import 'store.dart';
 
 class LawyerHome extends StatefulWidget {
@@ -22,6 +23,11 @@ class _LawyerHomeState extends State<LawyerHome> {
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
+        IconButton(
+          tooltip: t('QR / barcode اسکین', 'Scan QR / barcode'),
+          icon: const Icon(Icons.qr_code_scanner),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QrScanPage())),
+        ),
         if (serverMode)
           IconButton(
             tooltip: t('اطلاعات', 'Notices'),
@@ -297,6 +303,7 @@ class CaseDetail extends StatelessWidget {
                 label: Text(t('پیشی کی کاروائی درج کریں', 'Record hearing proceedings')),
               ),
             ],
+            if (isOwner && serverMode) CaseFiles(caseId: c.id),
             Padding(
               padding: const EdgeInsets.only(top: 14, bottom: 6),
               child: Text('${t('پچھلی پیشیاں', 'Previous hearings')} (${c.history.length})',

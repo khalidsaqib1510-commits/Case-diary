@@ -640,6 +640,38 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
+  // ---------------- scanned documents and files of a case ----------------
+
+  Future<List<Map<String, dynamic>>> caseFiles(String caseId) async => List<Map<String, dynamic>>.from(
+      await _db.from('case_files').select().eq('case_id', caseId).order('created_at', ascending: false));
+
+  /// {'used': bytes, 'cap': bytes} for the signed-in account.
+  Future<Map<String, dynamic>> fileQuota() async => Map<String, dynamic>.from(await _db.rpc('file_quota') as Map);
+
+  Future<void> uploadCaseFile(String caseId, Uint8List bytes, String name, String ext,
+      {int pages = 0, String kind = 'scan'}) async {
+    final e = ext.toLowerCase();
+    final mime = e == 'pdf' ? 'application/pdf' : (e == 'png' ? 'image/png' : 'image/jpeg');
+    final path = '$currentId/$caseId/${DateTime.now().millisecondsSinceEpoch}.$e';
+    await _db.storage.from('case-files').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime));
+    try {
+      await _db.from('case_files').insert(
+          {'case_id': caseId, 'name': name, 'path': path, 'size': bytes.length, 'pages': pages, 'kind': kind});
+    } catch (_) {
+      await _db.storage.from('case-files').remove([path]);
+      rethrow;
+    }
+  }
+
+  Future<String> caseFileUrl(String path) => _db.storage.from('case-files').createSignedUrl(path, 600);
+
+  Future<void> renameCaseFile(String id, String name) => _db.from('case_files').update({'name': name}).eq('id', id);
+
+  Future<void> deleteCaseFile(Map<String, dynamic> f) async {
+    await _db.storage.from('case-files').remove([f['path'] as String]);
+    await _db.from('case_files').delete().eq('id', f['id']);
+  }
+
   // ---------------- app team (owner + employees) ----------------
 
   /// Sections this user may open in the team page; the owner (role admin) has all of them.
@@ -731,6 +763,10 @@ class Store extends ChangeNotifier {
 
   Future<void> deleteCase(CaseRec c) async {
     if (serverMode) {
+      try {
+        final files = await caseFiles(c.id);
+        if (files.isNotEmpty) await _db.storage.from('case-files').remove([for (final f in files) f['path'] as String]);
+      } catch (_) {} // the files table exists once phase10-files.sql has run
       await _db.from('cases').delete().eq('id', c.id);
       return refresh();
     }
