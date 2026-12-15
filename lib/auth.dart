@@ -29,6 +29,7 @@ class WelcomeScreen extends StatelessWidget {
         const SizedBox(height: 8),
         Text(t('مقدمات کی ڈائری اور پیشی کی یاد دہانی', 'Case diary and hearing reminders'),
             textAlign: TextAlign.center, style: const TextStyle(fontSize: 18)),
+        Text('build-${appBuild.isEmpty ? '?' : appBuild}', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade600)),
         const SizedBox(height: 20),
         FilledButton.icon(
           icon: const Icon(Icons.login),

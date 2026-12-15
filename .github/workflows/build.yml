@@ -48,7 +48,7 @@ jobs:
           if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::warning::KEYSTORE_PASSWORD secret is not set: this APK is signed with a temporary debug key"; fi
       - env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
       - uses: actions/upload-artifact@v4
         with:
           name: case-diary-apk
