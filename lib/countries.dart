@@ -65,10 +65,21 @@ const countries = <CountryConfig>[
     idEn: 'Aadhaar',
     idDigits: 12,
   ),
+  CountryConfig(
+    code: 'BD', nameUr: 'بنگلہ دیش', nameEn: 'Bangladesh', dial: '880', languages: ['en'],
+    courts: bangladeshCourts, provinces: bangladeshDivisions, idUr: 'قومی شناختی کارڈ (NID)', idEn: 'NID', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'LK', nameUr: 'سری لنکا', nameEn: 'Sri Lanka', dial: '94', languages: ['en'],
+    courts: sriLankaCourts, provinces: sriLankaProvinces, idUr: 'قومی شناختی کارڈ (NIC)', idEn: 'NIC', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'NP', nameUr: 'نیپال', nameEn: 'Nepal', dial: '977', languages: ['en'],
+    courts: nepalCourts, provinces: nepalProvinces, idUr: 'شہریت سرٹیفکیٹ / قومی شناختی کارڈ', idEn: 'Citizenship / National ID', idDigits: 0,
+  ),
   CountryConfig.basic('AF', 'Afghanistan', 'افغانستان', '93', idEn: 'Tazkira', idUr: 'تذکرہ'),
   CountryConfig.basic('AU', 'Australia', 'آسٹریلیا', '61'),
   CountryConfig.basic('BH', 'Bahrain', 'بحرین', '973', idEn: 'CPR', idUr: 'سی پی آر'),
-  CountryConfig.basic('BD', 'Bangladesh', 'بنگلہ دیش', '880', idEn: 'NID', idUr: 'این آئی ڈی'),
   CountryConfig.basic('CA', 'Canada', 'کینیڈا', '1'),
   CountryConfig.basic('EG', 'Egypt', 'مصر', '20'),
   CountryConfig.basic('FR', 'France', 'فرانس', '33'),
@@ -82,7 +93,6 @@ const countries = <CountryConfig>[
   CountryConfig.basic('KE', 'Kenya', 'کینیا', '254'),
   CountryConfig.basic('KW', 'Kuwait', 'کویت', '965', idEn: 'Civil ID', idUr: 'سول آئی ڈی'),
   CountryConfig.basic('MY', 'Malaysia', 'ملائیشیا', '60', idEn: 'MyKad', idUr: 'مائی کارڈ'),
-  CountryConfig.basic('NP', 'Nepal', 'نیپال', '977'),
   CountryConfig.basic('NL', 'Netherlands', 'نیدرلینڈز', '31'),
   CountryConfig.basic('NZ', 'New Zealand', 'نیوزی لینڈ', '64'),
   CountryConfig.basic('NG', 'Nigeria', 'نائجیریا', '234', idEn: 'NIN', idUr: 'این آئی این'),
@@ -93,7 +103,6 @@ const countries = <CountryConfig>[
   CountryConfig.basic('SG', 'Singapore', 'سنگاپور', '65', idEn: 'NRIC', idUr: 'این آر آئی سی'),
   CountryConfig.basic('ZA', 'South Africa', 'جنوبی افریقہ', '27'),
   CountryConfig.basic('ES', 'Spain', 'اسپین', '34'),
-  CountryConfig.basic('LK', 'Sri Lanka', 'سری لنکا', '94', idEn: 'NIC', idUr: 'این آئی سی'),
   CountryConfig.basic('SE', 'Sweden', 'سویڈن', '46'),
   CountryConfig.basic('TR', 'Turkey', 'ترکی', '90'),
   CountryConfig.basic('AE', 'United Arab Emirates', 'متحدہ عرب امارات', '971', idEn: 'Emirates ID', idUr: 'امارات آئی ڈی'),
@@ -197,4 +206,71 @@ const indiaStates = <String, List<String>>{
   'in_la': ['Ladakh', 'Ladakh'],
   'in_ld': ['Lakshadweep', 'Lakshadweep'],
   'in_py': ['Puducherry', 'Puducherry'],
+};
+
+/// Bangladesh: Supreme Court (Appellate and High Court Divisions) and subordinate courts.
+const bangladeshCourts = <Court>[
+  Court('sc', 'سپریم کورٹ، اپیلیٹ ڈویژن', 'Supreme Court, Appellate Division', 'https://www.supremecourt.gov.bd'),
+  Court('hcd', 'سپریم کورٹ، ہائی کورٹ ڈویژن', 'Supreme Court, High Court Division', 'https://www.supremecourt.gov.bd'),
+  Court('dist', 'ضلعی و سیشن جج عدالت', 'District & Sessions Judge Court'),
+  Court('teh', 'جوڈیشل / میٹروپولیٹن مجسٹریٹ عدالت', 'Judicial / Metropolitan Magistrate Court'),
+  Court('civ', 'سول عدالت (جوائنٹ / سینئر اسسٹنٹ جج)', 'Civil Court (Joint / Senior Assistant Judge)'),
+  Court('fam', 'فیملی کورٹ', 'Family Court'),
+  Court('nst', 'خواتین و بچوں پر تشدد ٹریبونل', 'Nari-o-Shishu Nirjatan Daman Tribunal'),
+  Court('bank', 'لیبر کورٹ / خصوصی ٹریبونل', 'Labour Court / Special Tribunal'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const bangladeshDivisions = <String, List<String>>{
+  'bd_dha': ['ڈھاکہ', 'Dhaka'],
+  'bd_ctg': ['چٹاگانگ', 'Chattogram'],
+  'bd_raj': ['راج شاہی', 'Rajshahi'],
+  'bd_khu': ['کھلنا', 'Khulna'],
+  'bd_bar': ['باریسال', 'Barishal'],
+  'bd_syl': ['سلہٹ', 'Sylhet'],
+  'bd_ran': ['رنگپور', 'Rangpur'],
+  'bd_mym': ['میمن سنگھ', 'Mymensingh'],
+};
+
+/// Sri Lanka: Supreme Court, Court of Appeal and the courts of first instance.
+const sriLankaCourts = <Court>[
+  Court('sc', 'سپریم کورٹ آف سری لنکا', 'Supreme Court of Sri Lanka', 'https://supremecourt.lk'),
+  Court('ca', 'کورٹ آف اپیل', 'Court of Appeal', 'https://courtofappeal.lk'),
+  Court('phc', 'صوبائی ہائی کورٹ', 'Provincial High Court'),
+  Court('dist', 'ڈسٹرکٹ کورٹ', 'District Court'),
+  Court('teh', 'مجسٹریٹ کورٹ', 'Magistrate\'s Court'),
+  Court('pc', 'پرائمری کورٹ', 'Primary Court'),
+  Court('fam', 'فیملی / قاضی عدالت', 'Family / Quazi Court'),
+  Court('bank', 'لیبر ٹریبونل / تجارتی ہائی کورٹ', 'Labour Tribunal / Commercial High Court'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const sriLankaProvinces = <String, List<String>>{
+  'lk_w': ['مغربی', 'Western'],
+  'lk_c': ['وسطی', 'Central'],
+  'lk_s': ['جنوبی', 'Southern'],
+  'lk_n': ['شمالی', 'Northern'],
+  'lk_e': ['مشرقی', 'Eastern'],
+  'lk_nw': ['شمال مغربی', 'North Western'],
+  'lk_nc': ['شمال وسطی', 'North Central'],
+  'lk_u': ['اووا', 'Uva'],
+  'lk_sb': ['سبارگامووا', 'Sabaragamuwa'],
+};
+
+/// Nepal: Supreme Court, the 7 High Courts and District Courts.
+const nepalCourts = <Court>[
+  Court('sc', 'سپریم کورٹ آف نیپال', 'Supreme Court of Nepal', 'https://supremecourt.gov.np'),
+  Court('hc', 'ہائی کورٹ', 'High Court'),
+  Court('dist', 'ضلعی عدالت', 'District Court'),
+  Court('spc', 'خصوصی عدالت', 'Special Court'),
+  Court('fam', 'فیملی / بچوں کی عدالت', 'Family / Juvenile Bench'),
+  Court('bank', 'لیبر / انتظامی / قرض وصولی ٹریبونل', 'Labour / Administrative / Debt Recovery Tribunal'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const nepalProvinces = <String, List<String>>{
+  'np_1': ['کوشی', 'Koshi'],
+  'np_2': ['مدھیش', 'Madhesh'],
+  'np_3': ['باگمتی', 'Bagmati'],
+  'np_4': ['گنڈکی', 'Gandaki'],
+  'np_5': ['لمبنی', 'Lumbini'],
+  'np_6': ['کرنالی', 'Karnali'],
+  'np_7': ['سدور پشچم', 'Sudurpashchim'],
 };
