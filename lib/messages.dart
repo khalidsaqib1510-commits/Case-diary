@@ -484,8 +484,9 @@ class MessageReportsPage extends StatefulWidget {
 class _MessageReportsPageState extends State<MessageReportsPage> {
   late Future<List<Map<String, dynamic>>> rows = Store.I.openMessageReports();
 
-  Future<void> decide(Map<String, dynamic> r, String? status) async {
+  Future<void> decide(Map<String, dynamic> r, String? status, {bool hide = false}) async {
     try {
+      if (hide) await Store.I.hideContent('${r['kind']}', '${r['message_id']}', true);
       if (status != null) {
         await Store.I.setAccountStatus(r['user_id'], status, days: status == 'suspended' ? 7 : 0, note: t('پیغامات کی شکایت', 'Message report'));
       }
@@ -514,6 +515,11 @@ class _MessageReportsPageState extends State<MessageReportsPage> {
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${r['name']}  ·  ${r['phone']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    Text(switch ('${r['kind']}') {
+                      'post' => t('قسم: پوسٹ / سوال', 'Type: post / question'),
+                      'comment' => t('قسم: تبصرہ', 'Type: comment'),
+                      _ => t('قسم: پیغام', 'Type: message'),
+                    }),
                     Text('${t('شکایت کنندہ', 'Reported by')}: ${r['reporter']}  ·  ${_time('${r['created_at']}')}'),
                     if ((r['reason'] ?? '').toString().isNotEmpty) Text('${t('وجہ', 'Reason')}: ${r['reason']}'),
                     const SizedBox(height: 6),
@@ -525,11 +531,18 @@ class _MessageReportsPageState extends State<MessageReportsPage> {
                     ),
                     const SizedBox(height: 6),
                     Wrap(spacing: 8, runSpacing: 6, children: [
+                      if (r['kind'] == 'post' || r['kind'] == 'comment')
+                        FilledButton(
+                          onPressed: () => decide(r, null, hide: true),
+                          child: Text(t('یہ مواد چھپا دیں', 'Hide this content')),
+                        ),
+                      if (Store.I.can('bars'))
                       OutlinedButton(
                         onPressed: () => decide(r, 'suspended'),
                         child: Text(t('7 دن کے لیے معطل', 'Suspend 7 days')),
                       ),
-                      OutlinedButton(onPressed: () => decide(r, 'blocked'), child: Text(t('اکاؤنٹ بند', 'Block account'))),
+                      if (Store.I.can('bars'))
+                        OutlinedButton(onPressed: () => decide(r, 'blocked'), child: Text(t('اکاؤنٹ بند', 'Block account'))),
                       TextButton(onPressed: () => decide(r, null), child: Text(t('کارروائی کے بغیر نمٹا دیں', 'Close, no action'))),
                     ]),
                   ]),

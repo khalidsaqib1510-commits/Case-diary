@@ -658,15 +658,19 @@ class Store extends ChangeNotifier {
   /// {'used': bytes, 'cap': bytes} for the signed-in account.
   Future<Map<String, dynamic>> fileQuota() async => Map<String, dynamic>.from(await _db.rpc('file_quota') as Map);
 
-  Future<void> uploadCaseFile(String caseId, Uint8List bytes, String name, String ext,
+  Future<String> uploadCaseFile(String caseId, Uint8List bytes, String name, String ext,
       {int pages = 0, String kind = 'scan'}) async {
     final e = ext.toLowerCase();
     final mime = e == 'pdf' ? 'application/pdf' : (e == 'png' ? 'image/png' : 'image/jpeg');
     final path = '$currentId/$caseId/${DateTime.now().millisecondsSinceEpoch}.$e';
     await _db.storage.from('case-files').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime));
     try {
-      await _db.from('case_files').insert(
-          {'case_id': caseId, 'name': name, 'path': path, 'size': bytes.length, 'pages': pages, 'kind': kind});
+      final r = await _db
+          .from('case_files')
+          .insert({'case_id': caseId, 'name': name, 'path': path, 'size': bytes.length, 'pages': pages, 'kind': kind})
+          .select('id')
+          .single();
+      return r['id'] as String;
     } catch (_) {
       await _db.storage.from('case-files').remove([path]);
       rethrow;
@@ -836,6 +840,74 @@ class Store extends ChangeNotifier {
 
   Future<void> closeMessageReport(String id) => _db.rpc('close_message_report', params: {'p_id': id});
 
+  // ---------------- directory, results, posts ----------------
+
+  Future<Map<String, dynamic>> myPublicProfile() async => Map<String, dynamic>.from(await _db
+      .from('profiles')
+      .select('bio,fields,practice_since,listed,show_phone,city')
+      .eq('id', currentId!)
+      .single());
+
+  Future<void> saveMyProfile({required String bio, required List<String> fields, int? since, required bool listed,
+          required bool showPhone, required String city}) =>
+      _db.rpc('save_my_profile', params: {
+        'p_bio': bio, 'p_fields': fields, 'p_since': since, 'p_listed': listed, 'p_show_phone': showPhone, 'p_city': city,
+      });
+
+  Future<List<Map<String, dynamic>>> directory({String q = '', String field = '', String? barId, String city = ''}) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('directory', params: {'p_q': q, 'p_field': field, 'p_bar': barId, 'p_city': city}) as List);
+
+  Future<void> countResult(String caseId, String fileId, String result) =>
+      _db.rpc('count_result', params: {'p_case': caseId, 'p_file': fileId, 'p_result': result});
+
+  Future<List<Map<String, dynamic>>> myResults() async => List<Map<String, dynamic>>.from(
+      await _db.from('lawyer_results').select('id,case_id,result,created_at').eq('lawyer_id', currentId!).order('created_at', ascending: false));
+
+  Future<void> uncountResult(String id) => _db.rpc('uncount_result', params: {'p_id': id});
+
+  Future<List<Map<String, dynamic>>> postFeed({String kind = '', String field = '', String q = '', String? before}) async =>
+      List<Map<String, dynamic>>.from(
+          await _db.rpc('post_feed', params: {'p_kind': kind, 'p_field': field, 'p_q': q, 'p_before': before}) as List);
+
+  Future<Map<String, dynamic>?> postById(String id) async {
+    final r = await _db.rpc('post_feed', params: {'p_kind': '', 'p_field': '', 'p_q': '', 'p_before': null}) as List;
+    final hit = r.where((x) => x['id'] == id).firstOrNull;
+    if (hit != null) return Map<String, dynamic>.from(hit);
+    final p = await _db.rpc('public_post', params: {'p_id': id}) as List;
+    return p.isEmpty ? null : {...Map<String, dynamic>.from(p.first), 'id': id};
+  }
+
+  Future<Map<String, dynamic>?> publicPost(String id) async {
+    final p = await _db.rpc('public_post', params: {'p_id': id}) as List;
+    return p.isEmpty ? null : Map<String, dynamic>.from(p.first);
+  }
+
+  Future<void> addPost(String kind, String field, String title, String body) =>
+      _db.from('posts').insert({'kind': kind, 'field': field, 'title': title.trim(), 'body': body.trim()});
+
+  Future<void> deletePost(String id) => _db.from('posts').delete().eq('id', id);
+
+  Future<List<Map<String, dynamic>>> postComments(String postId) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('post_comments_of', params: {'p_post': postId}) as List);
+
+  Future<void> addComment(String postId, String body) => _db.from('post_comments').insert({'post_id': postId, 'body': body.trim()});
+
+  Future<void> deleteComment(String id) => _db.from('post_comments').delete().eq('id', id);
+
+  Future<void> vote(String postId, int? value) async {
+    if (value == null) {
+      await _db.from('post_votes').delete().eq('post_id', postId).eq('user_id', currentId!);
+    } else {
+      await _db.from('post_votes').upsert({'post_id': postId, 'user_id': currentId, 'value': value});
+    }
+  }
+
+  Future<void> reportContent(String kind, String id, String reason) =>
+      _db.rpc('report_content', params: {'p_kind': kind, 'p_id': id, 'p_reason': reason});
+
+  Future<void> hideContent(String kind, String id, bool hidden) =>
+      _db.rpc('hide_content', params: {'p_kind': kind, 'p_id': id, 'p_hidden': hidden});
+
   // ---------------- app team (owner + employees) ----------------
 
   /// Sections this user may open in the team page; the owner (role admin) has all of them.
@@ -850,7 +922,7 @@ class Store extends ChangeNotifier {
   bool get isTeam => isOwner || teamPerms.isNotEmpty;
   bool can(String perm) => isOwner || teamPerms.contains(perm);
 
-  static const allPerms = ['lawyers', 'public', 'search', 'report', 'bars', 'courts', 'broadcast'];
+  static const allPerms = ['lawyers', 'public', 'search', 'report', 'bars', 'courts', 'broadcast', 'posts'];
 
   Future<void> loadMyTeam() async {
     teamPerms = {};

@@ -8,6 +8,7 @@ import 'bar.dart';
 import 'client.dart';
 import 'court.dart';
 import 'common.dart';
+import 'community.dart';
 import 'lawyer.dart';
 import 'models.dart';
 import 'share.dart';
@@ -65,12 +66,15 @@ class CaseDiaryApp extends StatelessWidget {
 
 final navKey = GlobalKey<NavigatorState>();
 
+/// Set when a visitor closes a shared post (web ?post=ID) to go to sign-in.
+final postClosed = ValueNotifier<bool>(false);
+
 /// Sends each signed-in user to their own interface.
 class Root extends StatelessWidget {
   const Root({super.key});
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Store.I,
+        listenable: Listenable.merge([Store.I, postClosed]),
         // The key makes the whole screen rebuild when the language or the user changes.
         builder: (context, _) => KeyedSubtree(
           key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'
@@ -87,7 +91,12 @@ class Root extends StatelessWidget {
       final q = Uri.base.queryParameters;
       final kind = q.containsKey('case') ? 'case' : (q.containsKey('lawyer') ? 'lawyer' : null);
       _linkDone = true;
-      if (kind != null) {
+      final post = q['post'];
+      if (post != null && post.isNotEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          navKey.currentState?.push(MaterialPageRoute(builder: (_) => PostPage(postId: post)));
+        });
+      } else if (kind != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final ctx = navKey.currentContext;
           if (ctx != null) handleShareCode(ctx, kind, q[kind]!);
@@ -99,7 +108,13 @@ class Root extends StatelessWidget {
 
   Widget _screen() {
     final me = Store.I.me;
-    if (me == null) return const WelcomeScreen();
+    if (me == null) {
+      final post = kIsWeb ? Uri.base.queryParameters['post'] : null;
+      if (post != null && post.isNotEmpty && !postClosed.value) {
+        return PublicPostPage(postId: post, onClose: () => postClosed.value = true);
+      }
+      return const WelcomeScreen();
+    }
     if (me.status != 'active' && me.role != Role.admin) return SuspendedPage(me: me);
     // an app team employee opens the team page first, and can switch to their own account
     if (me.role != Role.admin && Store.I.isTeam) {

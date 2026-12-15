@@ -12,6 +12,7 @@ const permNames = {
   'bars': ['بار کونسل کی درخواستیں، شکایات، معطلی', 'Bar requests, reports, suspension'],
   'courts': ['عدالتیں اور ججوں کی تصدیق', 'Courts and judge verification'],
   'broadcast': ['اعلان بھیجنا', 'Send announcements'],
+  'posts': ['پوسٹوں اور سوالات کی نگرانی', 'Moderate posts and questions'],
 };
 
 /// Ready-made sets of permissions.

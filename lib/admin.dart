@@ -60,9 +60,9 @@ class _AdminHomeState extends State<AdminHome> {
             icon: const Icon(Icons.campaign),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastPage())),
           ),
-        if (serverMode && s.can('bars'))
+        if (serverMode && (s.can('bars') || s.can('posts')))
           IconButton(
-            tooltip: t('پیغامات کی شکایات', 'Reported messages'),
+            tooltip: t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'),
             icon: const Icon(Icons.flag_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessageReportsPage())),
           ),

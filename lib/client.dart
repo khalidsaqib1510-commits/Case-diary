@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
 import 'common.dart';
+import 'community.dart';
 import 'court.dart';
 import 'lawyer.dart';
 import 'messages.dart';
@@ -20,6 +21,7 @@ class ClientHome extends StatelessWidget {
     final follows = Store.I.myFollows();
     return Scaffold(
       appBar: AppBar(title: Text(t('میرے مقدمات', 'My cases')), actions: [
+        if (serverMode) const CommunityButton(),
         if (serverMode) const InboxButton(),
         if (serverMode)
           IconButton(

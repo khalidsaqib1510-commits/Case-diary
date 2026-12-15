@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
+import 'community.dart';
 import 'messages.dart';
 import 'models.dart';
 import 'scan.dart';
@@ -25,6 +26,7 @@ class _LawyerHomeState extends State<LawyerHome> {
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
+        if (serverMode) const CommunityButton(),
         if (serverMode) const InboxButton(),
         IconButton(
           tooltip: t('QR / barcode اسکین', 'Scan QR / barcode'),
@@ -341,6 +343,15 @@ class CaseDetail extends StatelessWidget {
             ],
             if (serverMode) CaseMessageButtons(caseRec: c),
             if (isOwner && serverMode) CaseFiles(caseId: c.id),
+            if (isOwner && serverMode)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.gavel),
+                  onPressed: () => countJudgment(context, c),
+                  label: Text(t('فیصلہ اسکین کر کے جیت / ہار شمار کرائیں', 'Scan judgment and count as won / lost')),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.only(top: 14, bottom: 6),
               child: Text('${t('پچھلی پیشیاں', 'Previous hearings')} (${c.history.length})',
@@ -777,6 +788,16 @@ class LawyerSettings extends StatelessWidget {
             subtitle: Text(t('کلائنٹ اسکین کر کے آپ سے جڑ سکیں', 'Clients scan it to connect with you')),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyQrPage())),
+          ),
+        ),
+      if (serverMode)
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: Text(t('میرا عوامی تعارف', 'My public profile')),
+            subtitle: Text(t('تعارف، مہارت، وکلاء کی فہرست میں نظر آنا، جیت/ہار', 'Bio, fields, directory listing, won/lost')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPublicProfilePage())),
           ),
         ),
       if (serverMode)
