@@ -6,6 +6,7 @@ import 'package:share_plus/share_plus.dart';
 import 'common.dart';
 import 'models.dart';
 import 'scan.dart';
+import 'share_card.dart';
 import 'share.dart';
 import 'store.dart';
 
@@ -606,6 +607,12 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                       ),
                     ]),
                   FilledButton(onPressed: busy ? null : save, child: Text(t('محفوظ کریں', 'Save'))),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShareCardPage())),
+                    icon: const Icon(Icons.share),
+                    label: Text(t('اپنا تصویری کارڈ Facebook / TikTok / WhatsApp پر شیئر کریں', 'Share my picture card on Facebook / TikTok / WhatsApp')),
+                  ),
                   const Divider(height: 32),
                   Text('${t('شمار شدہ فیصلے', 'Counted judgments')}: ${t('جیتے', 'won')} $won، ${t('ہارے', 'lost')} ${results.length - won}',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
@@ -910,6 +917,11 @@ class _PostPageState extends State<PostPage> {
   Future<void> share() async {
     final p = post;
     if (p == null) return;
+    if (p['author'] == Store.I.currentId && Store.I.me?.role == Role.lawyer) {
+      Navigator.push(context, MaterialPageRoute(
+          builder: (_) => ShareCardPage(postTitle: '${p['title'] ?? ''}', postBody: '${p['body'] ?? ''}', postId: widget.postId)));
+      return;
+    }
     final text = '${p['title']}\n\n${postLink(widget.postId)}';
     try {
       await SharePlus.instance.share(ShareParams(text: text, subject: p['title']));
