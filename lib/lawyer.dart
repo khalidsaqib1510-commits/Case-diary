@@ -311,7 +311,7 @@ class CaseDetail extends StatelessWidget {
                   row(t('کیس نمبر', 'Case No.'), caseNoText(c)),
                   row(t('فریقین', 'Parties'), [c.partyA, c.partyB].where((e) => e.isNotEmpty).join(t(' بنام ', ' vs '))),
                   row(t('عدالت', 'Court'), courtText(c)),
-                  row(t('صوبہ', 'Province'), Store.I.en ? provinces[c.province]![1] : provinces[c.province]![0]),
+                  row(t('صوبہ', 'Province'), provinces[c.province]?[Store.I.en ? 1 : 0] ?? ''),
                   row('FIR', [c.firNo, c.firYear, c.policeStation].where((e) => e.isNotEmpty).join(' / ')),
                   row(t('دائری کی تاریخ', 'Instituted'), c.institutionDate.isEmpty ? '' : showDate(c.institutionDate)),
                   row(t('حالت', 'Status'), statusText(c.status)),
@@ -668,15 +668,17 @@ class _CaseFormState extends State<CaseForm> {
       ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         section(t('عدالت', 'Court')),
+        if (provinces.isNotEmpty) ...[
+          DropdownButtonFormField<String>(
+            initialValue: provinces.containsKey(c.province) ? c.province : null,
+            decoration: InputDecoration(labelText: t('صوبہ', 'Province')),
+            items: [for (final e in provinces.entries) DropdownMenuItem(value: e.key, child: Text(Store.I.en ? e.value[1] : e.value[0]))],
+            onChanged: (v) => setState(() => c.province = v!),
+          ),
+          const SizedBox(height: 12),
+        ],
         DropdownButtonFormField<String>(
-          initialValue: c.province,
-          decoration: InputDecoration(labelText: t('صوبہ', 'Province')),
-          items: [for (final e in provinces.entries) DropdownMenuItem(value: e.key, child: Text(Store.I.en ? e.value[1] : e.value[0]))],
-          onChanged: (v) => setState(() => c.province = v!),
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: c.courtType,
+          initialValue: courts.any((k) => k.key == c.courtType) ? c.courtType : null,
           isExpanded: true,
           decoration: InputDecoration(labelText: t('عدالت کی قسم', 'Court type')),
           items: [for (final k in courts) DropdownMenuItem(value: k.key, child: Text(Store.I.en ? k.en : k.ur))],

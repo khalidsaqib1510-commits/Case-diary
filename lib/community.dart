@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
+import 'countries.dart';
 import 'demo.dart';
 import 'models.dart';
 import 'scan.dart';
@@ -77,13 +78,23 @@ class _DirectoryTabState extends State<DirectoryTab> {
   final city = TextEditingController();
   final court = TextEditingController();
   String field = '';
-  late Future<List<Map<String, dynamic>>> rows = Store.I.directory();
+  String land = Store.I.country; // '' = every country
+  String? barId;
+  List<Map<String, dynamic>> bars = [];
+  late Future<List<Map<String, dynamic>>> rows = Store.I.directory(countryCode: land);
 
-  void search() =>
-      setState(() => rows = Store.I.directory(q: q.text.trim(), field: field, city: city.text.trim(), court: court.text.trim()));
+  @override
+  void initState() {
+    super.initState();
+    Store.I.allBars().then((_) => mounted ? setState(() => bars = Store.I.barsOf(land)) : null).catchError((_) => null);
+  }
+
+  void search() => setState(() => rows = Store.I.directory(
+      q: q.text.trim(), field: field, city: city.text.trim(), court: court.text.trim(), barId: barId, countryCode: land));
 
   @override
   Widget build(BuildContext context) {
+    final barItems = land.isEmpty ? <Map<String, dynamic>>[] : bars;
     return ListView(padding: const EdgeInsets.all(12), children: [
       TextField(
         controller: q,
@@ -94,12 +105,30 @@ class _DirectoryTabState extends State<DirectoryTab> {
       Row(children: [
         Expanded(
           child: DropdownButtonFormField<String>(
+            initialValue: land,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: t('ملک', 'Country')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(t('سب ملک', 'All countries'))),
+              for (final c in sortedCountries()) DropdownMenuItem(value: c.code, child: Text(countryName(c), overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) {
+              land = v ?? '';
+              barId = null;
+              bars = Store.I.barsOf(land);
+              search();
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonFormField<String>(
             initialValue: field,
             isExpanded: true,
-            decoration: InputDecoration(labelText: t('شعبہ', 'Field')),
+            decoration: InputDecoration(labelText: t('شعبہ / کیس کی قسم', 'Field / case type')),
             items: [
               DropdownMenuItem(value: '', child: Text(t('سب', 'All'))),
-              for (final k in practiceFields.keys) DropdownMenuItem(value: k, child: Text(fieldName(k))),
+              for (final k in practiceFields.keys) DropdownMenuItem(value: k, child: Text(fieldName(k), overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) {
               field = v ?? '';
@@ -107,7 +136,9 @@ class _DirectoryTabState extends State<DirectoryTab> {
             },
           ),
         ),
-        const SizedBox(width: 8),
+      ]),
+      const SizedBox(height: 8),
+      Row(children: [
         Expanded(
           child: TextField(
             controller: city,
@@ -115,14 +146,37 @@ class _DirectoryTabState extends State<DirectoryTab> {
             onSubmitted: (_) => search(),
           ),
         ),
-        IconButton.filled(onPressed: search, icon: const Icon(Icons.search)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            key: ValueKey('bar-$land'),
+            initialValue: barId ?? '',
+            isExpanded: true,
+            decoration: InputDecoration(labelText: t('بار کونسل / ایسوسی ایشن', 'Bar council / association')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(t('سب', 'All'))),
+              for (final b in barItems)
+                DropdownMenuItem(value: '${b['id']}', child: Text(Store.I.barName(b), overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: (v) {
+              barId = (v == null || v.isEmpty) ? null : v;
+              search();
+            },
+          ),
+        ),
       ]),
       const SizedBox(height: 8),
-      TextField(
-        controller: court,
-        decoration: InputDecoration(labelText: t('عدالت (مثلاً سیشن کورٹ لاہور)', 'Court (e.g. Sessions Court Lahore)')),
-        onSubmitted: (_) => search(),
-      ),
+      Row(children: [
+        Expanded(
+          child: TextField(
+            controller: court,
+            decoration: InputDecoration(labelText: t('عدالت (مثلاً سیشن کورٹ لاہور)', 'Court (e.g. Sessions Court Lahore)')),
+            onSubmitted: (_) => search(),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filled(onPressed: search, icon: const Icon(Icons.search)),
+      ]),
       const SizedBox(height: 8),
       FutureBuilder<List<Map<String, dynamic>>>(
         future: rows,

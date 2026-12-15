@@ -359,7 +359,7 @@ class _FollowFormState extends State<FollowForm> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (e == null) ...[
           DropdownButtonFormField<String>(
-            initialValue: court,
+            initialValue: courts.any((k) => k.key == court) ? court : null,
             isExpanded: true,
             decoration: InputDecoration(labelText: t('عدالت کی قسم', 'Court type')),
             items: [for (final k in courts) DropdownMenuItem(value: k.key, child: Text(Store.I.en ? k.en : k.ur))],

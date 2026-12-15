@@ -217,6 +217,7 @@ class _SignupScreenState extends State<SignupScreen> {
       };
 
   Future<void> _send() async {
+    if (bar != null && (bar!['country'] ?? 'PK') != Store.I.country) setState(() => bar = null);
     if (serverMode && widget.role == Role.lawyer && bar == null) {
       return toast(context, t('اپنی بار ایسوسی ایشن چنیں', 'Choose your bar association'));
     }
@@ -266,8 +267,9 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
         );
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: Text(title), actions: const [LangButton()]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (serverMode) const CountryTile(),
         field(name, t('پورا نام', 'Full name')),
         field(phone, serverMode ? t('موبائل نمبر', 'Mobile number') : t('موبائل نمبر (اسی پر OTP آئے گا)', 'Mobile number (OTP is sent here)'),
             hint: '03001234567', ltr: true, kb: TextInputType.phone),
@@ -404,6 +406,7 @@ class AccountCard extends StatelessWidget {
           if (me.role == Role.lawyer) Text('${t('بار لائسنس', 'Bar licence')} ${me.license}'),
           Text('${t('ایپ ورژن', 'App version')} build-${appBuild.isEmpty ? '?' : appBuild}', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 8),
+          if (serverMode) const CountryTile(),
           const AppLockTile(),
           if (serverMode) ...[
             ListTile(
@@ -421,7 +424,7 @@ class AccountCard extends StatelessWidget {
             ),
           ],
           Row(children: [
-            OutlinedButton(onPressed: () => Store.I.setLang(Store.I.en ? 'ur' : 'en'), child: Text(Store.I.en ? 'اردو' : 'English')),
+            const LangButton(onBar: false),
             const SizedBox(width: 8),
             OutlinedButton(onPressed: () => Store.I.logout(), child: Text(t('لاگ آؤٹ', 'Sign out'))),
           ]),

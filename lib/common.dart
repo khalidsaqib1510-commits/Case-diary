@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'countries.dart';
 import 'models.dart';
 import 'i18n.dart';
 import 'store.dart';
@@ -163,22 +164,91 @@ class Empty extends StatelessWidget {
 }
 
 /// Language switch button for app bars.
+/// The "Language" button: opens the list of languages. Only this changes the language (never the country).
 class LangButton extends StatelessWidget {
-  const LangButton({super.key});
+  const LangButton({super.key, this.onBar = true});
+  final bool onBar;
   @override
   Widget build(BuildContext context) {
-    final langs = availableLanguages();
-    if (langs.length <= 2) {
-      return TextButton(
-        onPressed: () => Store.I.setLang(Store.I.lang == 'ur' ? 'en' : 'ur'),
-        child: Text(Store.I.lang == 'ur' ? 'English' : 'اردو', style: const TextStyle(color: Colors.white)),
-      );
-    }
+    final color = onBar ? Colors.white : brand;
     return PopupMenuButton<String>(
-      tooltip: t('زبان', 'Language'),
-      icon: const Icon(Icons.translate, color: Colors.white),
+      tooltip: 'Language',
       onSelected: Store.I.setLang,
-      itemBuilder: (_) => [for (final l in langs) PopupMenuItem(value: l, child: Text(languageName(l)))],
+      itemBuilder: (_) => [
+        for (final l in availableLanguages())
+          CheckedPopupMenuItem(value: l, checked: l == Store.I.lang, child: Text(languageName(l))),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.translate, color: color, size: 20),
+          const SizedBox(width: 4),
+          Text(onBar ? 'Language' : 'Language: ${languageName(Store.I.lang)}', style: TextStyle(color: color)),
+          Icon(Icons.arrow_drop_down, color: color),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Shows the selected country; tapping opens the list. Country changes the court system and bar list only.
+class CountryTile extends StatelessWidget {
+  const CountryTile({super.key});
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.public),
+        title: Text('${t('ملک', 'Country')}: ${countryName(activeCountry)}'),
+        subtitle: Text(t('عدالتی نظام اور بار کونسل کی فہرست اسی ملک کی ہوگی', 'Courts and bar councils of this country only')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          final c = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const CountryPickerPage()));
+          if (c == null || c == Store.I.country) return;
+          await Store.I.setCountry(c);
+          if (context.mounted) toast(context, '${t('ملک', 'Country')}: ${countryName(activeCountry)}');
+        },
+      );
+}
+
+class CountryPickerPage extends StatefulWidget {
+  const CountryPickerPage({super.key});
+  @override
+  State<CountryPickerPage> createState() => _CountryPickerPageState();
+}
+
+class _CountryPickerPageState extends State<CountryPickerPage> {
+  String q = '';
+  @override
+  Widget build(BuildContext context) {
+    final list = sortedCountries()
+        .where((c) => q.isEmpty || '${c.nameEn} ${c.nameUr} ${c.code}'.toLowerCase().contains(q.toLowerCase()))
+        .toList();
+    return Scaffold(
+      appBar: AppBar(title: Text(t('ملک چنیں', 'Choose country'))),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: TextField(
+            autofocus: false,
+            decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('ملک کا نام', 'Country name')),
+            onChanged: (v) => setState(() => q = v.trim()),
+          ),
+        ),
+        Expanded(
+          child: ListView(children: [
+            for (final c in list)
+              ListTile(
+                leading: Text(c.code, style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+                title: Text(countryName(c)),
+                subtitle: c.ready
+                    ? null
+                    : Text(t('عدالتوں کی مکمل فہرست جلد، ابھی عام عدالتیں', 'Full court list coming; general court types for now')),
+                trailing: c.code == Store.I.country ? const Icon(Icons.check, color: brand) : null,
+                onTap: () => Navigator.pop(context, c.code),
+              ),
+          ]),
+        ),
+      ]),
     );
   }
 }

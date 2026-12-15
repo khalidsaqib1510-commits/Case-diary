@@ -97,7 +97,7 @@ class Store extends ChangeNotifier {
 
   late SharedPreferences _p;
   SharedPreferences get prefs => _p;
-  String lang = 'ur';
+  String lang = 'en';
   List<AppUser> users = [];
   List<CaseRec> cases = [];
   List<Follow> follows = [];
@@ -115,9 +115,16 @@ class Store extends ChangeNotifier {
   /// Country code (PK, ...): decides the court system, ID card and phone format.
   String country = 'PK';
 
+  /// Changes only the court system and the bar list; never the language.
   Future<void> setCountry(String c) async {
     country = c;
     await _p.setString('country', c);
+    if (serverMode && currentId != null) {
+      try {
+        await _db.rpc('set_my_country', params: {'p_country': c});
+      } catch (_) {} // phase18/19 SQL not run yet
+      await refresh();
+    }
     notifyListeners();
   }
   AppUser? get me => currentId == null ? null : users.where((u) => u.id == currentId).firstOrNull;
@@ -125,7 +132,7 @@ class Store extends ChangeNotifier {
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
-    lang = _p.getString('lang') ?? 'ur';
+    lang = _p.getString('lang') ?? 'en';
     country = _p.getString('country') ?? 'PK';
     await loadLanguage(lang);
     remindDays = _p.getInt('remindDays') ?? 1;
@@ -167,6 +174,10 @@ class Store extends ChangeNotifier {
     currentId = users.any((u) => u.id == uid) ? uid : null;
     final mine = (profs as List).where((r) => r['id'] == uid).firstOrNull;
     if (mine != null && mine['remind_days'] is int) remindDays = mine['remind_days'];
+    if (mine != null && mine['country'] is String && (mine['country'] as String).length == 2 && mine['country'] != country) {
+      country = mine['country'];
+      await _p.setString('country', country);
+    }
     if (currentId == null) {
       loading = false;
       return notifyListeners();
@@ -280,14 +291,28 @@ class Store extends ChangeNotifier {
 
   List<Map<String, dynamic>> _bars = [];
 
-  /// Approved bars of all of Pakistan, plus any the signed-in person added. Readable before sign-in.
-  Future<List<Map<String, dynamic>>> listBars({bool force = false}) async {
+  /// Approved bars of every country, plus any the signed-in person added. Readable before sign-in.
+  Future<List<Map<String, dynamic>>> allBars({bool force = false}) async {
     if (!serverMode) return [];
     if (_bars.isEmpty || force) {
-      final rows = await _db.from('bars').select('id,name_en,name_ur,province,district,kind,approved,monthly_free').order('kind').order('name_en');
-      _bars = List<Map<String, dynamic>>.from(rows);
+      const cols = 'id,name_en,name_ur,province,district,kind,approved,monthly_free';
+      List rows;
+      try {
+        rows = await _db.from('bars').select('$cols,country').order('kind').order('name_en');
+      } catch (_) {
+        rows = await _db.from('bars').select(cols).order('kind').order('name_en'); // before phase19: all are Pakistani
+      }
+      _bars = [for (final r in rows) {...Map<String, dynamic>.from(r), 'country': r['country'] ?? 'PK'}];
     }
     return _bars;
+  }
+
+  /// Bars of one country only (the selected one by default): a bar never shows in another country.
+  List<Map<String, dynamic>> barsOf([String? c]) => _bars.where((b) => b['country'] == (c ?? country)).toList();
+
+  Future<List<Map<String, dynamic>>> listBars({bool force = false}) async {
+    await allBars(force: force);
+    return barsOf();
   }
 
   Map<String, dynamic>? barById(String id) => _bars.where((b) => b['id'] == id).firstOrNull;
@@ -399,8 +424,11 @@ class Store extends ChangeNotifier {
     return myCourt;
   }
 
+  /// Courts of the selected country only.
   Future<List<Map<String, dynamic>>> listCourts() async =>
-      List<Map<String, dynamic>>.from(await _db.from('courts').select().order('district').order('name'));
+      List<Map<String, dynamic>>.from(await _db.from('courts').select().order('district').order('name'))
+          .where((c) => (c['country'] ?? 'PK') == country)
+          .toList();
 
   Future<String> createCourt(String name, String district, String province, String? barId) async =>
       await _db.rpc('create_court', params: {'p_name': name, 'p_district': district, 'p_province': province, 'p_bar': barId}) as String;
@@ -625,6 +653,9 @@ class Store extends ChangeNotifier {
           'city': city.trim(), 'profession': profession.trim(),
           if (barId.isNotEmpty) 'bar_id': barId,
         });
+        try {
+          await _db.rpc('set_my_country', params: {'p_country': country});
+        } catch (_) {}
       } on AuthError {
         rethrow;
       } on AuthException catch (e) {
@@ -1088,9 +1119,16 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<List<Map<String, dynamic>>> directory({String q = '', String field = '', String? barId, String city = '', String court = ''}) async =>
-      List<Map<String, dynamic>>.from(
-          await _db.rpc('directory', params: {'p_q': q, 'p_field': field, 'p_bar': barId, 'p_city': city, 'p_court': court}) as List);
+  Future<List<Map<String, dynamic>>> directory(
+      {String q = '', String field = '', String? barId, String city = '', String court = '', String countryCode = ''}) async {
+    final p = {'p_q': q, 'p_field': field, 'p_bar': barId, 'p_city': city, 'p_court': court};
+    try {
+      return List<Map<String, dynamic>>.from(await _db.rpc('directory', params: {...p, 'p_country': countryCode}) as List);
+    } on PostgrestException {
+      if (countryCode.isNotEmpty && countryCode != 'PK') return []; // before phase19 every lawyer is Pakistani
+      return List<Map<String, dynamic>>.from(await _db.rpc('directory', params: p) as List);
+    }
+  }
 
   Future<void> countResult(String caseId, String fileId, String result) =>
       _db.rpc('count_result', params: {'p_case': caseId, 'p_file': fileId, 'p_result': result});
