@@ -1,12 +1,14 @@
-import 'package:cross_file/cross_file.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_document_scanner/google_mlkit_document_scanner.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
+import 'local_files.dart';
 import 'share.dart';
 import 'store.dart';
 
@@ -71,10 +73,22 @@ class CaseFiles extends StatefulWidget {
 }
 
 class _CaseFilesState extends State<CaseFiles> {
-  late Future<List<Map<String, dynamic>>> rows = Store.I.caseFiles(widget.caseId);
+  late Future<List<Map<String, dynamic>>> rows = _load();
   bool busy = false;
 
-  void reload() => setState(() => rows = Store.I.caseFiles(widget.caseId));
+  /// Files on this phone first, then older files that were kept on the server.
+  Future<List<Map<String, dynamic>>> _load() async {
+    final local = LocalFiles.supported ? await LocalFiles.I.ofCase(widget.caseId) : <Map<String, dynamic>>[];
+    List<Map<String, dynamic>> server = [];
+    try {
+      server = await Store.I.caseFiles(widget.caseId);
+    } catch (_) {
+      if (!LocalFiles.supported) rethrow;
+    }
+    return [...local, ...server];
+  }
+
+  void reload() => setState(() => rows = _load());
 
   Future<void> add(bool scan) async {
     setState(() => busy = true);
@@ -83,6 +97,15 @@ class _CaseFilesState extends State<CaseFiles> {
       if (d == null || !mounted) return;
       if (d.bytes.length > _maxBytes) {
         return toast(context, t('فائل 20 MB سے چھوٹی ہو', 'The file must be under 20 MB'));
+      }
+      if (LocalFiles.supported) {
+        if (!mounted) return;
+        final name = await _askName(d.name.isNotEmpty ? d.name : '${t('اسکین', 'Scan')} ${showDate(today())}');
+        if (name == null) return;
+        await LocalFiles.I.add(widget.caseId, d.bytes, name, d.ext, pages: d.pages, kind: d.kind);
+        if (mounted) toast(context, t('فائل آپ کے موبائل میں محفوظ ہو گئی', 'File saved on your phone'));
+        reload();
+        return;
       }
       final q = await Store.I.fileQuota();
       if ((q['used'] as num) + d.bytes.length > (q['cap'] as num)) {
@@ -129,17 +152,45 @@ class _CaseFilesState extends State<CaseFiles> {
 
   Future<void> open(Map<String, dynamic> f) async {
     try {
+      if (f['local'] == true) {
+        final r = await OpenFilex.open(await LocalFiles.I.pathOf(f));
+        if (r.type != ResultType.done && mounted) toast(context, t('اس فائل کو کھولنے والی ایپ نہیں ملی', 'No app found to open this file'));
+        return;
+      }
       await openUri(await Store.I.caseFileUrl(f['path']));
     } catch (e) {
       if (mounted) toast(context, '$e');
     }
   }
 
+  /// Sends the file onward (WhatsApp, email, Drive ...) through the phone's share menu.
+  Future<void> send(Map<String, dynamic> f) async {
+    try {
+      final ext = '${f['path']}'.split('.').last.toLowerCase();
+      final mime = ext == 'pdf' ? 'application/pdf' : (ext == 'png' ? 'image/png' : 'image/jpeg');
+      final XFile x;
+      if (f['local'] == true) {
+        x = XFile(await LocalFiles.I.pathOf(f), mimeType: mime, name: '${f['name']}.$ext');
+      } else {
+        final bytes = await Store.I.downloadCaseFile(f['path']);
+        x = XFile.fromData(bytes, mimeType: mime, name: '${f['name']}.$ext');
+      }
+      await SharePlus.instance.share(ShareParams(files: [x], text: '${f['name']}'));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
   Future<void> menu(Map<String, dynamic> f, String action) async {
+    if (action == 'send') return send(f);
     if (action == 'rename') {
       final n = await _askName(f['name']);
       if (n == null || n == f['name']) return;
-      await Store.I.renameCaseFile(f['id'], n);
+      if (f['local'] == true) {
+        await LocalFiles.I.rename(f['id'], n);
+      } else {
+        await Store.I.renameCaseFile(f['id'], n);
+      }
       return reload();
     }
     final ok = await showDialog<bool>(
@@ -155,7 +206,11 @@ class _CaseFilesState extends State<CaseFiles> {
     );
     if (ok != true) return;
     try {
-      await Store.I.deleteCaseFile(f);
+      if (f['local'] == true) {
+        await LocalFiles.I.delete(f);
+      } else {
+        await Store.I.deleteCaseFile(f);
+      }
       reload();
     } catch (e) {
       if (mounted) toast(context, '$e');
@@ -186,6 +241,14 @@ class _CaseFilesState extends State<CaseFiles> {
             ),
             if (busy) const Padding(padding: EdgeInsets.all(8), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
           ]),
+          if (LocalFiles.supported)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  t('نئی فائلیں آپ کے اپنے موبائل میں رہتی ہیں۔ موبائل بدلنے سے پہلے سیٹنگ سے Google Drive پر backup لیں۔',
+                      'New files stay on your own phone. Back them up to Google Drive from settings before changing phones.'),
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+            ),
           if (snap.hasError)
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -201,11 +264,13 @@ class _CaseFilesState extends State<CaseFiles> {
                   showDate('${f['created_at']}'.split('T').first),
                   if ((f['pages'] ?? 0) > 0) '${f['pages']} ${t('صفحات', 'pages')}',
                   sizeText(f['size'] ?? 0),
+                  if (f['local'] == true) t('موبائل میں', 'on phone') else t('سرور پر', 'on server'),
                 ].join('  ·  ')),
                 onTap: () => open(f),
                 trailing: PopupMenuButton<String>(
                   onSelected: (a) => menu(f, a),
                   itemBuilder: (_) => [
+                    PopupMenuItem(value: 'send', child: Text(t('آگے بھیجیں (WhatsApp وغیرہ)', 'Send (WhatsApp etc.)'))),
                     PopupMenuItem(value: 'rename', child: Text(t('نام بدلیں', 'Rename'))),
                     PopupMenuItem(value: 'delete', child: Text(t('حذف کریں', 'Delete'))),
                   ],

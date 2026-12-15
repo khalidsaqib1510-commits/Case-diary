@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'local_files.dart';
 import 'models.dart';
 
 /// Server settings come from the build (--dart-define). Without them the app
@@ -678,6 +679,8 @@ class Store extends ChangeNotifier {
     }
   }
 
+  Future<Uint8List> downloadCaseFile(String path) => _db.storage.from('case-files').download(path);
+
   Future<String> caseFileUrl(String path) => _db.storage.from('case-files').createSignedUrl(path, 600);
 
   Future<void> renameCaseFile(String id, String name) => _db.from('case_files').update({'name': name}).eq('id', id);
@@ -1049,6 +1052,11 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> deleteCase(CaseRec c) async {
+    if (LocalFiles.supported) {
+      try {
+        await LocalFiles.I.deleteCase(c.id);
+      } catch (_) {}
+    }
     if (serverMode) {
       try {
         final files = await caseFiles(c.id);
