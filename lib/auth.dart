@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'bar.dart';
 import 'common.dart';
+import 'community.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -368,6 +369,7 @@ class AccountCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (serverMode) ...[const MyPhotoEditor(radius: 30), const SizedBox(height: 8)],
           Text(me.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           Text('${t('موبائل', 'Mobile')} ${me.phone}'),
           Text('${t('شناختی کارڈ', 'CNIC')} ${showCnic(me.cnic)}'),

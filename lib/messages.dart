@@ -518,6 +518,7 @@ class _MessageReportsPageState extends State<MessageReportsPage> {
                     Text(switch ('${r['kind']}') {
                       'post' => t('قسم: پوسٹ / سوال', 'Type: post / question'),
                       'comment' => t('قسم: تبصرہ', 'Type: comment'),
+                      'photo' => t('قسم: پروفائل تصویر', 'Type: profile photo'),
                       _ => t('قسم: پیغام', 'Type: message'),
                     }),
                     Text('${t('شکایت کنندہ', 'Reported by')}: ${r['reporter']}  ·  ${_time('${r['created_at']}')}'),
@@ -527,14 +528,20 @@ class _MessageReportsPageState extends State<MessageReportsPage> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(8),
                       color: Colors.grey.shade100,
-                      child: SelectableText(r['body'] ?? ''),
+                      child: r['kind'] == 'photo'
+                          ? Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Image.network(Store.I.photoUrl('${r['body']}'), height: 160,
+                                  errorBuilder: (_, _, _) => Text(t('تصویر پہلے ہی ہٹ چکی ہے', 'Photo already removed'))),
+                            )
+                          : SelectableText(r['body'] ?? ''),
                     ),
                     const SizedBox(height: 6),
                     Wrap(spacing: 8, runSpacing: 6, children: [
-                      if (r['kind'] == 'post' || r['kind'] == 'comment')
+                      if (r['kind'] == 'post' || r['kind'] == 'comment' || r['kind'] == 'photo')
                         FilledButton(
                           onPressed: () => decide(r, null, hide: true),
-                          child: Text(t('یہ مواد چھپا دیں', 'Hide this content')),
+                          child: Text(r['kind'] == 'photo' ? t('تصویر ہٹا دیں', 'Remove photo') : t('یہ مواد چھپا دیں', 'Hide this content')),
                         ),
                       if (Store.I.can('bars'))
                       OutlinedButton(

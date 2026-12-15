@@ -173,6 +173,7 @@ class Store extends ChangeNotifier {
             history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]))
         .toList();
     await loadMyTeam();
+    await loadMyPhoto();
     await loadShares();
     await loadThreads();
     final role = me!.role;
@@ -746,7 +747,11 @@ class Store extends ChangeNotifier {
     await refresh();
   }
 
-  Future<String> connectLawyer(String code) async => await _db.rpc('connect_lawyer', params: {'p_code': code}) as String;
+  Future<String> connectLawyer(String code, {String? followId}) async {
+    final name = await _db.rpc('connect_lawyer', params: {'p_code': code, 'p_follow': followId}) as String;
+    if (followId != null) await refresh();
+    return name;
+  }
 
   Future<String> followByCode(String code) async {
     final title = await _db.rpc('follow_by_code', params: {'p_code': code}) as String;
@@ -844,18 +849,64 @@ class Store extends ChangeNotifier {
 
   Future<Map<String, dynamic>> myPublicProfile() async => Map<String, dynamic>.from(await _db
       .from('profiles')
-      .select('bio,fields,practice_since,listed,show_phone,city')
+      .select('bio,fields,practice_since,listed,show_phone,city,pinned,courts,photo_path,web_listed')
       .eq('id', currentId!)
       .single());
 
   Future<void> saveMyProfile({required String bio, required List<String> fields, int? since, required bool listed,
-          required bool showPhone, required String city}) =>
+          required bool showPhone, required String city, String pinned = '', List<String> courts = const [], bool web = false}) =>
       _db.rpc('save_my_profile', params: {
         'p_bio': bio, 'p_fields': fields, 'p_since': since, 'p_listed': listed, 'p_show_phone': showPhone, 'p_city': city,
+        'p_pinned': pinned, 'p_courts': courts, 'p_web': web,
       });
 
-  Future<List<Map<String, dynamic>>> directory({String q = '', String field = '', String? barId, String city = ''}) async =>
-      List<Map<String, dynamic>>.from(await _db.rpc('directory', params: {'p_q': q, 'p_field': field, 'p_bar': barId, 'p_city': city}) as List);
+  // ---------------- profile photo (DP) ----------------
+
+  /// Storage path of my photo in the public "avatars" bucket, '' when none.
+  String myPhoto = '';
+
+  Future<void> loadMyPhoto() async {
+    try {
+      final r = await _db.from('profiles').select('photo_path').eq('id', currentId!).single();
+      myPhoto = r['photo_path'] ?? '';
+    } catch (_) {
+      myPhoto = '';
+    }
+  }
+
+  String photoUrl(String path) => path.isEmpty ? '' : _db.storage.from('avatars').getPublicUrl(path);
+
+  Future<void> setMyPhoto(Uint8List bytes, String ext) async {
+    final e = ext.toLowerCase() == 'png' ? 'png' : (ext.toLowerCase() == 'webp' ? 'webp' : 'jpg');
+    final mime = e == 'png' ? 'image/png' : (e == 'webp' ? 'image/webp' : 'image/jpeg');
+    final path = '$currentId/${DateTime.now().millisecondsSinceEpoch}.$e';
+    await _db.storage.from('avatars').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: mime));
+    await _db.rpc('set_my_photo', params: {'p_path': path});
+    final old = myPhoto;
+    myPhoto = path;
+    if (old.isNotEmpty) {
+      try {
+        await _db.storage.from('avatars').remove([old]);
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> removeMyPhoto() async {
+    final old = myPhoto;
+    await _db.rpc('set_my_photo', params: {'p_path': ''});
+    myPhoto = '';
+    if (old.isNotEmpty) {
+      try {
+        await _db.storage.from('avatars').remove([old]);
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<List<Map<String, dynamic>>> directory({String q = '', String field = '', String? barId, String city = '', String court = ''}) async =>
+      List<Map<String, dynamic>>.from(
+          await _db.rpc('directory', params: {'p_q': q, 'p_field': field, 'p_bar': barId, 'p_city': city, 'p_court': court}) as List);
 
   Future<void> countResult(String caseId, String fileId, String result) =>
       _db.rpc('count_result', params: {'p_case': caseId, 'p_file': fileId, 'p_result': result});

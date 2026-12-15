@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -71,17 +72,19 @@ class DirectoryTab extends StatefulWidget {
 class _DirectoryTabState extends State<DirectoryTab> {
   final q = TextEditingController();
   final city = TextEditingController();
+  final court = TextEditingController();
   String field = '';
   late Future<List<Map<String, dynamic>>> rows = Store.I.directory();
 
-  void search() => setState(() => rows = Store.I.directory(q: q.text.trim(), field: field, city: city.text.trim()));
+  void search() =>
+      setState(() => rows = Store.I.directory(q: q.text.trim(), field: field, city: city.text.trim(), court: court.text.trim()));
 
   @override
   Widget build(BuildContext context) {
     return ListView(padding: const EdgeInsets.all(12), children: [
       TextField(
         controller: q,
-        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام یا مہارت', 'Name or expertise')),
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام، مہارت یا پورا موبائل نمبر', 'Name, expertise or full mobile number')),
         onSubmitted: (_) => search(),
       ),
       const SizedBox(height: 8),
@@ -112,6 +115,12 @@ class _DirectoryTabState extends State<DirectoryTab> {
         IconButton.filled(onPressed: search, icon: const Icon(Icons.search)),
       ]),
       const SizedBox(height: 8),
+      TextField(
+        controller: court,
+        decoration: InputDecoration(labelText: t('عدالت (مثلاً سیشن کورٹ لاہور)', 'Court (e.g. Sessions Court Lahore)')),
+        onSubmitted: (_) => search(),
+      ),
+      const SizedBox(height: 8),
       FutureBuilder<List<Map<String, dynamic>>>(
         future: rows,
         builder: (context, snap) {
@@ -131,6 +140,95 @@ class _DirectoryTabState extends State<DirectoryTab> {
   }
 }
 
+/// The open web page of a lawyer who allowed it (made daily for Google, Facebook and WhatsApp previews).
+String lawyerWebPage(String id) => '${webBase}l/$id/';
+
+/// Round profile photo, or the first letter of the name when there is none.
+class Avatar extends StatelessWidget {
+  const Avatar({super.key, required this.path, required this.name, this.radius = 24});
+  final String path, name;
+  final double radius;
+  @override
+  Widget build(BuildContext context) {
+    final url = serverMode ? Store.I.photoUrl(path) : '';
+    final letter = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: brand.withValues(alpha: 0.12),
+      foregroundImage: url.isEmpty ? null : NetworkImage(url),
+      child: Text(letter, style: TextStyle(fontSize: radius * 0.8, color: brand, fontWeight: FontWeight.bold)),
+    );
+  }
+}
+
+/// My own photo with buttons to change or remove it (every account).
+class MyPhotoEditor extends StatefulWidget {
+  const MyPhotoEditor({super.key, this.radius = 36});
+  final double radius;
+  @override
+  State<MyPhotoEditor> createState() => _MyPhotoEditorState();
+}
+
+class _MyPhotoEditorState extends State<MyPhotoEditor> {
+  bool busy = false;
+
+  Future<void> pick() async {
+    try {
+      final x = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 600, maxHeight: 600, imageQuality: 80);
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (bytes.length > 1024 * 1024) {
+        if (mounted) toast(context, t('تصویر 1 MB سے بڑی ہے، کوئی اور تصویر چنیں۔', 'The photo is over 1 MB, pick another.'));
+        return;
+      }
+      setState(() => busy = true);
+      final name = x.name.toLowerCase();
+      await Store.I.setMyPhoto(bytes, name.endsWith('.png') ? 'png' : (name.endsWith('.webp') ? 'webp' : 'jpg'));
+      if (mounted) toast(context, t('تصویر لگ گئی', 'Photo saved'));
+    } catch (e) {
+      if (mounted) toast(context, _missing(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> remove() async {
+    setState(() => busy = true);
+    try {
+      await Store.I.removeMyPhoto();
+    } catch (e) {
+      if (mounted) toast(context, _missing(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = Store.I;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) => Row(children: [
+        Avatar(path: s.myPhoto, name: s.me?.name ?? '', radius: widget.radius),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Wrap(spacing: 8, runSpacing: 4, children: [
+            OutlinedButton.icon(
+              onPressed: busy ? null : pick,
+              icon: busy
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.photo_camera_outlined),
+              label: Text(s.myPhoto.isEmpty ? t('تصویر لگائیں', 'Add photo') : t('تصویر بدلیں', 'Change photo')),
+            ),
+            if (s.myPhoto.isNotEmpty)
+              TextButton(onPressed: busy ? null : remove, child: Text(t('تصویر ہٹائیں', 'Remove photo'))),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
 class LawyerCard extends StatelessWidget {
   const LawyerCard(this.l, {super.key});
   final Map<String, dynamic> l;
@@ -138,43 +236,215 @@ class LawyerCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final fields = (l['fields'] as List? ?? []).cast<String>();
     final since = l['since'];
-    final mine = l['id'] == Store.I.currentId;
+    final pinned = (l['pinned'] ?? '').toString();
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          Text([
-            if ((l['bar'] ?? '').toString().isNotEmpty) l['bar'],
-            if ((l['city'] ?? '').toString().isNotEmpty) l['city'],
-            if (since != null) t('$since سے وکالت', 'Practising since $since'),
-          ].join('  ·  ')),
-          if (fields.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Wrap(spacing: 6, runSpacing: 4, children: [for (final f in fields) Tag(fieldName(f))]),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => LawyerProfilePage(l: l))),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Avatar(path: l['photo'] ?? '', name: l['name'] ?? '', radius: 28),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(l['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Text([
+                  if ((l['bar'] ?? '').toString().isNotEmpty) l['bar'],
+                  if ((l['city'] ?? '').toString().isNotEmpty) l['city'],
+                  if (since != null) t('$since سے وکالت', 'Practising since $since'),
+                ].join('  ·  ')),
+                if (pinned.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('📌 $pinned', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: brand)),
+                  ),
+                if (fields.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Wrap(spacing: 6, runSpacing: 4, children: [for (final f in fields) Tag(fieldName(f))]),
+                  ),
+                const SizedBox(height: 6),
+                Row(children: [
+                  Icon(Icons.emoji_events_outlined, size: 18, color: Colors.green.shade700),
+                  Text(' ${t('جیتے', 'Won')} ${l['won']}   '),
+                  Icon(Icons.remove_circle_outline, size: 18, color: Colors.red.shade700),
+                  Text(' ${t('ہارے', 'Lost')} ${l['lost']}'),
+                ]),
+              ]),
             ),
-          if ((l['bio'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(l['bio'])),
-          const SizedBox(height: 6),
-          Row(children: [
-            Icon(Icons.emoji_events_outlined, size: 18, color: Colors.green.shade700),
-            Text(' ${t('جیتے', 'Won')} ${l['won']}   '),
-            Icon(Icons.remove_circle_outline, size: 18, color: Colors.red.shade700),
-            Text(' ${t('ہارے', 'Lost')} ${l['lost']}'),
           ]),
-          if (!mine)
-            Wrap(spacing: 8, children: [
-              if ((l['phone'] ?? '').toString().isNotEmpty)
-                TextButton.icon(onPressed: () => callNumber(l['phone']), icon: const Icon(Icons.call), label: Text(t('کال', 'Call'))),
-              if ((l['code'] ?? '').toString().isNotEmpty && Store.I.me?.role != Role.court)
-                FilledButton.tonalIcon(
-                  onPressed: () => handleShareCode(context, 'lawyer', l['code']),
-                  icon: const Icon(Icons.person_add_alt),
-                  label: Text(t('رابطہ کریں', 'Connect')),
-                ),
-            ]),
-        ]),
+        ),
       ),
+    );
+  }
+}
+
+/// A lawyer's full page: photo, pinned message, bio, courts, fields, results, and connect / send my case.
+class LawyerProfilePage extends StatelessWidget {
+  const LawyerProfilePage({super.key, required this.l});
+  final Map<String, dynamic> l;
+
+  Future<void> connect(BuildContext context) async {
+    final s = Store.I;
+    final code = (l['code'] ?? '').toString();
+    if (code.isEmpty) return;
+    if (s.me?.role == Role.lawyer) return handleShareCode(context, 'lawyer', code);
+    if (s.me?.role != Role.client) {
+      return toast(context, t('یہ عوام یا وکیل کے اکاؤنٹ سے ہو سکتا ہے۔', 'This works from a public or lawyer account.'));
+    }
+    final follows = s.myFollows();
+    // value: '' = connect only, otherwise the id of my case to send
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (d) {
+        String chosen = '';
+        return StatefulBuilder(
+          builder: (d, set) => AlertDialog(
+            title: Text(t('${l['name']} سے رابطہ', 'Connect with ${l['name']}')),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t('آپ کا نام، نمبر اور شناختی کارڈ وکیل کو جائے گا۔ چاہیں تو اپنا ایک مقدمہ بھی ساتھ بھیجیں، وکیل ایک بٹن سے اسے اپنی ڈائری میں لے سکے گا۔',
+                    'Your name, number and CNIC go to the lawyer. You can also send one of your cases; the lawyer can add it to their diary with one tap.')),
+                const SizedBox(height: 8),
+                RadioGroup<String>(
+                  groupValue: chosen,
+                  onChanged: (v) => set(() => chosen = v ?? ''),
+                  child: Column(children: [
+                    RadioListTile<String>(value: '', title: Text(t('صرف رابطہ', 'Connect only')), contentPadding: EdgeInsets.zero),
+                    for (final f in follows)
+                      RadioListTile<String>(
+                        value: f.id,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(f.title.isNotEmpty ? f.title : '${f.caseNo}/${f.caseYear}'),
+                        subtitle: Text([f.courtName, '${f.caseNo}/${f.caseYear}'].where((x) => x.trim().isNotEmpty).join('  ·  ')),
+                      ),
+                  ]),
+                ),
+                if (follows.isEmpty)
+                  Text(t('مقدمہ بھیجنے کے لیے پہلے "میرے مقدمات" میں اپنا مقدمہ درج کریں۔', 'To send a case, first add it under your cases.'),
+                      style: TextStyle(color: Colors.grey.shade700)),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(d), child: Text(t('واپس', 'Back'))),
+              FilledButton(onPressed: () => Navigator.pop(d, chosen), child: Text(t('بھیجیں', 'Send'))),
+            ],
+          ),
+        );
+      },
+    );
+    if (pick == null) return;
+    try {
+      await s.connectLawyer(code, followId: pick.isEmpty ? null : pick);
+      if (context.mounted) {
+        toast(context, pick.isEmpty ? t('درخواست وکیل کو چلی گئی', 'Request sent to the lawyer') : t('درخواست اور مقدمہ وکیل کو چلے گئے', 'Request and case sent to the lawyer'));
+      }
+    } catch (e) {
+      if (context.mounted) toast(context, _missing(e));
+    }
+  }
+
+  Future<void> reportPhoto(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(t('غلط تصویر کی شکایت', 'Report this photo')),
+        content: Text(t('ایپ ٹیم تصویر دیکھ کر ہٹا سکتی ہے۔', 'The app team will review and can remove it.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('شکایت بھیجیں', 'Report'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Store.I.reportContent('photo', l['id'], 'photo');
+      if (context.mounted) toast(context, t('شکایت بھیج دی گئی', 'Reported'));
+    } catch (e) {
+      if (context.mounted) toast(context, _missing(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fields = (l['fields'] as List? ?? []).cast<String>();
+    final courts = (l['courts'] as List? ?? []).cast<String>();
+    final since = l['since'];
+    final pinned = (l['pinned'] ?? '').toString();
+    final bio = (l['bio'] ?? '').toString();
+    final phone = (l['phone'] ?? '').toString();
+    final mine = l['id'] == Store.I.currentId;
+    final hasPhoto = (l['photo'] ?? '').toString().isNotEmpty;
+    return Scaffold(
+      appBar: AppBar(title: Text(l['name'] ?? ''), actions: [
+        if (hasPhoto && !mine)
+          PopupMenuButton<String>(
+            onSelected: (_) => reportPhoto(context),
+            itemBuilder: (_) => [PopupMenuItem(value: 'r', child: Text(t('تصویر کی شکایت', 'Report photo')))],
+          ),
+      ]),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Center(child: Avatar(path: l['photo'] ?? '', name: l['name'] ?? '', radius: 56)),
+        const SizedBox(height: 10),
+        Center(child: Text(l['name'] ?? '', style: Theme.of(context).textTheme.titleLarge)),
+        Center(
+          child: Text(
+            [
+              if ((l['bar'] ?? '').toString().isNotEmpty) l['bar'],
+              if ((l['city'] ?? '').toString().isNotEmpty) l['city'],
+              if (since != null) t('$since سے وکالت', 'Practising since $since'),
+            ].join('  ·  '),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        if (pinned.isNotEmpty)
+          Card(
+            color: brand.withValues(alpha: 0.08),
+            margin: const EdgeInsets.only(top: 12),
+            child: Padding(padding: const EdgeInsets.all(12), child: Text('📌 $pinned', style: const TextStyle(fontWeight: FontWeight.w600))),
+          ),
+        const SizedBox(height: 12),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.emoji_events_outlined, color: Colors.green.shade700),
+          Text(' ${t('جیتے', 'Won')} ${l['won']}     '),
+          Icon(Icons.remove_circle_outline, color: Colors.red.shade700),
+          Text(' ${t('ہارے', 'Lost')} ${l['lost']}'),
+        ]),
+        const SizedBox(height: 12),
+        if (!mine)
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
+            if ((l['code'] ?? '').toString().isNotEmpty && Store.I.me?.role != Role.court)
+              FilledButton.icon(
+                onPressed: () => connect(context),
+                icon: const Icon(Icons.person_add_alt),
+                label: Text(Store.I.me?.role == Role.client ? t('رابطہ کریں / مقدمہ بھیجیں', 'Connect / send my case') : t('رابطہ کریں', 'Connect')),
+              ),
+            if (phone.isNotEmpty) OutlinedButton.icon(onPressed: () => callNumber(phone), icon: const Icon(Icons.call), label: Text(phone)),
+          ]),
+        if (bio.isNotEmpty) ...[
+          const Divider(height: 28),
+          Text(t('تعارف', 'About'), style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          SelectableText(bio),
+        ],
+        if (fields.isNotEmpty) ...[
+          const Divider(height: 28),
+          Text(t('شعبے', 'Fields'), style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Wrap(spacing: 6, runSpacing: 4, children: [for (final f in fields) Tag(fieldName(f))]),
+        ],
+        if (courts.isNotEmpty) ...[
+          const Divider(height: 28),
+          Text(t('عدالتیں جہاں پیش ہوتے ہیں', 'Courts where they appear'), style: Theme.of(context).textTheme.titleSmall),
+          for (final c in courts) Text('•  $c'),
+        ],
+        const Divider(height: 28),
+        Text(
+            t('جیت اور ہار صرف وہ مقدمات ہیں جن کا فیصلہ وکیل نے خود اسکین کر کے شمار کروایا۔',
+                'Won and lost count only cases whose judgment the lawyer scanned and counted.'),
+            style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+      ]),
     );
   }
 }
@@ -190,8 +460,11 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
   final bio = TextEditingController();
   final since = TextEditingController();
   final city = TextEditingController();
+  final pinned = TextEditingController();
+  final courts = TextEditingController();
   final fields = <String>{};
-  bool listed = true, showPhone = false, loading = true, busy = false;
+  bool listed = true, showPhone = false, web = false, loading = true, busy = false;
+  String myId = '';
   String? error;
   List<Map<String, dynamic>> results = [];
 
@@ -213,6 +486,10 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
         ..addAll((p['fields'] as List? ?? []).cast<String>());
       listed = p['listed'] ?? true;
       showPhone = p['show_phone'] ?? false;
+      web = p['web_listed'] ?? false;
+      pinned.text = p['pinned'] ?? '';
+      courts.text = (p['courts'] as List? ?? []).cast<String>().join('\n');
+      myId = Store.I.currentId ?? '';
     } catch (e) {
       error = _missing(e);
     }
@@ -223,7 +500,15 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
     setState(() => busy = true);
     try {
       await Store.I.saveMyProfile(
-          bio: bio.text.trim(), fields: fields.toList(), since: int.tryParse(since.text.trim()), listed: listed, showPhone: showPhone, city: city.text.trim());
+          bio: bio.text.trim(),
+          fields: fields.toList(),
+          since: int.tryParse(since.text.trim()),
+          listed: listed,
+          showPhone: showPhone,
+          city: city.text.trim(),
+          pinned: pinned.text.trim(),
+          courts: courts.text.split(RegExp(r'[\n،,]')).map((c) => c.trim()).where((c) => c.isNotEmpty).take(10).toList(),
+          web: web);
       if (mounted) toast(context, t('محفوظ ہو گیا', 'Saved'));
     } catch (e) {
       if (mounted) toast(context, _missing(e));
@@ -242,6 +527,17 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
           : error != null
               ? Empty(error!)
               : ListView(padding: const EdgeInsets.all(16), children: [
+                  const MyPhotoEditor(),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: pinned,
+                    maxLength: 300,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: t('مستقل پیغام (آپ کے صفحے پر سب سے اوپر)', 'Pinned message (top of your page)'),
+                      hintText: t('مثلاً: پہلی مشاورت مفت، دفتر کچہری روڈ', 'e.g. First consultation free, office on Kutchery Road'),
+                    ),
+                  ),
                   TextField(
                     controller: bio,
                     maxLines: 5,
@@ -269,6 +565,14 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                     const SizedBox(width: 8),
                     Expanded(child: TextField(controller: city, decoration: InputDecoration(labelText: t('شہر', 'City')))),
                   ]),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: courts,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      labelText: t('عدالتیں جہاں پیش ہوتے ہیں (ہر عدالت نئی لائن میں، زیادہ سے زیادہ 10)', 'Courts where you appear (one per line, up to 10)'),
+                    ),
+                  ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     value: listed,
@@ -281,6 +585,26 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                     title: Text(t('میرا موبائل نمبر دکھائیں', 'Show my mobile number')),
                     onChanged: (v) => setState(() => showPhone = v),
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: web && listed,
+                    title: Text(t('میرا صفحہ Google اور Facebook پر بھی دکھائیں', 'Show my page on Google and Facebook too')),
+                    subtitle: Text(t('آپ کی تصویر، نام، بار، شہر، شعبے، تعارف اور مستقل پیغام کا کھلا web صفحہ بنے گا جو کوئی بھی دیکھ سکے گا۔ نمبر صرف اوپر والی اجازت ہو تو۔ صفحہ روزانہ ایک بار اپڈیٹ ہوتا ہے۔',
+                        'An open web page with your photo, name, bar, city, fields, bio and pinned message that anyone can see. Number only if allowed above. Updated once a day.')),
+                    onChanged: listed ? (v) => setState(() => web = v) : null,
+                  ),
+                  if (web && listed && myId.isNotEmpty)
+                    Row(children: [
+                      Expanded(child: SelectableText(lawyerWebPage(myId), style: const TextStyle(fontSize: 12))),
+                      IconButton(
+                        tooltip: t('link کاپی کریں', 'Copy link'),
+                        icon: const Icon(Icons.copy),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: lawyerWebPage(myId)));
+                          toast(context, t('link کاپی ہو گیا', 'Link copied'));
+                        },
+                      ),
+                    ]),
                   FilledButton(onPressed: busy ? null : save, child: Text(t('محفوظ کریں', 'Save'))),
                   const Divider(height: 32),
                   Text('${t('شمار شدہ فیصلے', 'Counted judgments')}: ${t('جیتے', 'won')} $won، ${t('ہارے', 'lost')} ${results.length - won}',
