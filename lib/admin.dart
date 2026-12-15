@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
+import 'messages.dart';
 import 'models.dart';
 import 'store.dart';
 import 'team.dart';
@@ -58,6 +59,12 @@ class _AdminHomeState extends State<AdminHome> {
             tooltip: t('اعلان بھیجیں', 'Send announcement'),
             icon: const Icon(Icons.campaign),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastPage())),
+          ),
+        if (serverMode && s.can('bars'))
+          IconButton(
+            tooltip: t('پیغامات کی شکایات', 'Reported messages'),
+            icon: const Icon(Icons.flag_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessageReportsPage())),
           ),
         if (serverMode && s.isOwner)
           IconButton(

@@ -169,6 +169,7 @@ class Store extends ChangeNotifier {
         .toList();
     await loadMyTeam();
     await loadShares();
+    await loadThreads();
     final role = me!.role;
     if (role == Role.court) {
       try {
@@ -630,6 +631,7 @@ class Store extends ChangeNotifier {
     currentId = null;
     personalView = false;
     shares = [];
+    threads = [];
     teamPerms = {};
     if (serverMode) {
       await _db.auth.signOut();
@@ -754,6 +756,79 @@ class Store extends ChangeNotifier {
     await _db.rpc('decide_lawyer_request', params: {'p_id': id, 'p_ok': ok, 'p_cases': caseIds});
     await refresh();
   }
+
+  // ---------------- messages ----------------
+
+  /// Inbox rows from my_threads (case threads and direct lawyer threads), newest first.
+  List<Map<String, dynamic>> threads = [];
+
+  static String threadKey(Map<String, dynamic> r) =>
+      r['kind'] == 'direct' ? 'd:${r['link_id']}' : 'c:${r['case_id']}:${r['client_id'] ?? 'team'}';
+
+  String _seenKey(String k) => 'seen:$currentId:$k';
+  bool isUnread(Map<String, dynamic> r) {
+    if (r['last_mine'] == true) return false;
+    final seen = DateTime.tryParse(_p.getString(_seenKey(threadKey(r))) ?? '');
+    final last = DateTime.tryParse('${r['last_at']}');
+    return last != null && (seen == null || last.isAfter(seen));
+  }
+
+  int get unreadCount => threads.where(isUnread).length;
+
+  Future<void> markSeen(String key) async {
+    await _p.setString(_seenKey(key), DateTime.now().toUtc().toIso8601String());
+    notifyListeners();
+  }
+
+  Future<void> loadThreads() async {
+    threads = [];
+    if (!serverMode || me == null) return;
+    try {
+      threads = List<Map<String, dynamic>>.from(await _db.rpc('my_threads') as List);
+    } catch (_) {} // exists once phase12-messages.sql has run
+  }
+
+  Future<void> reloadThreads() async {
+    await loadThreads();
+    notifyListeners();
+  }
+
+  Future<List<Map<String, dynamic>>> caseMessages(String caseId, String? clientId) async {
+    var q = _db.from('case_messages').select().eq('case_id', caseId);
+    q = clientId == null ? q.isFilter('client_id', null) : q.eq('client_id', clientId);
+    final rows = await q.order('created_at', ascending: false).limit(300);
+    return List<Map<String, dynamic>>.from(rows).reversed.toList();
+  }
+
+  Future<void> sendCaseMessage(String caseId, String? clientId, String body) =>
+      _db.from('case_messages').insert({'case_id': caseId, 'client_id': clientId, 'body': body.trim()});
+
+  Future<Map<String, String>> threadNames(String caseId, String? clientId) async {
+    final r = await _db.rpc('thread_names', params: {'p_case': caseId, 'p_client': clientId}) as List;
+    return {for (final x in r) x['id'] as String: (x['name'] ?? '') as String};
+  }
+
+  Future<List<Map<String, dynamic>>> directMessages(String linkId) async {
+    final rows = await _db.from('direct_messages').select().eq('link_id', linkId).order('created_at', ascending: false).limit(300);
+    return List<Map<String, dynamic>>.from(rows).reversed.toList();
+  }
+
+  Future<void> sendDirect(String linkId, String body) => _db.from('direct_messages').insert({'link_id': linkId, 'body': body.trim()});
+
+  Future<List<Map<String, dynamic>>> myLinks() async => List<Map<String, dynamic>>.from(await _db.rpc('my_links') as List);
+
+  Future<String> linkLawyer({String? code, String? phone}) async =>
+      await _db.rpc('link_lawyer', params: {'p_code': code, 'p_phone': phone == null ? null : cleanPhone(phone)}) as String;
+
+  Future<void> decideLink(String id, String action) => _db.rpc('decide_link', params: {'p_id': id, 'p_action': action});
+
+  Future<void> reportMessage(String kind, String id, String reason) =>
+      _db.rpc('report_message', params: {'p_kind': kind, 'p_id': id, 'p_reason': reason});
+
+  Future<List<Map<String, dynamic>>> openMessageReports() async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('open_message_reports') as List);
+
+  Future<void> closeMessageReport(String id) => _db.rpc('close_message_report', params: {'p_id': id});
 
   // ---------------- app team (owner + employees) ----------------
 

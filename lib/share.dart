@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'common.dart';
+import 'messages.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -81,7 +82,21 @@ Future<void> handleShareCode(BuildContext context, String kind, String code) asy
             content: Text(about),
             actions: [
               TextButton(onPressed: () => Navigator.pop(d), child: Text(t('واپس', 'Back'))),
-              FilledButton.icon(onPressed: () => callNumber(l['phone']), icon: const Icon(Icons.call), label: Text(t('کال', 'Call'))),
+              TextButton.icon(onPressed: () => callNumber(l['phone']), icon: const Icon(Icons.call), label: Text(t('کال', 'Call'))),
+              if (role == Role.lawyer)
+                FilledButton.icon(
+                  onPressed: () async {
+                    Navigator.pop(d);
+                    try {
+                      await s.linkLawyer(code: code);
+                      if (context.mounted) toast(context, t('جڑنے کی درخواست بھیج دی گئی', 'Connection request sent'));
+                    } catch (e) {
+                      if (context.mounted) toast(context, linkError(e));
+                    }
+                  },
+                  icon: const Icon(Icons.person_add_alt),
+                  label: Text(t('جڑیں', 'Connect')),
+                ),
             ],
           ),
         );

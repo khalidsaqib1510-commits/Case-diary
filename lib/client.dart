@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'common.dart';
 import 'court.dart';
 import 'lawyer.dart';
+import 'messages.dart';
 import 'models.dart';
 import 'scan.dart';
 import 'store.dart';
@@ -18,6 +19,7 @@ class ClientHome extends StatelessWidget {
     final follows = Store.I.myFollows();
     return Scaffold(
       appBar: AppBar(title: Text(t('میرے مقدمات', 'My cases')), actions: [
+        if (serverMode) const InboxButton(),
         if (serverMode)
           IconButton(
             tooltip: t('وکیل یا مقدمے کا QR اسکین کریں', 'Scan a lawyer or case QR'),

@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
+import 'messages.dart';
 import 'models.dart';
 import 'scan.dart';
 import 'share.dart';
@@ -24,6 +25,7 @@ class _LawyerHomeState extends State<LawyerHome> {
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
+        if (serverMode) const InboxButton(),
         IconButton(
           tooltip: t('QR / barcode اسکین', 'Scan QR / barcode'),
           icon: const Icon(Icons.qr_code_scanner),
@@ -337,6 +339,7 @@ class CaseDetail extends StatelessWidget {
                 label: Text(t('پیشی کی کاروائی درج کریں', 'Record hearing proceedings')),
               ),
             ],
+            if (serverMode) CaseMessageButtons(caseRec: c),
             if (isOwner && serverMode) CaseFiles(caseId: c.id),
             Padding(
               padding: const EdgeInsets.only(top: 14, bottom: 6),
