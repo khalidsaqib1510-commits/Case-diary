@@ -1,10 +1,10 @@
--- Phase 17: demo (نمونہ) accounts for training and showing the app. Run after phase16-office-status.sql. Safe to run again.
+-- Phase 17: AI Team Service accounts (demo / training characters) for training and showing the app. Run after phase16-office-status.sql. Safe to run again.
 --
 -- The owner makes them from the app (Team page > Demo accounts): a demo lawyer, a second demo lawyer, a demo
--- public account, a demo judge and a demo bar president, all with made-up names ending in "(نمونہ)" and phone
+-- public account, a demo judge and a demo bar president, all with made-up names ending in "(تربیتی)" and phone
 -- numbers starting 0399 (not a real network). seed_demo() then fills them with example cases, hearings, a
 -- court cause list, posts, a question, comments and statuses. Pressing it again resets the demo data.
--- Rules (Irfan, Dec 15 2026): demo accounts show a "نمونہ" badge, never appear on Google pages, get no
+-- Rules (Irfan, Dec 15 2026): these accounts show an "AI Team Service" badge, never appear on Google pages, get no
 -- reminder calls or SMS, and nobody can contact them: no connect requests, case sending, case sharing or
 -- messages between a real and a demo account. Announcements come only from the team's official notice board.
 
@@ -122,12 +122,25 @@ begin
 
   -- a demo bar and a demo court, so no real bar or court is touched
   insert into bars (name_en, name_ur, province, district, kind, approved)
-  values ('Demo Bar Association', 'نمونہ بار ایسوسی ایشن (نمونہ)', 'Punjab', 'نمونہ', 'district', true)
+  values ('Demo Bar Association', 'تربیتی بار ایسوسی ایشن (AI Team Service)', 'Punjab', 'تربیتی', 'district', true)
   on conflict (name_en) do update set name_ur = excluded.name_ur returning id into bar;
-  select id into crt from courts where name = 'نمونہ عدالت، سول جج (نمونہ)' and district = 'نمونہ';
+  select id into crt from courts where name = 'تربیتی عدالت، سول جج (AI Team Service)' and district = 'تربیتی';
   if crt is null then
-    insert into courts (name, district, province, bar_id) values ('نمونہ عدالت، سول جج (نمونہ)', 'نمونہ', 'Punjab', bar) returning id into crt;
+    insert into courts (name, district, province, bar_id) values ('تربیتی عدالت، سول جج (AI Team Service)', 'تربیتی', 'Punjab', bar) returning id into crt;
   end if;
+
+  -- names of the AI Team Service characters
+  perform set_config('app.guard_off', 'on', true);
+  update profiles p set name = case d.label
+      when 'lawyer' then 'اے آئی وکیل رہبر'
+      when 'lawyer2' then 'اے آئی وکیلہ (فوجداری)'
+      when 'client' then 'اے آئی عوامی رہبر'
+      when 'judge' then 'اے آئی جج'
+      when 'president' then 'اے آئی بار صدر' end
+    from demo_accounts d where d.user_id = p.id;
+  perform set_config('app.guard_off', 'off', true);
+  -- the first version used other names for the court
+  delete from courts where district = 'نمو' || 'نہ';
 
   -- clear old demo data
   delete from cases where lawyer_id in (l, l2);
@@ -139,46 +152,46 @@ begin
   delete from lawyer_links where from_id in (l, l2) or to_id in (l, l2);
 
   perform set_config('app.guard_off', 'on', true);
-  update profiles set bar_id = bar, bar_council = 'Demo Bar Association', city = 'نمونہ شہر',
-    bio = 'یہ نمونہ اکاؤنٹ ہے۔ دیوانی اور عائلی مقدمات میں 15 سال کا تجربہ۔ وراثت، جائیداد، خلع اور نان نفقہ کے مقدمات۔',
+  update profiles set bar_id = bar, bar_council = 'Demo Bar Association', city = 'تربیتی شہر',
+    bio = 'AI Team Service کا تربیتی وکیل رہبر۔ دیوانی اور عائلی مقدمات میں 15 سال کا تجربہ۔ وراثت، جائیداد، خلع اور نان نفقہ کے مقدمات۔',
     fields = array['civil', 'family', 'property'], practice_since = 2010,
-    pinned = 'نمونہ اکاؤنٹ: یہ صرف ایپ سمجھانے کے لیے ہے، اس سے رابطہ نہیں ہو سکتا۔',
-    courts = array['نمونہ عدالت، سول جج', 'نمونہ عدالت، فیملی جج'],
-    office_address = 'چیمبر نمبر 7، نمونہ کچہری روڈ', listed = true, web_listed = false, reminders_on = false
+    pinned = 'AI Team Service: یہاں کا مواد تعلیم اور تربیت کے لیے ہے، کسی خاص مقدمے کے لیے قانونی مشورہ نہیں۔',
+    courts = array['تربیتی عدالت، سول جج', 'تربیتی عدالت، فیملی جج'],
+    office_address = 'چیمبر نمبر 7، تربیتی کچہری روڈ', listed = true, web_listed = false, reminders_on = false
   where id = l;
-  update profiles set bar_id = bar, bar_council = 'Demo Bar Association', city = 'نمونہ شہر',
-    bio = 'یہ نمونہ اکاؤنٹ ہے۔ فوجداری مقدمات، ضمانت اور اپیل۔', fields = array['criminal'], practice_since = 2015,
-    pinned = 'نمونہ اکاؤنٹ: صرف تربیت کے لیے۔', courts = array['نمونہ عدالت، سیشن جج'],
+  update profiles set bar_id = bar, bar_council = 'Demo Bar Association', city = 'تربیتی شہر',
+    bio = 'AI Team Service کا تربیتی وکیل رہبر۔ فوجداری مقدمات، ضمانت اور اپیل۔', fields = array['criminal'], practice_since = 2015,
+    pinned = 'AI Team Service: فوجداری مقدمات کی تربیت۔ کسی خاص مقدمے کے لیے قانونی مشورہ نہیں۔', courts = array['تربیتی عدالت، سیشن جج'],
     listed = true, web_listed = false, reminders_on = false
   where id = l2;
-  update profiles set city = 'نمونہ شہر', address = 'گلی 3، نمونہ ٹاؤن', show_address = true where id = cl;
+  update profiles set city = 'تربیتی شہر', address = 'گلی 3، تربیتی ٹاؤن', show_address = true where id = cl;
   if pr is not null then update profiles set bar_id = bar, bar_council = 'Demo Bar Association', listed = false, reminders_on = false where id = pr; end if;
   perform set_config('app.guard_off', 'off', true);
 
   -- cases of the demo lawyer, one shared with the demo public account
   insert into cases (lawyer_id, title, case_no, case_year, case_category, court_type, district, court_name, party_a, party_b,
     client_name, client_phone, client_cnic, next_date, stage, notes, history, allowed_cnics, remind_client)
-  values (l, 'وراثت کا دعویٰ (نمونہ)', '1234', '2025', 'دعویٰ', 'dist', 'نمونہ', 'نمونہ عدالت، سول جج', 'احمد علی (نمونہ)', 'محمد اسلم (نمونہ)',
+  values (l, 'وراثت کا دعویٰ (تربیتی)', '1234', '2025', 'دعویٰ', 'dist', 'تربیتی', 'تربیتی عدالت، سول جج', 'احمد علی (تربیتی)', 'محمد اسلم (تربیتی)',
     (select name from profiles where id = cl), cl_phone, cl_cnic, to_char(d + 2, 'YYYY-MM-DD'), 'شہادت', 'دو گواہ پیش ہونے ہیں',
     jsonb_build_array(
-      jsonb_build_object('date', to_char(d - 30, 'YYYY-MM-DD'), 'proc', 'جواب دعویٰ داخل ہوا', 'stage', 'جواب دعویٰ', 'next', to_char(d - 10, 'YYYY-MM-DD'), 'judge', 'نمونہ سول جج'),
-      jsonb_build_object('date', to_char(d - 10, 'YYYY-MM-DD'), 'proc', 'تنقیحات وضع ہوئیں', 'stage', 'تنقیحات', 'next', to_char(d + 2, 'YYYY-MM-DD'), 'judge', 'نمونہ سول جج')),
+      jsonb_build_object('date', to_char(d - 30, 'YYYY-MM-DD'), 'proc', 'جواب دعویٰ داخل ہوا', 'stage', 'جواب دعویٰ', 'next', to_char(d - 10, 'YYYY-MM-DD'), 'judge', 'تربیتی سول جج'),
+      jsonb_build_object('date', to_char(d - 10, 'YYYY-MM-DD'), 'proc', 'تنقیحات وضع ہوئیں', 'stage', 'تنقیحات', 'next', to_char(d + 2, 'YYYY-MM-DD'), 'judge', 'تربیتی سول جج')),
     array[cl_cnic], false) returning id into c1;
   insert into cases (lawyer_id, title, case_no, case_year, case_category, court_type, district, court_name, party_a, party_b,
     client_name, next_date, stage, history, remind_client)
-  values (l, 'نان نفقہ (نمونہ)', '88', '2026', 'فیملی', 'dist', 'نمونہ', 'نمونہ عدالت، فیملی جج', 'سائرہ بی بی (نمونہ)', 'کامران (نمونہ)',
-    'سائرہ بی بی (نمونہ)', to_char(d + 1, 'YYYY-MM-DD'), 'مصالحت', '[]'::jsonb, false) returning id into c2;
+  values (l, 'نان نفقہ (تربیتی)', '88', '2026', 'فیملی', 'dist', 'تربیتی', 'تربیتی عدالت، فیملی جج', 'سائرہ بی بی (تربیتی)', 'کامران (تربیتی)',
+    'سائرہ بی بی (تربیتی)', to_char(d + 1, 'YYYY-MM-DD'), 'مصالحت', '[]'::jsonb, false) returning id into c2;
   if l2 is not null then
     insert into cases (lawyer_id, title, case_no, case_year, case_category, court_type, district, court_name, party_a, party_b,
       client_name, fir_no, fir_year, police_station, next_date, stage, history, remind_client)
-    values (l2, 'ضمانت بعد از گرفتاری (نمونہ)', '412', '2026', 'ضمانت', 'dist', 'نمونہ', 'نمونہ عدالت، سیشن جج', 'سرکار', 'ندیم (نمونہ)',
-      'ندیم (نمونہ)', '219', '2026', 'نمونہ تھانہ', to_char(d + 5, 'YYYY-MM-DD'), 'بحث', '[]'::jsonb, false) returning id into c3;
+    values (l2, 'ضمانت بعد از گرفتاری (تربیتی)', '412', '2026', 'ضمانت', 'dist', 'تربیتی', 'تربیتی عدالت، سیشن جج', 'سرکار', 'ندیم (تربیتی)',
+      'ندیم (تربیتی)', '219', '2026', 'تربیتی تھانہ', to_char(d + 5, 'YYYY-MM-DD'), 'بحث', '[]'::jsonb, false) returning id into c3;
   end if;
 
   -- the public account follows the shared case and keeps one of its own
   insert into follows (client_id, court_type, case_no, case_year) values (cl, 'dist', '1234', '2025') on conflict do nothing;
   insert into follows (client_id, court_type, case_no, case_year, title, court_name, district, lawyer_name, next_date, stage)
-  values (cl, 'dist', '77', '2026', 'کرایہ داری کا مقدمہ (نمونہ)', 'نمونہ عدالت، رینٹ کنٹرولر', 'نمونہ', 'وکیل کا نام (نمونہ)',
+  values (cl, 'dist', '77', '2026', 'کرایہ داری کا مقدمہ (تربیتی)', 'تربیتی عدالت، رینٹ کنٹرولر', 'تربیتی', 'وکیل کا نام (تربیتی)',
     to_char(d + 7, 'YYYY-MM-DD'), 'جواب') on conflict do nothing;
   insert into lawyer_requests (client_id, lawyer_id, status, decided_at) values (cl, l, 'accepted', now()) on conflict do nothing;
   if l2 is not null then insert into lawyer_links (from_id, to_id, status) values (l, l2, 'accepted'); end if;
@@ -186,35 +199,35 @@ begin
   -- court: judge, cause list
   if j is not null then
     insert into court_members (court_id, user_id, post, title, status, verified)
-    select crt, j, 'judge', 'سول جج (نمونہ)', 'approved', true
+    select crt, j, 'judge', 'سول جج (تربیتی)', 'approved', true
     where not exists(select 1 from court_members where court_id = crt and user_id = j and status in ('pending', 'approved'));
     insert into court_entries (court_id, day, case_no, title, parties, stage, created_by) values
-      (crt, d + 2, '1234/2025', 'وراثت کا دعویٰ (نمونہ)', 'احمد علی بنام محمد اسلم', 'شہادت', j),
-      (crt, d + 2, '561/2024', 'حکم امتناعی (نمونہ)', 'زاہد بنام بلدیہ', 'بحث', j),
-      (crt, d + 3, '90/2026', 'تقسیم جائیداد (نمونہ)', 'فاطمہ بنام ناصر', 'جواب دعویٰ', j);
+      (crt, d + 2, '1234/2025', 'وراثت کا دعویٰ (تربیتی)', 'احمد علی بنام محمد اسلم', 'شہادت', j),
+      (crt, d + 2, '561/2024', 'حکم امتناعی (تربیتی)', 'زاہد بنام بلدیہ', 'بحث', j),
+      (crt, d + 3, '90/2026', 'تقسیم جائیداد (تربیتی)', 'فاطمہ بنام ناصر', 'جواب دعویٰ', j);
   end if;
 
   -- bar president
   if pr is not null then
     update bar_roles set status = 'removed' where bar_id = bar and role = 'president' and status = 'approved' and user_id <> pr;
     insert into bar_roles (bar_id, user_id, role, title, status, decided_at)
-    select bar, pr, 'president', 'صدر (نمونہ)', 'approved', now()
+    select bar, pr, 'president', 'صدر (تربیتی)', 'approved', now()
     where not exists(select 1 from bar_roles where bar_id = bar and user_id = pr and status in ('pending', 'approved'));
   end if;
 
   -- posts, a question, comments, statuses
   insert into posts (author, kind, field, title, body) values (l, 'article', 'family',
-    'خلع کا طریقہ کار (نمونہ پوسٹ)', 'یہ نمونہ پوسٹ ہے۔ خلع کے لیے فیملی کورٹ میں دعویٰ دائر کیا جاتا ہے۔ پہلی پیشی پر مصالحت کی کوشش ہوتی ہے، ناکامی پر عدالت فیصلہ کرتی ہے۔ اپنے مقدمے کے لیے کسی مستند وکیل سے مشورہ کریں۔')
+    'خلع کا طریقہ کار', 'خلع کے لیے فیملی کورٹ میں دعویٰ دائر کیا جاتا ہے۔ پہلی پیشی پر مصالحت کی کوشش ہوتی ہے، ناکامی پر عدالت فیصلہ کرتی ہے۔ اپنے مقدمے کے لیے کسی مستند وکیل سے مشورہ کریں۔')
     returning id into p1;
   insert into posts (author, kind, field, title, body) values (cl, 'question', 'property',
-    'وراثتی جائیداد کا انتقال کیسے ہوتا ہے؟ (نمونہ سوال)', 'یہ نمونہ سوال ہے۔ والد کی وفات کے بعد زمین کا انتقال بہن بھائیوں کے نام کیسے ہوگا؟')
+    'وراثتی جائیداد کا انتقال کیسے ہوتا ہے؟', 'والد کی وفات کے بعد زمین کا انتقال بہن بھائیوں کے نام کیسے ہوگا؟')
     returning id into q1;
   insert into post_comments (post_id, author, body) values
-    (p1, cl, 'بہت مفید معلومات، شکریہ (نمونہ تبصرہ)'),
-    (q1, l, 'یہ نمونہ جواب ہے۔ پہلے وراثتی سرٹیفکیٹ بنوائیں، پھر پٹوار خانے میں انتقال درج کروائیں۔');
+    (p1, cl, 'بہت مفید معلومات، شکریہ'),
+    (q1, l, 'پہلے وراثتی سرٹیفکیٹ بنوائیں، پھر پٹوار خانے میں انتقال درج کروائیں۔');
   insert into post_votes (post_id, user_id, value) select p1, cl, 1 on conflict do nothing;
-  insert into statuses (author, body) values (l, 'آج دوپہر 2 بجے تک کچہری میں ہوں (نمونہ اسٹیٹس)');
-  insert into statuses (author, body) values (cl, 'کل میری پیشی ہے (نمونہ اسٹیٹس)');
+  insert into statuses (author, body) values (l, 'آج دوپہر 2 بجے تک کچہری میں ہوں');
+  insert into statuses (author, body) values (cl, 'کل میری پیشی ہے');
   return 'ok';
 end $$;
 

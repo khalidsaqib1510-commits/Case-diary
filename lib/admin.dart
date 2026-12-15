@@ -71,7 +71,7 @@ class _AdminHomeState extends State<AdminHome> {
           ),
         if (serverMode && s.isOwner)
           IconButton(
-            tooltip: t('نمونہ اکاؤنٹس (تربیت)', 'Demo accounts (training)'),
+            tooltip: t('AI Team Service اکاؤنٹس', 'AI Team Service accounts'),
             icon: const Icon(Icons.school_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DemoAccountsPage())),
           ),

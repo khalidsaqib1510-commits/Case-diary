@@ -251,10 +251,8 @@ class LawyerCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: Text(l['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
-                  if (l['is_demo'] == true) const DemoBadge(),
-                ]),
+                Text(l['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                if (l['is_demo'] == true) const DemoBadge(),
                 Text([
                   if ((l['bar'] ?? '').toString().isNotEmpty) l['bar'],
                   if ((l['city'] ?? '').toString().isNotEmpty) l['city'],
@@ -398,8 +396,13 @@ class LawyerProfilePage extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Center(
-              child: Text(t('یہ نمونہ اکاؤنٹ ہے، صرف ایپ سمجھانے کے لیے۔ اس سے رابطہ نہیں ہو سکتا۔', 'This is a demo account, only to show the app. It cannot be contacted.'),
-                  textAlign: TextAlign.center, style: TextStyle(color: Colors.brown.shade700)),
+              child: Column(children: [
+                const DemoBadge(),
+                const SizedBox(height: 4),
+                Text(t('یہ ٹیم کا اے آئی رہبر اکاؤنٹ ہے۔ اس کا مواد تعلیم اور تربیت کے لیے ہے، کسی خاص مقدمے کے لیے قانونی مشورہ نہیں۔ اپنے مقدمے کے لیے فہرست میں سے کسی وکیل سے رابطہ کریں۔',
+                        'This is the team\'s AI guide account. Its content is for education and training, not legal advice for a specific case. For your case, contact a lawyer from the list.'),
+                    textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade700)),
+              ]),
             ),
           ),
         Center(

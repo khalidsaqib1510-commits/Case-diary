@@ -885,7 +885,7 @@ class Store extends ChangeNotifier {
     }
   }
 
-  // ---------------- demo (نمونہ) accounts ----------------
+  // ---------------- AI Team Service (demo / training) accounts ----------------
 
   /// This account is a demo account (made-up names, no contact allowed).
   bool isDemo = false;
@@ -894,11 +894,11 @@ class Store extends ChangeNotifier {
   bool get canReturnToAdmin => (_p.getString('admin_return') ?? '').isNotEmpty;
 
   static const demoPlan = [
-    ('lawyer', Role.lawyer, 'ایڈووکیٹ ثناء اللہ (نمونہ)', '03990000001', '9999999999901'),
-    ('lawyer2', Role.lawyer, 'ایڈووکیٹ عائشہ ملک (نمونہ)', '03990000002', '9999999999902'),
-    ('client', Role.client, 'حامد رضا (نمونہ)', '03990000003', '9999999999903'),
-    ('judge', Role.court, 'جج صاحب (نمونہ)', '03990000004', '9999999999904'),
-    ('president', Role.lawyer, 'صدر بار (نمونہ)', '03990000005', '9999999999905'),
+    ('lawyer', Role.lawyer, 'اے آئی وکیل رہبر', '03990000001', '9999999999901'),
+    ('lawyer2', Role.lawyer, 'اے آئی وکیلہ (فوجداری)', '03990000002', '9999999999902'),
+    ('client', Role.client, 'اے آئی عوامی رہبر', '03990000003', '9999999999903'),
+    ('judge', Role.court, 'اے آئی جج', '03990000004', '9999999999904'),
+    ('president', Role.lawyer, 'اے آئی بار صدر', '03990000005', '9999999999905'),
   ];
 
   Future<List<Map<String, dynamic>>> demoList() async => List<Map<String, dynamic>>.from(await _db.rpc('demo_list') as List);
@@ -921,7 +921,7 @@ class Store extends ChangeNotifier {
         final uid = res.user?.id;
         if (uid == null || res.session == null) continue;
         await _db.from('profiles').insert({
-          'id': uid, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic, 'city': 'نمونہ شہر',
+          'id': uid, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic, 'city': 'تربیتی شہر',
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
         });
         made.add((label, uid, phone, pin));

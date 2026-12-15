@@ -4,11 +4,11 @@ import 'common.dart';
 import 'store.dart';
 
 const demoLabels = {
-  'lawyer': ['نمونہ وکیل (مقدمات، پوسٹ، دفتر)', 'Demo lawyer (cases, post, office)'],
-  'lawyer2': ['دوسرا نمونہ وکیل (فوجداری)', 'Second demo lawyer (criminal)'],
-  'client': ['نمونہ عوامی اکاؤنٹ (کلائنٹ)', 'Demo public account (client)'],
-  'judge': ['نمونہ جج (عدالت کی کاز لسٹ)', 'Demo judge (court cause list)'],
-  'president': ['نمونہ بار صدر', 'Demo bar president'],
+  'lawyer': ['وکلاء کا رہبر (مقدمات، پوسٹ، دفتر)', 'Guide for lawyers (cases, post, office)'],
+  'lawyer2': ['فوجداری مقدمات کی رہبر وکیلہ', 'Criminal law guide'],
+  'client': ['عوام کا رہبر (کلائنٹ اکاؤنٹ)', 'Guide for the public (client account)'],
+  'judge': ['اے آئی جج (عدالتی نظام اور کاز لسٹ)', 'AI judge (court system and cause list)'],
+  'president': ['بار کونسل کا رہبر (صدر)', 'Bar council guide (president)'],
 };
 
 String _err(Object e) {
@@ -62,24 +62,24 @@ class _DemoAccountsPageState extends State<DemoAccountsPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(t('نمونہ اکاؤنٹس (تربیت)', 'Demo accounts (training)'))),
+        appBar: AppBar(title: Text(t('AI Team Service اکاؤنٹس', 'AI Team Service accounts'))),
         body: FutureBuilder<List<Map<String, dynamic>>>(
           future: rows,
           builder: (context, snap) {
             final list = snap.data ?? [];
             return ListView(padding: const EdgeInsets.all(16), children: [
               Text(
-                  t('یہ فرضی ناموں والے اکاؤنٹ ہیں جن میں مثالی مقدمات، پیشیاں، کاز لسٹ، پوسٹ اور اسٹیٹس بھرے ہیں۔ آپ کسی بھی اکاؤنٹ کو کھول کر دیکھ سکتے ہیں کہ ہر فیچر کیسے کام کرتا ہے، اور اوپر والی پٹی سے ایڈمن میں واپس آ سکتے ہیں۔ ہر جگہ "نمونہ" لکھا ہوتا ہے، Google پر نہیں جاتے، ان کو کال یا SMS نہیں جاتا، اور کوئی ان سے رابطہ نہیں کر سکتا۔',
-                      'Made-up accounts filled with example cases, hearings, a cause list, posts and statuses. Open any to see how each feature works and come back to admin from the bar at the top. They are marked "Demo" everywhere, never go to Google, get no calls or SMS, and nobody can contact them.'),
+                  t('یہ ٹیم کے اے آئی رہبر کردار ہیں: جج، وکیل، عوامی رہبر اور بار صدر۔ ان میں مثالی مقدمات، پیشیاں، کاز لسٹ، پوسٹ اور اسٹیٹس بھرے ہیں۔ کسی بھی اکاؤنٹ کو کھول کر ٹیم کا تربیتی مواد اسی سے پوسٹ کریں، اور اوپر والی پٹی سے ایڈمن میں واپس آئیں۔ ان کے نام کے نیچے "AI Team Service" لکھا ہوتا ہے۔ یہ Google صفحات پر نہیں جاتے، ان کو کال یا SMS نہیں جاتا، اور لوگ ان سے ذاتی رابطہ نہیں کر سکتے۔',
+                      'The team\'s AI guide characters: judge, lawyer, public guide and bar president, filled with example cases, hearings, a cause list, posts and statuses. Open any to post the team\'s training content from it, and come back to admin from the bar at the top. "AI Team Service" shows under their names. They are kept off the Google pages, get no calls or SMS, and people cannot contact them personally.'),
                   style: TextStyle(color: Colors.grey.shade700)),
               const SizedBox(height: 12),
               if (snap.hasError) Text(_err(snap.error!), style: const TextStyle(color: Colors.red)),
               if (!snap.hasData && !snap.hasError) const Center(child: CircularProgressIndicator()),
               if (snap.hasData && list.length < demoLabels.length)
                 FilledButton.icon(
-                  onPressed: busy ? null : () => run(Store.I.createDemoAccounts, t('نمونہ اکاؤنٹ بن گئے', 'Demo accounts made')),
+                  onPressed: busy ? null : () => run(Store.I.createDemoAccounts, t('اکاؤنٹ بن گئے', 'Accounts made')),
                   icon: const Icon(Icons.group_add),
-                  label: Text(list.isEmpty ? t('نمونہ اکاؤنٹس بنائیں', 'Make demo accounts') : t('باقی نمونہ اکاؤنٹ بنائیں', 'Make the missing demo accounts')),
+                  label: Text(list.isEmpty ? t('AI Team Service اکاؤنٹس بنائیں', 'Make AI Team Service accounts') : t('باقی اکاؤنٹ بنائیں', 'Make the missing accounts')),
                 ),
               for (final d in list)
                 Card(
@@ -94,9 +94,9 @@ class _DemoAccountsPageState extends State<DemoAccountsPage> {
               if (list.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: busy ? null : () => run(Store.I.seedDemo, t('نمونہ ڈیٹا نئے سرے سے بھر دیا گیا', 'Demo data refilled')),
+                  onPressed: busy ? null : () => run(Store.I.seedDemo, t('مثالی ڈیٹا نئے سرے سے بھر دیا گیا', 'Example data refilled')),
                   icon: const Icon(Icons.refresh),
-                  label: Text(t('نمونہ ڈیٹا نئے سرے سے بھریں', 'Refill demo data')),
+                  label: Text(t('مثالی ڈیٹا نئے سرے سے بھریں', 'Refill example data')),
                 ),
               ],
               if (busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
@@ -123,7 +123,7 @@ class DemoBar extends StatelessWidget {
             child: Row(children: [
               const Icon(Icons.school_outlined, size: 18),
               const SizedBox(width: 8),
-              Expanded(child: Text(t('نمونہ اکاؤنٹ: فرضی نام اور مقدمات، صرف تربیت کے لیے', 'Demo account: made-up names and cases, for training only'))),
+              Expanded(child: Text(t('AI Team Service: تربیتی اکاؤنٹ، مثالی مقدمات', 'AI Team Service: training account, example cases'))),
               if (s.canReturnToAdmin)
                 TextButton(onPressed: () => s.backToAdmin(), child: Text(t('ایڈمن میں واپس', 'Back to admin'))),
             ]),
@@ -135,7 +135,7 @@ class DemoBar extends StatelessWidget {
   }
 }
 
-/// Small "Demo" badge next to a demo account's name.
+/// "AI Team Service" badge on the team's AI guide accounts.
 class DemoBadge extends StatelessWidget {
   const DemoBadge({super.key});
   @override
@@ -143,6 +143,6 @@ class DemoBadge extends StatelessWidget {
         margin: const EdgeInsetsDirectional.only(start: 6),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
         decoration: BoxDecoration(color: Colors.amber.shade200, borderRadius: BorderRadius.circular(10)),
-        child: Text(t('نمونہ', 'Demo'), style: const TextStyle(fontSize: 12)),
+        child: const Text('AI Team Service', textDirection: TextDirection.ltr, style: TextStyle(fontSize: 12)),
       );
 }
