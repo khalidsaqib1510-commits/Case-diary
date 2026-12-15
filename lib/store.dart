@@ -900,6 +900,65 @@ class Store extends ChangeNotifier {
     }
   }
 
+  // ---------------- login by ID card, ID copies, suggestions ----------------
+
+  /// Signs in with an ID card number and PIN through the login-id server function.
+  Future<void> loginWithId(String cnic, String pin) async {
+    if (!RegExp(r'^\d{6}$').hasMatch(pin.trim())) throw AuthError('6 ہندسوں کا PIN لکھیں', 'Enter your 6 digit PIN');
+    final id = cnic.replaceAll(RegExp(r'[^0-9]'), '');
+    if (id.length < 5) throw AuthError('شناختی کارڈ نمبر لکھیں', 'Enter the ID card number');
+    try {
+      final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pin.trim()});
+      final token = (r.data as Map?)?['refresh_token'] as String?;
+      if (token == null) throw AuthError('شناختی کارڈ یا PIN غلط ہے', 'Wrong ID card number or PIN');
+      await _db.auth.setSession(token);
+    } on FunctionException catch (e) {
+      if (e.status == 429) throw AuthError('بہت زیادہ غلط کوششیں، 15 منٹ بعد دوبارہ کوشش کریں', 'Too many wrong tries, try again in 15 minutes');
+      if (e.status == 404) throw AuthError('یہ سہولت ابھی سرور پر شروع نہیں ہوئی', 'This is not switched on on the server yet');
+      throw AuthError('شناختی کارڈ یا PIN غلط ہے', 'Wrong ID card number or PIN');
+    } on AuthError {
+      rethrow;
+    } catch (e) {
+      throw _netError(e);
+    }
+    await refresh();
+  }
+
+  Future<Map<String, dynamic>?> myIdDocs() async {
+    final r = await _db.rpc('id_docs_of', params: {'p_user': currentId}) as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  Future<Map<String, dynamic>?> idDocsOf(String userId) async {
+    final r = await _db.rpc('id_docs_of', params: {'p_user': userId}) as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  Future<String> uploadIdDoc(Uint8List bytes, String side) async {
+    final path = '$currentId/$side-${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await _db.storage.from('id-docs').uploadBinary(path, bytes, fileOptions: const FileOptions(contentType: 'image/jpeg'));
+    return path;
+  }
+
+  Future<void> setIdDocs(String front, String back) => _db.rpc('set_my_id_docs', params: {'p_front': front, 'p_back': back});
+
+  Future<void> deleteIdDoc(String path) async {
+    try {
+      await _db.storage.from('id-docs').remove([path]);
+    } catch (_) {}
+  }
+
+  Future<String> idDocUrl(String path) => _db.storage.from('id-docs').createSignedUrl(path, 300);
+
+  Future<void> sendSuggestion(String country, String topic, String body) =>
+      _db.from('suggestions').insert({'country': country, 'topic': topic, 'body': body});
+
+  Future<List<Map<String, dynamic>>> suggestionList([String country = '']) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('suggestion_list', params: {'p_country': country}) as List);
+
+  Future<void> setSuggestionStatus(String id, String status) =>
+      _db.rpc('set_suggestion_status', params: {'p_id': id, 'p_status': status});
+
   // ---------------- AI Team Service (demo / training) accounts ----------------
 
   /// This account is a demo account (made-up names, no contact allowed).

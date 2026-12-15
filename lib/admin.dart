@@ -5,6 +5,7 @@ import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
 import 'demo.dart';
+import 'identity.dart';
 import 'community.dart';
 import 'messages.dart';
 import 'models.dart';
@@ -69,6 +70,12 @@ class _AdminHomeState extends State<AdminHome> {
             icon: const Icon(Icons.flag_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessageReportsPage())),
           ),
+        if (serverMode && s.can('report'))
+          IconButton(
+            tooltip: t('ملکوں سے تجاویز', 'Suggestions from countries'),
+            icon: const Icon(Icons.lightbulb_outline),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SuggestionsAdminPage())),
+          ),
         if (serverMode && s.isOwner)
           IconButton(
             tooltip: t('AI Team Service اکاؤنٹس', 'AI Team Service accounts'),
@@ -116,6 +123,7 @@ class _Lawyers extends StatelessWidget {
           title: Text(u.name),
           subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${u.city}\n${t('لائسنس', 'Licence')} ${u.license}  ${u.barCouncil}  ·  ${t('مقدمات', 'Cases')} $n'),
           isThreeLine: true,
+          onTap: serverMode ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => IdDocsPage(userId: u.id))) : null,
           trailing: u.approved
               ? TextButton(onPressed: () => Store.I.setApproved(u.id, false), child: Text(t('روکیں', 'Suspend')))
               : FilledButton(onPressed: () => Store.I.setApproved(u.id, true), child: Text(t('منظور', 'Approve'))),
@@ -149,6 +157,7 @@ class _People extends StatelessWidget {
               title: Text(u.name),
               subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${[u.city, u.profession].where((x) => x.isNotEmpty).join('، ')}'
                   '  ·  ${t('مقدمات', 'Cases')} ${Store.I.follows.where((f) => f.clientId == u.id).length}'),
+              onTap: serverMode ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => IdDocsPage(userId: u.id))) : null,
             ),
           ),
       ]);

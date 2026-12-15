@@ -1,5 +1,6 @@
 package pk.casediary.case_diary
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity is needed for the fingerprint / phone-lock screen (app lock)
+class MainActivity : FlutterFragmentActivity()

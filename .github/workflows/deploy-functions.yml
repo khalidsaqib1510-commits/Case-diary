@@ -24,3 +24,4 @@ jobs:
           supabase functions deploy send-outbox --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           supabase functions deploy clean-files --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           supabase functions deploy sms-hook --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+          supabase functions deploy login-id --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes

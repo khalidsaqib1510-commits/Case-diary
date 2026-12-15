@@ -12,6 +12,7 @@ import 'demo.dart';
 import 'community.dart';
 import 'lawyer.dart';
 import 'i18n.dart';
+import 'identity.dart';
 import 'models.dart';
 import 'reminder_queue.dart';
 import 'share.dart';
@@ -20,6 +21,7 @@ import 'store.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Store.I.load();
+  AppLock.I.init();
   onOpenQueue = () => navKey.currentState?.push(MaterialPageRoute(builder: (_) => const ReminderQueuePage()));
   await initAlarms();
   scheduleAlarms();
@@ -83,7 +85,7 @@ class Root extends StatelessWidget {
         builder: (context, _) => KeyedSubtree(
           key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'
               '|${Store.I.teamPerms.length}|${Store.I.personalView}'),
-          child: _withLink(context, _screen()),
+          child: AppLockGate(child: _withLink(context, _screen())),
         ),
       );
 

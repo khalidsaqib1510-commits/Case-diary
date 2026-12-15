@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bar.dart';
 import 'common.dart';
 import 'community.dart';
+import 'identity.dart';
 import 'models.dart';
 import 'store.dart';
 
@@ -66,8 +67,22 @@ class _LoginScreenState extends State<LoginScreen> {
   final phone = TextEditingController();
   final otp = TextEditingController();
   bool sent = false;
+  bool byId = false;
+
+  Future<void> _byId() async {
+    try {
+      await Store.I.loginWithId(phone.text, otp.text);
+      if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+    } on AuthError catch (e) {
+      if (mounted) toast(context, t(e.ur, e.en));
+    }
+  }
 
   void _send() {
+    if (byId) {
+      _byId();
+      return;
+    }
     try {
       Store.I.requestLogin(phone.text);
       if (serverMode) {
@@ -94,12 +109,25 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(t('لاگ ان', 'Sign in'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (serverMode) ...[
+          SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(value: false, icon: const Icon(Icons.phone_android), label: Text(t('موبائل نمبر', 'Mobile number'))),
+              ButtonSegment(value: true, icon: const Icon(Icons.badge_outlined), label: Text(t('شناختی کارڈ', 'ID card'))),
+            ],
+            selected: {byId},
+            onSelectionChanged: (v) => setState(() => byId = v.first),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextField(
           controller: phone,
           enabled: !sent,
-          keyboardType: TextInputType.phone,
+          keyboardType: byId ? TextInputType.number : TextInputType.phone,
           textDirection: TextDirection.ltr,
-          decoration: InputDecoration(labelText: t('موبائل نمبر', 'Mobile number'), hintText: '03001234567'),
+          decoration: byId
+              ? InputDecoration(labelText: t('شناختی کارڈ نمبر', 'ID card number'), hintText: '3520212345671')
+              : InputDecoration(labelText: t('موبائل نمبر', 'Mobile number'), hintText: '03001234567'),
         ),
         const SizedBox(height: 12),
         if (serverMode) ...[
@@ -376,6 +404,22 @@ class AccountCard extends StatelessWidget {
           if (me.role == Role.lawyer) Text('${t('بار لائسنس', 'Bar licence')} ${me.license}'),
           Text('${t('ایپ ورژن', 'App version')} build-${appBuild.isEmpty ? '?' : appBuild}', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 8),
+          const AppLockTile(),
+          if (serverMode) ...[
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.badge_outlined),
+              title: Text(t('شناختی کارڈ کی تصویریں (آگے اور پیچھے)', 'ID card photos (front and back)')),
+              subtitle: Text(t('صرف آپ اور ایپ ٹیم دیکھ سکتی ہے، بعد میں تصدیق کے لیے', 'Only you and the app team can see them, for verification later')),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const IdDocsPage())),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.lightbulb_outline),
+              title: Text(t('اپنے ملک کے لیے تجویز دیں', 'Suggest for your country')),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SuggestionPage())),
+            ),
+          ],
           Row(children: [
             OutlinedButton(onPressed: () => Store.I.setLang(Store.I.en ? 'ur' : 'en'), child: Text(Store.I.en ? 'اردو' : 'English')),
             const SizedBox(width: 8),
