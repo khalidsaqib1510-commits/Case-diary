@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'i18n.dart';
 import 'local_files.dart';
 import 'models.dart';
 
@@ -108,13 +109,25 @@ class Store extends ChangeNotifier {
   List<(CaseRec, AppUser)> _requests = [];
   final Map<String, bool> _exists = {};
 
-  bool get en => lang == 'en';
+  /// Any language other than Urdu falls back to the English text (see i18n.dart).
+  bool get en => lang != 'ur';
+
+  /// Country code (PK, ...): decides the court system, ID card and phone format.
+  String country = 'PK';
+
+  Future<void> setCountry(String c) async {
+    country = c;
+    await _p.setString('country', c);
+    notifyListeners();
+  }
   AppUser? get me => currentId == null ? null : users.where((u) => u.id == currentId).firstOrNull;
   SupabaseClient get _db => Supabase.instance.client;
 
   Future<void> load() async {
     _p = await SharedPreferences.getInstance();
     lang = _p.getString('lang') ?? 'ur';
+    country = _p.getString('country') ?? 'PK';
+    await loadLanguage(lang);
     remindDays = _p.getInt('remindDays') ?? 1;
     if (serverMode) {
       await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
@@ -229,6 +242,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> setLang(String l) async {
+    await loadLanguage(l);
     lang = l;
     await _p.setString('lang', l);
     notifyListeners();

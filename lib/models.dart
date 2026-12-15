@@ -1,6 +1,8 @@
 // Data models for Case Diary. Kept as plain maps-in/maps-out so the same
 // shapes can be stored locally (demo mode) or in the server database later.
 
+import 'countries.dart';
+
 enum Role { lawyer, client, admin, court }
 
 Role roleFrom(String s) => Role.values.firstWhere((r) => r.name == s, orElse: () => Role.client);
@@ -230,7 +232,7 @@ const portals = {
   'bhc': 'https://portal.bhc.gov.pk/case-status/',
 };
 
-const courts = <Court>[
+const pakistanCourts = <Court>[
   Court('sc', 'سپریم کورٹ آف پاکستان', 'Supreme Court of Pakistan', 'https://www.supremecourt.gov.pk'),
   Court('lhc', 'لاہور ہائی کورٹ', 'Lahore High Court', 'https://www.lhc.gov.pk'),
   Court('shc', 'سندھ ہائی کورٹ', 'Sindh High Court', 'https://sindhhighcourt.gov.pk'),
@@ -245,9 +247,12 @@ const courts = <Court>[
   Court('oth', 'دیگر', 'Other'),
 ];
 
+/// Court list of the selected country (see countries.dart).
+List<Court> get courts => activeCountry.courts;
+
 Court courtOf(String k) => courts.firstWhere((c) => c.key == k, orElse: () => courts.last);
 
-const provinces = <String, List<String>>{
+const pakistanProvinces = <String, List<String>>{
   'punjab': ['پنجاب', 'Punjab'],
   'sindh': ['سندھ', 'Sindh'],
   'kp': ['خیبر پختونخوا', 'Khyber Pakhtunkhwa'],
@@ -255,6 +260,9 @@ const provinces = <String, List<String>>{
   'isb': ['اسلام آباد', 'Islamabad'],
   'ajk': ['آزاد کشمیر', 'Azad Kashmir'],
 };
+
+/// Provinces / states of the selected country.
+Map<String, List<String>> get provinces => activeCountry.provinces;
 
 const stagesUr = ['ابتدائی سماعت', 'نوٹس / طلبی', 'جواب دعویٰ', 'تنقیحات', 'شہادت مدعی', 'شہادت مدعا علیہ', 'بحث', 'فرد جرم', 'ضمانت', 'حکم / فیصلہ'];
 const stagesEn = ['Preliminary hearing', 'Notice / Summons', 'Written statement', 'Framing of issues', 'Plaintiff evidence', 'Defendant evidence', 'Arguments', 'Charge framing', 'Bail', 'Order / Judgment'];

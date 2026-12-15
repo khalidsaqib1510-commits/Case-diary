@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'models.dart';
+import 'i18n.dart';
 import 'store.dart';
 
 /// Picks the Urdu or English text for the current language.
-String t(String ur, String en) => Store.I.en ? en : ur;
+/// Text in the user's language: Urdu, English, or another language from assets/i18n/<code>.json
+/// (keyed by the English text; a missing line shows in English).
+String t(String ur, String en) => switch (Store.I.lang) { 'ur' => ur, 'en' => en, _ => extraText(en) };
 
 const brand = Color(0xFF1F3A5F);
 
@@ -163,8 +166,19 @@ class Empty extends StatelessWidget {
 class LangButton extends StatelessWidget {
   const LangButton({super.key});
   @override
-  Widget build(BuildContext context) => TextButton(
-        onPressed: () => Store.I.setLang(Store.I.en ? 'ur' : 'en'),
-        child: Text(Store.I.en ? 'اردو' : 'English', style: const TextStyle(color: Colors.white)),
+  Widget build(BuildContext context) {
+    final langs = availableLanguages();
+    if (langs.length <= 2) {
+      return TextButton(
+        onPressed: () => Store.I.setLang(Store.I.lang == 'ur' ? 'en' : 'ur'),
+        child: Text(Store.I.lang == 'ur' ? 'English' : 'اردو', style: const TextStyle(color: Colors.white)),
       );
+    }
+    return PopupMenuButton<String>(
+      tooltip: t('زبان', 'Language'),
+      icon: const Icon(Icons.translate, color: Colors.white),
+      onSelected: Store.I.setLang,
+      itemBuilder: (_) => [for (final l in langs) PopupMenuItem(value: l, child: Text(languageName(l)))],
+    );
+  }
 }

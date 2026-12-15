@@ -11,6 +11,7 @@ import 'common.dart';
 import 'demo.dart';
 import 'community.dart';
 import 'lawyer.dart';
+import 'i18n.dart';
 import 'models.dart';
 import 'reminder_queue.dart';
 import 'share.dart';
@@ -39,7 +40,7 @@ class CaseDiaryApp extends StatelessWidget {
           title: t('کیس ڈائری', 'Case Diary'),
           debugShowCheckedModeBanner: false,
           locale: Locale(s.lang),
-          supportedLocales: const [Locale('ur'), Locale('en')],
+          supportedLocales: [for (final l in availableLanguages()) Locale(l)],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           theme: ThemeData(
             fontFamily: s.en ? 'NotoSans' : 'Naskh',
