@@ -52,52 +52,11 @@ class _AdminHomeState extends State<AdminHome> {
     return Scaffold(
       appBar: AppBar(title: Text('$title $appBuild'), actions: [
         if (serverMode) const CommunityButton(),
-        if (serverMode && s.can('courts'))
-          IconButton(
-            tooltip: t('عدالتیں', 'Courts'),
-            icon: const Icon(Icons.gavel),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AdminCourts())),
-          ),
-        if (serverMode && s.can('broadcast'))
-          IconButton(
-            tooltip: t('اعلان بھیجیں', 'Send announcement'),
-            icon: const Icon(Icons.campaign),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastPage())),
-          ),
-        if (serverMode && (s.can('bars') || s.can('posts')))
-          IconButton(
-            tooltip: t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'),
-            icon: const Icon(Icons.flag_outlined),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessageReportsPage())),
-          ),
-        if (serverMode && s.can('report'))
-          IconButton(
-            tooltip: t('ملکوں سے تجاویز', 'Suggestions from countries'),
-            icon: const Icon(Icons.lightbulb_outline),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SuggestionsAdminPage())),
-          ),
-        if (serverMode && s.isOwner)
-          IconButton(
-            tooltip: t('AI Team Service اکاؤنٹس', 'AI Team Service accounts'),
-            icon: const Icon(Icons.school_outlined),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DemoAccountsPage())),
-          ),
-        if (serverMode && s.isOwner)
-          IconButton(
-            tooltip: t('ٹیم کے ملازمین', 'Team members'),
-            icon: const Icon(Icons.manage_accounts),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamPage())),
-          ),
-        if (!s.isOwner)
-          IconButton(
-            tooltip: t('میرا اپنا اکاؤنٹ', 'My own account'),
-            icon: const Icon(Icons.person_outline),
-            onPressed: () => s.setPersonalView(true),
-          ),
         const LangButton(),
       ]),
+      drawer: _AdminMenu(s: s),
       body: tabs.isEmpty
-          ? Empty(t('آپ کے لیے اوپر والے بٹن کھلے ہیں۔ مزید اختیار مالک دے سکتا ہے۔', 'Use the buttons at the top. The owner can give you more sections.'))
+          ? Empty(t('آپ کے لیے مینو (☰) کے بٹن کھلے ہیں۔ مزید اختیار مالک دے سکتا ہے۔', 'Use the menu (☰). The owner can give you more sections.'))
           : tabs[tab].$1,
       bottomNavigationBar: tabs.length < 2
           ? null
@@ -106,6 +65,54 @@ class _AdminHomeState extends State<AdminHome> {
               onDestinationSelected: (i) => setState(() => tab = i),
               destinations: [for (final x in tabs) x.$2],
             ),
+    );
+  }
+}
+
+/// The admin tools, in a side menu so they never run off a small screen.
+class _AdminMenu extends StatelessWidget {
+  const _AdminMenu({required this.s});
+  final Store s;
+  @override
+  Widget build(BuildContext context) {
+    Widget item(IconData icon, String label, Widget Function() page) => ListTile(
+          leading: Icon(icon, color: brand),
+          title: Text(label),
+          onTap: () {
+            Navigator.pop(context);
+            Navigator.push(context, MaterialPageRoute(builder: (_) => page()));
+          },
+        );
+    return Drawer(
+      child: SafeArea(
+        child: ListView(children: [
+          ListTile(
+            title: Text(t('ٹیم کے اوزار', 'Team tools'), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
+            subtitle: Text('build-${appBuild.isEmpty ? '?' : appBuild}'),
+          ),
+          const Divider(),
+          if (serverMode && s.isOwner)
+            item(Icons.school_outlined, t('AI Team Service اکاؤنٹس (نمونہ اکاؤنٹ کھولیں)', 'AI Team Service accounts (open demo accounts)'),
+                () => const DemoAccountsPage()),
+          if (serverMode && s.can('courts')) item(Icons.gavel, t('عدالتیں', 'Courts'), () => const AdminCourts()),
+          if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
+          if (serverMode && (s.can('bars') || s.can('posts')))
+            item(Icons.flag_outlined, t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'), () => const MessageReportsPage()),
+          if (serverMode && s.can('report'))
+            item(Icons.lightbulb_outline, t('ملکوں سے تجاویز', 'Suggestions from countries'), () => const SuggestionsAdminPage()),
+          if (serverMode && s.isOwner) item(Icons.manage_accounts, t('ٹیم کے ملازمین', 'Team members'), () => const TeamPage()),
+          if (serverMode) item(Icons.travel_explore, t('وکلاء اور پوسٹیں', 'Lawyers and posts'), () => const CommunityPage()),
+          if (!s.isOwner)
+            ListTile(
+              leading: const Icon(Icons.person_outline, color: brand),
+              title: Text(t('میرا اپنا اکاؤنٹ', 'My own account')),
+              onTap: () {
+                Navigator.pop(context);
+                s.setPersonalView(true);
+              },
+            ),
+        ]),
+      ),
     );
   }
 }

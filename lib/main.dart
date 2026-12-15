@@ -17,6 +17,7 @@ import 'models.dart';
 import 'reminder_queue.dart';
 import 'share.dart';
 import 'store.dart';
+import 'update.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,7 @@ Future<void> main() async {
   await initAlarms();
   scheduleAlarms();
   runApp(const CaseDiaryApp());
+  AppUpdate.I.check();
 }
 
 class CaseDiaryApp extends StatelessWidget {
@@ -85,7 +87,7 @@ class Root extends StatelessWidget {
         builder: (context, _) => KeyedSubtree(
           key: ValueKey('${Store.I.lang}|${Store.I.me?.id}|${Store.I.me?.role.name}|${Store.I.me?.approved}|${Store.I.me?.status}'
               '|${Store.I.teamPerms.length}|${Store.I.personalView}'),
-          child: AppLockGate(child: _withLink(context, _screen())),
+          child: AppLockGate(child: UpdateStrip(child: _withLink(context, _screen()))),
         ),
       );
 

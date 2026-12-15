@@ -53,13 +53,18 @@ jobs:
         with:
           name: case-diary-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-      - run: cp build/app/outputs/flutter-apk/app-release.apk case-diary.apk
+      # a new file name for every build, so the phone never opens an older download with the same name
+      - run: |
+          cp build/app/outputs/flutter-apk/app-release.apk case-diary.apk
+          cp build/app/outputs/flutter-apk/app-release.apk case-diary-build-${{ github.run_number }}.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Case Diary test build ${{ github.run_number }}
           make_latest: true
-          files: case-diary.apk
+          files: |
+            case-diary.apk
+            case-diary-build-${{ github.run_number }}.apk
 
   # Web version for computers and iPhones, served by GitHub Pages at
   # https://khalidsaqib1510-commits.github.io/Case-diary/ (Pages must be set once to "GitHub Actions" in repo Settings > Pages).
