@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter_phone_direct_caller/flutter_phone_direct_caller.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'alarms.dart';
@@ -79,6 +80,7 @@ class ReminderQueuePage extends StatefulWidget {
 class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindingObserver {
   String channel = 'whatsapp';
   QueueItem? current; // the one opened in WhatsApp / SMS / dialer
+  bool wentAway = false;
   bool running = false;
   Timer? next;
   int countdown = 0;
@@ -101,12 +103,16 @@ class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindi
 
   void send(QueueItem i) {
     current = i;
+    wentAway = false;
     final phone = i.c.clientPhone;
     switch (channel) {
       case 'sms':
         smsTo(phone, queueMessage(i));
       case 'call':
-        callNumber(phone);
+        // direct call (the lawyer allowed calls once); falls back to the dialer
+        FlutterPhoneDirectCaller.callNumber(phone).then((ok) {
+          if (ok != true) callNumber(phone);
+        }).catchError((_) => callNumber(phone));
       default:
         whatsapp(phone, queueMessage(i));
     }
@@ -114,7 +120,11 @@ class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindi
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
-    if (state != AppLifecycleState.resumed || current == null) return;
+    // only count a client as done after the app really went to WhatsApp / SMS / the call and came back
+    // (a permission dialog makes the app inactive, not paused)
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) wentAway = true;
+    if (state != AppLifecycleState.resumed || current == null || !wentAway) return;
+    wentAway = false;
     await markDone(current!);
     current = null;
     if (!mounted) return;
@@ -202,7 +212,29 @@ class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindi
         const SizedBox(height: 8),
         if (all.isEmpty) Empty(t('آج کسی کلائنٹ کو یاد دہانی نہیں بھیجنی۔', 'No client to remind today.')),
         if (left.isNotEmpty && !running)
-          FilledButton.icon(onPressed: start, icon: const Icon(Icons.play_arrow), label: Text(t('شروع کریں', 'Start'))),
+          FilledButton.icon(
+            onPressed: start,
+            icon: const Icon(Icons.play_arrow),
+            label: Text(channel == 'call'
+                ? t('سب کو باری باری کال کریں (${left.length})', 'Call everyone in turn (${left.length})')
+                : t('شروع کریں', 'Start')),
+          ),
+        if (channel == 'call' && !running && left.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                t('ایک بار کال کی اجازت دیں۔ پھر ایپ خود پہلے کلائنٹ کو کال ملائے گی، کال ختم ہوتے ہی 3 سیکنڈ بعد اگلے کو، یہاں تک کہ لسٹ ختم ہو جائے۔ آپ بات کریں یا کال کاٹ دیں، اگلی خود لگے گی۔ "روکیں" سے کسی بھی وقت رک سکتے ہیں۔',
+                    'Allow calls once. The app then calls the first client, and 3 seconds after each call ends it calls the next, until the list is done. Talk or hang up; the next call starts by itself. Press Stop any time.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ),
+        if (channel != 'call' && !running && left.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                t('Android اور WhatsApp کسی ایپ کو خود پیغام بھیجنے نہیں دیتے، اس لیے ہر کلائنٹ کا پیغام تیار کھلے گا، آپ صرف بھیجیں دبائیں اور واپس آئیں، اگلا خود کھل جائے گا۔',
+                    'Android and WhatsApp do not let an app send by itself, so each message opens ready; just press send and come back, and the next opens by itself.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ),
         if (running)
           Card(
             color: brand.withValues(alpha: 0.08),

@@ -34,6 +34,13 @@ jobs:
       - name: Check server
         run: |
           curl -s "$SUPABASE_URL/auth/v1/settings" -H "apikey: $SUPABASE_ANON_KEY" || true
+      # the runner's NDK download sometimes breaks: fetch it first, with retries
+      - name: Install Android NDK
+        run: |
+          for i in 1 2 3; do
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.2.13676358" > /dev/null && break
+            echo "NDK download failed, retry $i"; sleep 20
+          done
       - name: Signing key check
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
