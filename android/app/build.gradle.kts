@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Release builds are signed with the app's own upload key (android/app/upload.p12) when the
+// KEYSTORE_PASSWORD secret is set in GitHub; without it they fall back to the debug key.
+val keystorePassword: String? = System.getenv("KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "pk.casediary.case_diary"
     compileSdk = flutter.compileSdkVersion
@@ -30,11 +34,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePassword != null) {
+                storeFile = file("upload.p12")
+                storeType = "pkcs12"
+                storePassword = keystorePassword
+                keyAlias = "upload"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePassword != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }
