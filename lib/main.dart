@@ -8,6 +8,7 @@ import 'bar.dart';
 import 'client.dart';
 import 'court.dart';
 import 'common.dart';
+import 'demo.dart';
 import 'community.dart';
 import 'lawyer.dart';
 import 'models.dart';
@@ -121,6 +122,7 @@ class Root extends StatelessWidget {
       if (!Store.I.personalView) return const AdminHome();
       return _WithTeamBar(child: _home(me));
     }
+    if (Store.I.isDemo) return DemoBar(child: _home(me));
     return _home(me);
   }
 

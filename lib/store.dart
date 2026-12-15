@@ -636,6 +636,8 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (serverMode) await _p.remove('admin_return');
+    isDemo = false;
     currentId = null;
     personalView = false;
     shares = [];
@@ -875,6 +877,80 @@ class Store extends ChangeNotifier {
     } catch (_) {
       myPhoto = '';
     }
+    try {
+      final r = await _db.from('profiles').select('is_demo').eq('id', currentId!).single();
+      isDemo = r['is_demo'] == true;
+    } catch (_) {
+      isDemo = false;
+    }
+  }
+
+  // ---------------- demo (نمونہ) accounts ----------------
+
+  /// This account is a demo account (made-up names, no contact allowed).
+  bool isDemo = false;
+
+  /// The owner opened a demo account and can come back without the PIN.
+  bool get canReturnToAdmin => (_p.getString('admin_return') ?? '').isNotEmpty;
+
+  static const demoPlan = [
+    ('lawyer', Role.lawyer, 'ایڈووکیٹ ثناء اللہ (نمونہ)', '03990000001', '9999999999901'),
+    ('lawyer2', Role.lawyer, 'ایڈووکیٹ عائشہ ملک (نمونہ)', '03990000002', '9999999999902'),
+    ('client', Role.client, 'حامد رضا (نمونہ)', '03990000003', '9999999999903'),
+    ('judge', Role.court, 'جج صاحب (نمونہ)', '03990000004', '9999999999904'),
+    ('president', Role.lawyer, 'صدر بار (نمونہ)', '03990000005', '9999999999905'),
+  ];
+
+  Future<List<Map<String, dynamic>>> demoList() async => List<Map<String, dynamic>>.from(await _db.rpc('demo_list') as List);
+
+  Future<void> seedDemo() => _db.rpc('seed_demo');
+
+  /// Makes the missing demo accounts (each with its own random PIN), comes back to the owner's
+  /// session, marks them as demo and fills them with example data.
+  Future<void> createDemoAccounts() async {
+    final adminToken = _db.auth.currentSession?.refreshToken;
+    if (adminToken == null || !isOwner) throw AuthError('صرف مالک', 'Owner only');
+    final have = {for (final d in await demoList()) d['label']};
+    final made = <(String, String, String, String)>[]; // label, uid, phone, pin
+    final rnd = Random.secure();
+    try {
+      for (final (label, role, name, phone, cnic) in demoPlan) {
+        if (have.contains(label)) continue;
+        final pin = List.generate(6, (_) => rnd.nextInt(10)).join();
+        final res = await _db.auth.signUp(email: _loginEmail(phone), password: pin);
+        final uid = res.user?.id;
+        if (uid == null || res.session == null) continue;
+        await _db.from('profiles').insert({
+          'id': uid, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic, 'city': 'نمونہ شہر',
+          'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
+        });
+        made.add((label, uid, phone, pin));
+      }
+    } finally {
+      await _db.auth.setSession(adminToken);
+    }
+    for (final (label, uid, phone, pin) in made) {
+      await _db.rpc('register_demo', params: {'p_user': uid, 'p_label': label, 'p_phone': phone, 'p_pin': pin});
+    }
+    await seedDemo();
+    await refresh();
+  }
+
+  /// The owner opens a demo account; their own session is kept on this phone to come back.
+  Future<void> openDemo(Map<String, dynamic> d) async {
+    final token = _db.auth.currentSession?.refreshToken;
+    if (token != null && isOwner) await _p.setString('admin_return', token);
+    personalView = false;
+    await _db.auth.signInWithPassword(email: _loginEmail(d['phone']), password: d['pin']);
+    await refresh();
+  }
+
+  Future<void> backToAdmin() async {
+    final token = _p.getString('admin_return') ?? '';
+    if (token.isEmpty) return;
+    await _p.remove('admin_return');
+    await _db.auth.setSession(token);
+    await refresh();
   }
 
   String photoUrl(String path) => path.isEmpty ? '' : _db.storage.from('avatars').getPublicUrl(path);

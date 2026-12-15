@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
+import 'demo.dart';
 import 'models.dart';
 import 'scan.dart';
 import 'share_card.dart';
@@ -250,7 +251,10 @@ class LawyerCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(l['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                Row(children: [
+                  Flexible(child: Text(l['name'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+                  if (l['is_demo'] == true) const DemoBadge(),
+                ]),
                 Text([
                   if ((l['bar'] ?? '').toString().isNotEmpty) l['bar'],
                   if ((l['city'] ?? '').toString().isNotEmpty) l['city'],
@@ -390,6 +394,14 @@ class LawyerProfilePage extends StatelessWidget {
         Center(child: Avatar(path: l['photo'] ?? '', name: l['name'] ?? '', radius: 56)),
         const SizedBox(height: 10),
         Center(child: Text(l['name'] ?? '', style: Theme.of(context).textTheme.titleLarge)),
+        if (l['is_demo'] == true)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Center(
+              child: Text(t('یہ نمونہ اکاؤنٹ ہے، صرف ایپ سمجھانے کے لیے۔ اس سے رابطہ نہیں ہو سکتا۔', 'This is a demo account, only to show the app. It cannot be contacted.'),
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.brown.shade700)),
+            ),
+          ),
         Center(
           child: Text(
             [

@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
 import 'common.dart';
+import 'demo.dart';
 import 'community.dart';
 import 'messages.dart';
 import 'models.dart';
@@ -67,6 +68,12 @@ class _AdminHomeState extends State<AdminHome> {
             tooltip: t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'),
             icon: const Icon(Icons.flag_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MessageReportsPage())),
+          ),
+        if (serverMode && s.isOwner)
+          IconButton(
+            tooltip: t('نمونہ اکاؤنٹس (تربیت)', 'Demo accounts (training)'),
+            icon: const Icon(Icons.school_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DemoAccountsPage())),
           ),
         if (serverMode && s.isOwner)
           IconButton(
