@@ -402,6 +402,8 @@ class TermsScreen extends StatelessWidget {
             ('One account per CNIC', 'Each CNIC can have only one account. Accounts with false details will be closed.'),
             ('Reminder calls and SMS', 'By signing up you agree that the app may call and send SMS reminders to the numbers you provide, before each hearing.'),
             ('Paid plans', 'Paid features and their prices are shown in the app before you pay.'),
+            ('Lawyer public page', 'A lawyer\'s photo, name, bar, city, fields, courts, bio and pinned message form a public page that can appear on Google and in Facebook/WhatsApp previews. The mobile number shows only if the lawyer allows it. A lawyer can turn the page off any time in "My public profile".'),
+            ('Your files', 'Scans and documents you add stay on your own phone, and in your own Google Drive if you turn on backup. Keep a backup before changing phones.'),
             ('Phone permissions', 'Notifications: to alert you before hearings. Phone and SMS apps open only when you tap Call, WhatsApp or SMS yourself. The app does not read your contacts, messages or call log.'),
           ]
         : const [
@@ -412,6 +414,8 @@ class TermsScreen extends StatelessWidget {
             ('ایک شناختی کارڈ، ایک اکاؤنٹ', 'ہر شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔ غلط معلومات والے اکاؤنٹ بند کر دیے جائیں گے۔'),
             ('یاد دہانی کی کال اور SMS', 'اکاؤنٹ بنا کر آپ اجازت دیتے ہیں کہ ہر پیشی سے پہلے آپ کے دیے گئے نمبروں پر ایپ کی طرف سے کال اور SMS آئیں۔'),
             ('پیسوں والے پیکج', 'پیسوں والی سہولتیں اور ان کی قیمت ادائیگی سے پہلے ایپ میں دکھائی جائیں گی۔'),
+            ('وکیل کا عوامی صفحہ', 'وکیل کی تصویر، نام، بار، شہر، شعبے، عدالتیں، تعارف اور مستقل پیغام ایک کھلا صفحہ بنتے ہیں جو Google اور Facebook/WhatsApp کے preview میں آ سکتا ہے۔ موبائل نمبر صرف وکیل کی اجازت سے دکھتا ہے۔ وکیل "میرا عوامی تعارف" میں جا کر یہ صفحہ کسی بھی وقت بند کر سکتا ہے۔'),
+            ('آپ کی فائلیں', 'آپ کی اسکین اور دستاویزات آپ کے اپنے موبائل میں رہتی ہیں، اور backup آن کریں تو آپ کے اپنے Google Drive میں۔ موبائل بدلنے سے پہلے backup ضرور لیں۔'),
             ('فون کی اجازتیں', 'نوٹیفکیشن کی اجازت پیشی سے پہلے الارم کے لیے۔ کال، WhatsApp اور SMS صرف تب کھلتے ہیں جب آپ خود بٹن دبائیں۔ ایپ آپ کے contacts، میسج یا کال لاگ نہیں پڑھتی۔'),
           ];
     return Scaffold(

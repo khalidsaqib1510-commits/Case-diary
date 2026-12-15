@@ -8,7 +8,7 @@
 -- Search: by name, bio, field, bar, city, court, or the lawyer's full phone number.
 -- From the page a public user sends a connect request and can attach one of their own cases; the case then
 -- shows in the lawyer's "clients who named you" list, where one tap adds it to the lawyer's diary.
--- Web page: a lawyer who turns on "show my page on Google" gets an open web page (photo, name, fields, bio)
+-- Web page (on by default; the lawyer can turn it off): a lawyer with "show my page on Google" gets an open web page (photo, name, fields, bio)
 -- that Google can find and that shows a preview on Facebook and WhatsApp. The pages are made once a day by
 -- GitHub Actions from public_lawyers(), which only returns lawyers who turned this on.
 
@@ -16,7 +16,7 @@
 alter table public.profiles add column if not exists photo_path text not null default '';
 alter table public.profiles add column if not exists pinned text not null default '';
 alter table public.profiles add column if not exists courts text[] not null default '{}';
-alter table public.profiles add column if not exists web_listed boolean not null default false;
+alter table public.profiles add column if not exists web_listed boolean not null default true;
 alter table public.follows add column if not exists sent_to uuid references public.profiles(id) on delete set null;
 alter table public.lawyer_requests add column if not exists follow_id uuid references public.follows(id) on delete set null;
 
@@ -47,7 +47,7 @@ end $$;
 -- 3. Saving the lawyer page --------------------------------------------------------------------------------
 drop function if exists public.save_my_profile(text, text[], int, boolean, boolean, text);
 create or replace function public.save_my_profile(p_bio text, p_fields text[], p_since int, p_listed boolean,
-  p_show_phone boolean, p_city text, p_pinned text default '', p_courts text[] default '{}', p_web boolean default false)
+  p_show_phone boolean, p_city text, p_pinned text default '', p_courts text[] default '{}', p_web boolean default true)
 returns void language plpgsql volatile security definer set search_path = public
 as $$ begin
   perform set_config('app.guard_off', 'on', true);
