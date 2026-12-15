@@ -36,6 +36,7 @@ h1{margin:8px 0 0;font-size:26px}.muted{color:#5b6773}.pin{background:#eaf2fa;bo
 .tag{display:inline-block;background:#eef1f4;border-radius:20px;padding:2px 12px;margin:3px}
 .btn{display:inline-block;margin:6px;padding:10px 18px;border-radius:24px;background:#1f4e79;color:#fff;text-decoration:none}
 .btn.o{background:#fff;color:#1f4e79;border:1px solid #1f4e79}.row{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit}
+.office{width:31%;height:110px;object-fit:cover;border-radius:10px;margin:1%}
 .row img,.row .letter{width:56px;height:56px;font-size:26px;flex:none}small{font-size:13px}
 """
 
@@ -106,15 +107,20 @@ def lawyer_page(l):
     tags = f'<div class="card"><b>شعبے</b><br>{tags}</div>' if tags else ''
     courts = ''.join(f'<li>{e(c)}</li>' for c in (l.get('courts') or []))
     courts = f'<div class="card"><b>عدالتیں جہاں پیش ہوتے ہیں</b><ul>{courts}</ul></div>' if courts else ''
+    office_imgs = ''.join(f'<img class="office" src="{e(photo_url(p))}" alt="دفتر">' for p in (l.get('office_photos') or [])[:3])
+    office = ''
+    if l.get('office_address') or office_imgs:
+        addr = f'<p>📍 {e(l.get("office_address"))}</p>' if l.get('office_address') else ''
+        office = f'<div class="card"><b>دفتر</b>{addr}<div>{office_imgs}</div></div>'
     call = f'<a class="btn o" href="tel:{e(l["phone"])}">کال {e(l["phone"])}</a>' if l.get('phone') else ''
     connect = f'<a class="btn" href="{SITE}?lawyer={e(l["code"])}">ایپ میں رابطہ کریں / مقدمہ بھیجیں</a>' if l.get('code') else ''
     results = f'<div class="muted">جیتے {e(l.get("won", 0))} · ہارے {e(l.get("lost", 0))} <small>(صرف وکیل کے اپنے اسکین کیے گئے فیصلے)</small></div>'
     ld = json.dumps({'@context': 'https://schema.org', '@type': 'Person', 'name': l['name'], 'jobTitle': 'Advocate', 'url': url,
                      'image': photo_url(l.get('photo')) or None, 'description': desc,
-                     'address': {'@type': 'PostalAddress', 'addressLocality': l.get('city') or '', 'addressCountry': 'PK'},
+                     'address': {'@type': 'PostalAddress', 'streetAddress': l.get('office_address') or '', 'addressLocality': l.get('city') or '', 'addressCountry': 'PK'},
                      'knowsAbout': fields}, ensure_ascii=False).replace('</', '<\\/')
     body = f"""<div class="card top">{avatar(l)}<h1>{e(l["name"])}</h1><div class="muted">ایڈووکیٹ · {e(place)}</div>{since}
-{pin}{results}<div>{connect}{call}</div></div>{bio}{tags}{courts}"""
+{pin}{results}<div>{connect}{call}</div></div>{bio}{tags}{courts}{office}"""
     image = photo_url(l.get('photo')) or f'{SITE}icons/Icon-512.png'
     return page(title, desc, image, url, body, f'\n<script type="application/ld+json">{ld}</script>')
 

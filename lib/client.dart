@@ -9,6 +9,7 @@ import 'messages.dart';
 import 'models.dart';
 import 'scan.dart';
 import 'share.dart';
+import 'status.dart';
 import 'store.dart';
 
 /// Public / client interface: follow your own case by court + number + year.
@@ -48,6 +49,16 @@ class ClientHome extends StatelessWidget {
               'Add your case by court, case number and year. Its hearings appear here once your lawyer allows it.')),
         for (final f in follows) _FollowCard(f),
         const SizedBox(height: 12),
+        if (serverMode)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.account_circle_outlined),
+              title: Text(t('میرا پروفائل اور اسٹیٹس', 'My profile and status')),
+              subtitle: Text(t('تصویر، پتہ، 24 گھنٹے والا اسٹیٹس، شیئر', 'Photo, address, 24-hour status, share')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPersonPage())),
+            ),
+          ),
         const AccountCard(),
         const SizedBox(height: 80),
       ]),

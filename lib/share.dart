@@ -5,6 +5,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'common.dart';
 import 'messages.dart';
 import 'models.dart';
+import 'status.dart';
 import 'store.dart';
 
 /// The web address of the app. QR codes hold links to it, so a phone camera without the app also opens something useful.
@@ -440,6 +441,7 @@ class _ShareRequestsState extends State<ShareRequests> {
                 child: ListTile(
                   title: Text('${r['name']}  ·  ${r['phone']}'),
                   subtitle: Text('${t('شناختی کارڈ', 'CNIC')} ${showCnic(r['cnic'] ?? '')}'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(userId: r['client_id']))),
                   trailing: Wrap(spacing: 4, children: [
                     IconButton(tooltip: t('انکار', 'Reject'), icon: const Icon(Icons.close), onPressed: () => acceptClient(r, false)),
                     FilledButton(onPressed: () => acceptClient(r, true), child: Text(t('قبول', 'Accept'))),

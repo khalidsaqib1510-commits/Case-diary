@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
+import 'models.dart';
 import 'community.dart';
 import 'share.dart';
 import 'store.dart';
@@ -49,8 +50,11 @@ class _ShareCardPageState extends State<ShareCardPage> {
   }
 
   /// Where the card leads: the open web page when the lawyer allowed it, else the app link.
+  bool get lawyer => Store.I.me?.role == Role.lawyer;
+
   String get link {
     final id = Store.I.currentId ?? '';
+    if (!lawyer) return webBase;
     if (profile?['web_listed'] == true && profile?['listed'] != false) return lawyerWebPage(id);
     return lawyerLink(code);
   }
@@ -59,7 +63,9 @@ class _ShareCardPageState extends State<ShareCardPage> {
     setState(() => busy = true);
     final text = [
       if (widget.postTitle.isNotEmpty) widget.postTitle,
-      t('مجھ سے کیس ڈائری ایپ میں رابطہ کریں', 'Connect with me in the Case Diary app'),
+      lawyer
+          ? t('مجھ سے کیس ڈائری ایپ میں رابطہ کریں', 'Connect with me in the Case Diary app')
+          : t('مقدمات کی تاریخیں اور وکیل، سب کیس ڈائری ایپ میں', 'Hearing dates and lawyers, all in the Case Diary app'),
       link,
     ].join('\n');
     try {
@@ -100,14 +106,15 @@ class _ShareCardPageState extends State<ShareCardPage> {
                     child: RepaintBoundary(
                       key: boundary,
                       child: _Card(
+                        lawyer: lawyer,
                         name: me?.name ?? '',
                         photo: Store.I.myPhoto,
                         place: [
                           if ((me?.barCouncil ?? '').isNotEmpty) me!.barCouncil,
                           if ((p['city'] ?? '').toString().isNotEmpty) p['city'],
                         ].join('  ·  '),
-                        fields: (p['fields'] as List? ?? []).cast<String>(),
-                        pinned: p['pinned'] ?? '',
+                        fields: lawyer ? (p['fields'] as List? ?? []).cast<String>() : const [],
+                        pinned: lawyer ? (p['pinned'] ?? '') : '',
                         title: widget.postTitle,
                         body: widget.postBody,
                         link: link,
@@ -116,11 +123,11 @@ class _ShareCardPageState extends State<ShareCardPage> {
                   ),
                   const SizedBox(height: 16),
                   FilledButton.icon(
-                    onPressed: busy || code.isEmpty ? null : share,
+                    onPressed: busy || (lawyer && code.isEmpty) ? null : share,
                     icon: const Icon(Icons.share),
                     label: Text(t('شیئر کریں', 'Share')),
                   ),
-                  if (profile?['web_listed'] != true)
+                  if (lawyer && profile?['web_listed'] != true)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
@@ -135,6 +142,7 @@ class _ShareCardPageState extends State<ShareCardPage> {
 
 class _Card extends StatelessWidget {
   const _Card({
+    required this.lawyer,
     required this.name,
     required this.photo,
     required this.place,
@@ -146,6 +154,7 @@ class _Card extends StatelessWidget {
   });
   final String name, photo, place, pinned, title, body, link;
   final List<String> fields;
+  final bool lawyer;
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +173,7 @@ class _Card extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 20)),
-                Text(t('ایڈووکیٹ', 'Advocate'), style: const TextStyle(color: Colors.white70)),
+                if (lawyer) Text(t('ایڈووکیٹ', 'Advocate'), style: const TextStyle(color: Colors.white70)),
                 if (place.isNotEmpty) Text(place, style: const TextStyle(color: Colors.white, fontSize: 12)),
               ]),
             ),
@@ -195,7 +204,10 @@ class _Card extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(t('کیس ڈائری', 'Case Diary'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand, fontSize: 16)),
-                Text(t('QR اسکین کریں یا link کھولیں اور ایپ میں رابطہ کریں', 'Scan the QR or open the link to connect in the app'),
+                Text(
+                    lawyer
+                        ? t('QR اسکین کریں یا link کھولیں اور ایپ میں رابطہ کریں', 'Scan the QR or open the link to connect in the app')
+                        : t('مقدمات کی تاریخیں، یاد دہانی اور وکیل تلاش کریں', 'Hearing dates, reminders and finding a lawyer'),
                     style: const TextStyle(fontSize: 12)),
               ]),
             ),

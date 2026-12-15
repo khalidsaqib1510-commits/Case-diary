@@ -7,6 +7,7 @@ import 'common.dart';
 import 'models.dart';
 import 'scan.dart';
 import 'share_card.dart';
+import 'status.dart';
 import 'share.dart';
 import 'store.dart';
 
@@ -440,6 +441,14 @@ class LawyerProfilePage extends StatelessWidget {
           Text(t('عدالتیں جہاں پیش ہوتے ہیں', 'Courts where they appear'), style: Theme.of(context).textTheme.titleSmall),
           for (final c in courts) Text('•  $c'),
         ],
+        if ((l['office_address'] ?? '').toString().isNotEmpty || (l['office_photos'] as List? ?? []).isNotEmpty) ...[
+          const Divider(height: 28),
+          Text(t('دفتر', 'Office'), style: Theme.of(context).textTheme.titleSmall),
+          if ((l['office_address'] ?? '').toString().isNotEmpty) Text('📍 ${l['office_address']}'),
+          const SizedBox(height: 6),
+          OfficePhotos(paths: (l['office_photos'] as List? ?? []).cast<String>()),
+        ],
+        if ((l['id'] ?? '').toString().isNotEmpty) StatusBox(userId: l['id']),
         const Divider(height: 28),
         Text(
             t('جیت اور ہار صرف وہ مقدمات ہیں جن کا فیصلہ وکیل نے خود اسکین کر کے شمار کروایا۔',
@@ -465,7 +474,8 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
   final courts = TextEditingController();
   final fields = <String>{};
   bool listed = true, showPhone = false, web = false, loading = true, busy = false;
-  String myId = '';
+  String myId = '', officeAddress = '';
+  List<String> officePhotos = [];
   String? error;
   List<Map<String, dynamic>> results = [];
 
@@ -491,6 +501,8 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
       pinned.text = p['pinned'] ?? '';
       courts.text = (p['courts'] as List? ?? []).cast<String>().join('\n');
       myId = Store.I.currentId ?? '';
+      officeAddress = p['office_address'] ?? '';
+      officePhotos = (p['office_photos'] as List? ?? []).cast<String>();
     } catch (e) {
       error = _missing(e);
     }
@@ -613,6 +625,8 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                     icon: const Icon(Icons.share),
                     label: Text(t('اپنا تصویری کارڈ Facebook / TikTok / WhatsApp پر شیئر کریں', 'Share my picture card on Facebook / TikTok / WhatsApp')),
                   ),
+                  OfficeEditor(address: officeAddress, photos: officePhotos),
+                  StatusBox(userId: myId),
                   const Divider(height: 32),
                   Text('${t('شمار شدہ فیصلے', 'Counted judgments')}: ${t('جیتے', 'won')} $won، ${t('ہارے', 'lost')} ${results.length - won}',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),

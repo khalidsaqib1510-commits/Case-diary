@@ -519,6 +519,7 @@ class _MessageReportsPageState extends State<MessageReportsPage> {
                       'post' => t('قسم: پوسٹ / سوال', 'Type: post / question'),
                       'comment' => t('قسم: تبصرہ', 'Type: comment'),
                       'photo' => t('قسم: پروفائل تصویر', 'Type: profile photo'),
+                      'status' => t('قسم: اسٹیٹس', 'Type: status'),
                       _ => t('قسم: پیغام', 'Type: message'),
                     }),
                     Text('${t('شکایت کنندہ', 'Reported by')}: ${r['reporter']}  ·  ${_time('${r['created_at']}')}'),
@@ -538,7 +539,7 @@ class _MessageReportsPageState extends State<MessageReportsPage> {
                     ),
                     const SizedBox(height: 6),
                     Wrap(spacing: 8, runSpacing: 6, children: [
-                      if (r['kind'] == 'post' || r['kind'] == 'comment' || r['kind'] == 'photo')
+                      if (const ['post', 'comment', 'photo', 'status'].contains(r['kind']))
                         FilledButton(
                           onPressed: () => decide(r, null, hide: true),
                           child: Text(r['kind'] == 'photo' ? t('تصویر ہٹا دیں', 'Remove photo') : t('یہ مواد چھپا دیں', 'Hide this content')),

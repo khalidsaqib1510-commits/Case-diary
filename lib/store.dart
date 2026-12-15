@@ -852,7 +852,7 @@ class Store extends ChangeNotifier {
 
   Future<Map<String, dynamic>> myPublicProfile() async => Map<String, dynamic>.from(await _db
       .from('profiles')
-      .select('bio,fields,practice_since,listed,show_phone,city,pinned,courts,photo_path,web_listed')
+      .select('bio,fields,practice_since,listed,show_phone,city,pinned,courts,photo_path,web_listed,office_address,office_photos,address,show_address')
       .eq('id', currentId!)
       .single());
 
@@ -894,6 +894,37 @@ class Store extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Uploads one office photo to the public avatars bucket and returns its path.
+  Future<String> uploadOfficePhoto(Uint8List bytes, String ext) async {
+    final e = ext.toLowerCase() == 'png' ? 'png' : 'jpg';
+    final path = '$currentId/office-${DateTime.now().millisecondsSinceEpoch}.$e';
+    await _db.storage.from('avatars').uploadBinary(path, bytes, fileOptions: FileOptions(contentType: e == 'png' ? 'image/png' : 'image/jpeg'));
+    return path;
+  }
+
+  Future<void> removeAvatarFile(String path) async {
+    try {
+      await _db.storage.from('avatars').remove([path]);
+    } catch (_) {}
+  }
+
+  Future<void> saveOffice(String address, List<String> photos) =>
+      _db.rpc('save_office', params: {'p_address': address, 'p_photos': photos});
+
+  Future<void> saveMyContact(String address, bool showAddress, bool showPhone) =>
+      _db.rpc('save_my_contact', params: {'p_address': address, 'p_show_address': showAddress, 'p_show_phone': showPhone});
+
+  Future<Map<String, dynamic>?> personCard(String id) async {
+    final r = await _db.rpc('person_card', params: {'p_id': id}) as List;
+    return r.isEmpty ? null : Map<String, dynamic>.from(r.first);
+  }
+
+  // ---------------- 24-hour status ----------------
+  Future<List<Map<String, dynamic>>> statusesOf(String userId) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('statuses_of', params: {'p_user': userId}) as List);
+  Future<void> addStatus(String body) => _db.rpc('add_status', params: {'p_body': body});
+  Future<void> deleteStatus(String id) => _db.rpc('delete_status', params: {'p_id': id});
 
   Future<void> removeMyPhoto() async {
     final old = myPhoto;
