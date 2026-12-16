@@ -37,6 +37,7 @@ class WelcomeScreen extends StatelessWidget {
           label: Text(t('لاگ ان کریں', 'Sign in')),
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
         ),
+        if (serverMode) ...[const SizedBox(height: 8), const GoogleButton()],
         const SizedBox(height: 20),
         Text(t('نیا اکاؤنٹ بنائیں', 'Create a new account'), style: const TextStyle(fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
@@ -142,6 +143,8 @@ class _LoginScreenState extends State<LoginScreen> {
             decoration: InputDecoration(labelText: t('اپنا 6 ہندسوں کا PIN', 'Your 6 digit PIN')),
           ),
           FilledButton(onPressed: _send, child: Text(t('لاگ ان کریں', 'Sign in'))),
+          const SizedBox(height: 8),
+          const GoogleButton(),
           const SizedBox(height: 16),
           Text(t('ابھی اکاؤنٹ نہیں بنایا؟', 'No account yet?'), textAlign: TextAlign.center),
           OutlinedButton(
@@ -229,6 +232,11 @@ class _SignupScreenState extends State<SignupScreen> {
     try {
       await Store.I.checkSignup(
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text, license: license.text, code: code.text);
+      if (serverMode && Store.I.isGoogleUser) {
+        if (mounted) setState(() => busy = false);
+        await _verify();
+        return;
+      }
       if (mounted) setState(() => sent = true);
     } on AuthError catch (e) {
       if (mounted) toast(context, t(e.ur, e.en));
@@ -238,7 +246,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _verify() async {
-    if (serverMode && otp.text.trim() != otp2.text.trim()) {
+    if (serverMode && !Store.I.isGoogleUser && otp.text.trim() != otp2.text.trim()) {
       return toast(context, t('دونوں PIN ایک جیسے نہیں', 'The two PINs do not match'));
     }
     setState(() => busy = true);
@@ -478,6 +486,70 @@ class TermsScreen extends StatelessWidget {
         Text(t('یہ آزمائشی متن ہے، ایپ store پر جانے سے پہلے وکیل سے جانچ کروا کر حتمی بنایا جائے گا۔',
             'This is draft text; it will be finalised with legal review before store release.'),
             style: TextStyle(color: Colors.grey.shade600)),
+      ]),
+    );
+  }
+}
+
+
+/// "Continue with Google": Gmail accounts only, Google itself confirms the address.
+class GoogleButton extends StatefulWidget {
+  const GoogleButton({super.key});
+  @override
+  State<GoogleButton> createState() => _GoogleButtonState();
+}
+
+class _GoogleButtonState extends State<GoogleButton> {
+  bool busy = false;
+  @override
+  Widget build(BuildContext context) => OutlinedButton.icon(
+        icon: busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Text('G', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF4285F4))),
+        label: Text(t('Gmail سے جاری رکھیں', 'Continue with Gmail (Google)')),
+        onPressed: busy
+            ? null
+            : () async {
+                setState(() => busy = true);
+                try {
+                  await Store.I.signInWithGoogle();
+                  if (context.mounted && Store.I.me != null) Navigator.popUntil(context, (r) => r.isFirst);
+                } on AuthError catch (e) {
+                  if (context.mounted) toast(context, t(e.ur, e.en));
+                } finally {
+                  if (mounted) setState(() => busy = false);
+                }
+              },
+      );
+}
+
+/// After the first Gmail sign-in: choose the account type and fill in the same form, without a PIN.
+class GoogleFinishScreen extends StatelessWidget {
+  const GoogleFinishScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    Widget pick(Role r, IconData icon, String label) => Card(
+          child: ListTile(
+            leading: Icon(icon, color: brand),
+            title: Text(label),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SignupScreen(role: r))),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(t('اکاؤنٹ مکمل کریں', 'Finish your account')), actions: const [LangButton()]),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('${t('Gmail سے تصدیق ہو گئی', 'Gmail confirmed')}: ${Store.I.googleEmail}',
+            style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Text(t('اب اکاؤنٹ کی قسم چنیں اور فارم بھریں۔ PIN کی ضرورت نہیں، آئندہ اسی Gmail سے لاگ ان ہوگا۔',
+            'Now choose the account type and fill in the form. No PIN is needed; next time sign in with this Gmail.')),
+        const SizedBox(height: 12),
+        pick(Role.client, Icons.person_outline, t('عوام / کلائنٹ', 'Public / client')),
+        pick(Role.lawyer, Icons.gavel, t('وکیل', 'Lawyer')),
+        pick(Role.court, Icons.account_balance, t('جج / عدالتی عملہ', 'Judge / court staff')),
+        const SizedBox(height: 12),
+        TextButton(onPressed: () => Store.I.logout(), child: Text(t('کسی اور Gmail سے', 'Use another Gmail'))),
       ]),
     );
   }

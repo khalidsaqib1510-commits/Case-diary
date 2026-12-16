@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -16,6 +17,9 @@ const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
 const supabaseKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 /// The GitHub build number, shown in the account card so everyone can see which version is installed.
 const appBuild = String.fromEnvironment('BUILD');
+
+/// Google sign-in (public value; the secret stays in Supabase only).
+const googleWebClientId = '330684898467-g6r13ks7ragf3unqgvoc6ucnh2c79jgb.apps.googleusercontent.com';
 bool get serverMode => supabaseUrl.isNotEmpty && supabaseKey.isNotEmpty;
 
 /// Demo OTP for demo mode only.
@@ -139,6 +143,10 @@ class Store extends ChangeNotifier {
     remindDays = _p.getInt('remindDays') ?? 1;
     if (serverMode) {
       await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseKey);
+      // a Google sign-in on the web finishes after the page reloads
+      _db.auth.onAuthStateChange.listen((d) {
+        if (d.event == AuthChangeEvent.signedIn && me == null) refresh().catchError((_) {});
+      });
       if (_db.auth.currentUser != null) {
         try {
           await refresh();
@@ -597,6 +605,34 @@ class Store extends ChangeNotifier {
     return u;
   }
 
+  /// Signed in with Google but the account form is not filled in yet.
+  bool get needsProfile => serverMode && _db.auth.currentUser != null && me == null && !loading && isGoogleUser;
+  bool get isGoogleUser => !(_db.auth.currentUser?.email ?? '').endsWith('@phone.casediary.app') && _db.auth.currentUser != null;
+  String get googleName => '${_db.auth.currentUser?.userMetadata?['full_name'] ?? _db.auth.currentUser?.userMetadata?['name'] ?? ''}';
+  String get googleEmail => _db.auth.currentUser?.email ?? '';
+
+  /// Gmail sign-in. Android: the phone's own Google account picker; web: Google's page, then back to the site.
+  Future<void> signInWithGoogle() async {
+    try {
+      if (kIsWeb) {
+        await _db.auth.signInWithOAuth(OAuthProvider.google, redirectTo: 'https://khalidsaqib1510-commits.github.io/Case-diary/');
+        return;
+      }
+      final g = GoogleSignIn.instance;
+      await g.initialize(serverClientId: googleWebClientId);
+      final acc = await g.authenticate();
+      final idToken = acc.authentication.idToken;
+      if (idToken == null) throw AuthError('Google سے تصدیق نہیں ملی', 'Google did not confirm the account');
+      await _db.auth.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken);
+      await refresh();
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) throw AuthError('Google لاگ ان روک دیا گیا', 'Google sign-in was cancelled');
+      throw AuthError('Google لاگ ان نہیں ہو سکا (${e.code.name})', 'Google sign-in failed (${e.code.name})');
+    } on AuthException catch (e) {
+      throw AuthError('Google لاگ ان نہیں ہو سکا: ${e.message}', 'Google sign-in failed: ${e.message}');
+    }
+  }
+
   /// Validates a new account before the OTP / PIN step. One account per CNIC and per number.
   Future<void> checkSignup({required Role role, required String name, required String phone, required String cnic, String license = '', String code = ''}) async {
     if (name.trim().length < 3) throw AuthError('پورا نام لکھیں', 'Enter your full name');
@@ -622,10 +658,13 @@ class Store extends ChangeNotifier {
   Future<AppUser> signup({required Role role, required String name, required String phone, required String cnic,
       String license = '', String barCouncil = '', String barId = '', String city = '', String profession = '', required String code}) async {
     if (serverMode) {
-      if (!RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
+      final google = isGoogleUser;
+      if (!google && !RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
       try {
         String uid;
-        try {
+        if (google) {
+          uid = _db.auth.currentUser!.id;
+        } else try {
           final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim());
           if (res.session == null) {
             throw AuthError('server پر Confirm email بند کرنا باقی ہے', 'Confirm email must be turned off on the server');
@@ -684,6 +723,11 @@ class Store extends ChangeNotifier {
 
   Future<void> logout() async {
     if (serverMode) await _p.remove('admin_return');
+    if (serverMode && !kIsWeb && isGoogleUser) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {}
+    }
     isDemo = false;
     currentId = null;
     personalView = false;

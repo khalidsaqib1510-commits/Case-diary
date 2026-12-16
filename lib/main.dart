@@ -121,6 +121,7 @@ class Root extends StatelessWidget {
       if (post != null && post.isNotEmpty && !postClosed.value) {
         return PublicPostPage(postId: post, onClose: () => postClosed.value = true);
       }
+      if (Store.I.needsProfile) return const GoogleFinishScreen();
       return const WelcomeScreen();
     }
     if (me.status != 'active' && me.role != Role.admin) return SuspendedPage(me: me);
