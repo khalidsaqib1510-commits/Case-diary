@@ -1,0 +1,178 @@
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:material_ui/material_ui.dart';
+
+import 'common.dart';
+import 'store.dart';
+
+/// Team tool: read the official judge lists of the Punjab district judiciary websites
+/// (`<district>.dc.lhc.gov.pk`, "Judicial Officers") and save them as rosters.
+/// Runs on the phone, because these sites open only from inside Pakistan. Not on the web version.
+
+const _hostGuesses = <String, List<String>>{
+  'Dera Ghazi Khan': ['dgkhan', 'deraghazikhan'],
+  'Rahim Yar Khan': ['rahimyarkhan', 'ryk', 'rykhan'],
+  'Toba Tek Singh': ['tobateksingh', 'ttsingh'],
+  'Mandi Bahauddin': ['mandibahauddin', 'mbdin'],
+  'Nankana Sahib': ['nankanasahib', 'nankana'],
+  'Taunsa': ['taunsa', 'tonsa'],
+  'Bahawalnagar': ['bahawalnagar', 'bwn'],
+};
+
+List<String> _hosts(String district) {
+  final slug = district.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+  return {...?_hostGuesses[district], slug}.toList();
+}
+
+/// Kind from the designation text on the official page.
+String? _kindOf(String designation) {
+  final d = designation.toLowerCase();
+  if (d.contains('additional')) return 'addl_sessions';
+  if (d.contains('sessions')) return 'sessions';
+  if (d.contains('senior')) {
+    if (d.contains('criminal')) return 'scj_criminal';
+    if (d.contains('family')) return 'scj_family';
+    if (d.contains('jsc') || d.contains('moc')) return 'scj_jsc';
+    return 'scj_civil';
+  }
+  if (d.contains('civil judge') || d.contains('magistrate')) return 'civil';
+  return null;
+}
+
+String _text(String html) => html
+    .replaceAll(RegExp(r'<[^>]*>'), ' ')
+    .replaceAll('&amp;', '&')
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+/// (name, designation) rows of the officers table.
+List<(String, String)> _rows(String html) {
+  final out = <(String, String)>[];
+  for (final tr in RegExp(r'<tr[^>]*>((?:(?!<tr[\s>]).)*?)</tr>', dotAll: true, caseSensitive: false).allMatches(html)) {
+    final cells = RegExp(r'<td[^>]*>(.*?)</td>', dotAll: true, caseSensitive: false)
+        .allMatches(tr.group(1)!)
+        .map((m) => _text(m.group(1)!))
+        .toList();
+    if (cells.length >= 3 && RegExp(r'^\d+$').hasMatch(cells[0]) && cells[1].isNotEmpty) out.add((cells[1], cells[2]));
+  }
+  return out;
+}
+
+class RosterImportPage extends StatefulWidget {
+  const RosterImportPage({super.key});
+  @override
+  State<RosterImportPage> createState() => _RosterImportPageState();
+}
+
+class _RosterImportPageState extends State<RosterImportPage> {
+  final log = <String>[];
+  final failed = <String>[];
+  bool running = false;
+  final hostFor = <String, String>{};
+
+  void _say(String s) => setState(() => log.insert(0, s));
+
+  Future<String?> _get(String url) async {
+    try {
+      final r = await http.get(Uri.parse(url), headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 25));
+      return r.statusCode == 200 ? r.body : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> _district(String district) async {
+    final hosts = hostFor.containsKey(district) ? [hostFor[district]!] : _hosts(district);
+    for (final h in hosts) {
+      final base = 'https://$h.dc.lhc.gov.pk/PublicPages/JudicialOfficerDetail.aspx?DeSigId=';
+      final first = await _get('${base}1');
+      if (first == null || _rows(first).isEmpty) continue;
+      final byKind = <String, List<String>>{};
+      for (var id = 1; id <= 9; id++) {
+        final html = id == 1 ? first : await _get('$base$id');
+        if (html == null) continue;
+        for (final (name, des) in _rows(html)) {
+          final k = _kindOf(des);
+          if (k != null) byKind.putIfAbsent(k, () => []).add(name);
+        }
+      }
+      for (final e in byKind.entries) {
+        await Store.I.saveRoster('Punjab', district, e.key, e.value, 'https://$h.dc.lhc.gov.pk/PublicPages/JudicialOfficers.aspx');
+      }
+      _say('✓ $district: ${byKind.values.fold<int>(0, (a, b) => a + b.length)} ${t('جج', 'judges')} ($h)');
+      return true;
+    }
+    _say('✗ $district: ${t('سائٹ نہیں ملی', 'site not found')} (${hosts.join(', ')})');
+    return false;
+  }
+
+  Future<void> _run(List<String> districts) async {
+    setState(() {
+      running = true;
+      failed.clear();
+    });
+    for (final d in districts) {
+      if (!mounted) return;
+      if (!await _district(d)) failed.add(d);
+    }
+    await Store.I.judgeRosters(force: true);
+    if (mounted) setState(() => running = false);
+  }
+
+  Future<List<String>> _punjabDistricts() async {
+    final courts = await Store.I.listCourts();
+    return {
+      for (final c in courts)
+        if ('${c['province']}' == 'Punjab' && '${c['district']}'.isNotEmpty) '${c['district']}'
+    }.toList()
+      ..sort();
+  }
+
+  Future<void> _setHost(String district) async {
+    final c = TextEditingController(text: _hosts(district).last);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        title: Text(district),
+        content: TextField(
+            controller: c,
+            textDirection: TextDirection.ltr,
+            decoration: InputDecoration(labelText: t('سائٹ کا پہلا حصہ', 'First part of the site'), suffixText: '.dc.lhc.gov.pk')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(t('واپس', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(t('دوبارہ کوشش', 'Try again'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    hostFor[district] = c.text.trim().toLowerCase();
+    await _run([district]);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('ججوں کی سرکاری فہرستیں', 'Official judge lists'))),
+        body: ListView(padding: const EdgeInsets.all(12), children: [
+          Text(t(
+              'یہ بٹن پنجاب کے ہر ضلع کی ہائی کورٹ والی ضلعی ویب سائٹ سے "Judicial Officers" کی فہرستیں پڑھ کر ایپ میں محفوظ کرتا ہے۔ یہ سائٹس صرف پاکستان کے اندر کھلتی ہیں، اس لیے یہ کام فون سے ہوتا ہے۔ انٹرنیٹ چلتا رہے اور یہ صفحہ کھلا رہے، 43 اضلاع میں کچھ منٹ لگیں گے۔ بعد میں تبادلوں کے لیے دوبارہ چلا سکتے ہیں۔',
+              'This reads the "Judicial Officers" lists from every Punjab district judiciary website and saves them in the app. These sites open only inside Pakistan, so it runs on the phone. Keep the internet on and this page open; 43 districts take a few minutes. Run it again later to catch transfers.')),
+          const SizedBox(height: 12),
+          if (kIsWeb)
+            Text(t('یہ کام صرف Android ایپ سے ہوتا ہے۔', 'This works only in the Android app.'))
+          else
+            FilledButton.icon(
+              onPressed: running ? null : () async => _run(await _punjabDistricts()),
+              icon: running ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
+              label: Text(running ? t('پڑھ رہا ہے...', 'Reading...') : t('پنجاب کی تمام فہرستیں پڑھیں', 'Read all Punjab lists')),
+            ),
+          if (!running && failed.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(t('یہ اضلاع نہیں ملے، دبا کر سائٹ کا نام درست کریں:', 'These districts were not found; tap to correct the site name:')),
+            Wrap(spacing: 6, children: [for (final d in failed) ActionChip(label: Text(d), onPressed: () => _setHost(d))]),
+          ],
+          const Divider(),
+          for (final l in log) Text(l),
+        ]),
+      );
+}

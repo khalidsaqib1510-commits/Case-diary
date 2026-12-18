@@ -460,6 +460,22 @@ class Store extends ChangeNotifier {
         .toList();
   }
 
+  List<Map<String, dynamic>>? _rosters;
+
+  /// Official judge lists per district and designation (phase32); empty before that SQL has run.
+  Future<List<Map<String, dynamic>>> judgeRosters({bool force = false}) async {
+    if (_rosters != null && !force) return _rosters!;
+    try {
+      _rosters = List<Map<String, dynamic>>.from(await _db.from('judge_rosters').select().eq('country', country).limit(2000));
+    } catch (_) {
+      _rosters = [];
+    }
+    return _rosters!;
+  }
+
+  Future<void> saveRoster(String province, String district, String kind, List<String> names, String source) =>
+      _db.rpc('roster_save', params: {'p_province': province, 'p_district': district, 'p_kind': kind, 'p_names': names, 'p_source': source});
+
   Future<String> courtSave(Map<String, dynamic> c) async => await _db.rpc('court_save', params: {
         'p_id': c['id'], 'p_name': c['name'], 'p_district': c['district'] ?? '', 'p_tehsil': c['tehsil'] ?? '',
         'p_province': c['province'] ?? '', 'p_level': c['level'] ?? '', 'p_kind': c['kind'] ?? '',

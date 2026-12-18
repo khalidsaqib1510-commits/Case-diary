@@ -966,6 +966,7 @@ class _AdminCourtState extends State<_AdminCourt> {
               if (judgeLine(widget.court).isNotEmpty) judgeLine(widget.court),
             ].join('\n')),
           ),
+          RosterBox(court: widget.court),
           ListTile(
             title: Text(t('جج کی نشستیں (اصل ججوں جتنی)', 'Judge seats (as many as real judges)')),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [

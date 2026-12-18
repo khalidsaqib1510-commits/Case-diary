@@ -11,6 +11,7 @@ import 'community.dart';
 import 'messages.dart';
 import 'status.dart';
 import 'models.dart';
+import 'roster_import.dart';
 import 'store.dart';
 import 'team.dart';
 
@@ -99,6 +100,7 @@ class _AdminMenu extends StatelessWidget {
           if (serverMode && (s.can('search') || s.can('lawyers') || s.can('public')))
             item(Icons.manage_search, t('ہر اکاؤنٹ تلاش کریں', 'Search every account'), () => const AllAccountsPage()),
           if (serverMode && s.can('courts')) item(Icons.gavel, t('عدالتیں', 'Courts'), () => const AdminCourts()),
+          if (serverMode && s.can('courts')) item(Icons.groups_outlined, t('ججوں کی سرکاری فہرستیں', 'Official judge lists'), () => const RosterImportPage()),
           if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
           if (serverMode && (s.can('bars') || s.can('posts')))
             item(Icons.flag_outlined, t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'), () => const MessageReportsPage()),

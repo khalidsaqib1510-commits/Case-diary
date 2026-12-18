@@ -15,6 +15,7 @@ const courtKindNames = <String, List<String>>{
   'scj_civil': ['سینئر سول جج (سول)', 'Senior Civil Judge (Civil)'],
   'scj_family': ['سینئر سول جج (فیملی)', 'Senior Civil Judge (Family)'],
   'scj_criminal': ['سینئر سول جج (فوجداری)', 'Senior Civil Judge (Criminal)'],
+  'scj_jsc': ['سینئر سول جج (JSC و MOC)', 'Senior Civil Judge (JSC & MOC)'],
   'civil': ['سول جج / جوڈیشل مجسٹریٹ', 'Civil Judge / Judicial Magistrate'],
   'family': ['فیملی اور گارڈین کورٹ', 'Family & Guardian Court'],
   'atc': ['انسداد دہشت گردی عدالت', 'Anti-Terrorism Court'],
@@ -96,6 +97,40 @@ int _rank(Map c) => switch ('${c['level']}') { 'tehsil' => 0, 'district' => 1, '
   final here = inDistrict.where((c) => courtSitsIn(c, tehsil)).toList()..sort(cmp);
   final rest = inDistrict.where((c) => !courtSitsIn(c, tehsil) && '${c['level']}' != 'tehsil').toList()..sort(cmp);
   return (here, rest);
+}
+
+/// Which official roster belongs to a court type (civil judges also sit as family and guardian judges).
+String rosterKind(String kind) => kind == 'family' ? 'civil' : kind;
+
+/// The judges the official district list shows for this court's district and type.
+class RosterBox extends StatelessWidget {
+  const RosterBox({super.key, required this.court});
+  final Map<String, dynamic> court;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+        future: Store.I.judgeRosters(),
+        builder: (context, snap) {
+          final d = '${court['district'] ?? ''}'.toLowerCase(), k = rosterKind('${court['kind'] ?? ''}');
+          final r = (snap.data ?? const []).where((x) => '${x['district']}'.toLowerCase() == d && x['kind'] == k).firstOrNull;
+          if (r == null) return const SizedBox.shrink();
+          final names = ((r['names'] as List?) ?? const []).map((e) => '$e').toList();
+          final when = '${r['fetched_at'] ?? ''}'.split('T').first;
+          return Card(
+            child: ExpansionTile(
+              leading: const Icon(Icons.groups_outlined),
+              title: Text(t('اس ضلع میں تعینات ایسے جج: ${names.length}', 'Such judges posted in this district: ${names.length}')),
+              subtitle: Text(t('سرکاری ضلعی فہرست، $when کو پڑھی گئی۔ کون کس عدالت میں ہے، یہ فہرست میں نہیں۔',
+                  'Official district list, read on $when. It does not say who sits in which court.')),
+              children: [
+                for (final n in names) ListTile(dense: true, title: Text(n)),
+                if ('${r['source_url'] ?? ''}'.isNotEmpty)
+                  TextButton(onPressed: () => openUri('${r['source_url']}'), child: Text(t('سرکاری صفحہ کھولیں', 'Open the official page'))),
+              ],
+            ),
+          );
+        },
+      );
 }
 
 const courtListNote = [

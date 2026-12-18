@@ -563,6 +563,8 @@ class _FollowFormState extends State<FollowForm> {
           items: courtItems,
           onChanged: (v) => setState(() => courtPick = v ?? ''),
         ),
+        if (courtId.isNotEmpty && appCourts.any((c) => c['id'] == courtId))
+          RosterBox(court: appCourts.firstWhere((c) => c['id'] == courtId)),
         hint(t('پہلے آپ کی تحصیل میں بیٹھنے والی عدالتیں (ضلعی عدالت کی تحصیل برانچ بھی)، پھر ضلع ہیڈکوارٹر کی عدالتیں، پھر عام اقسام۔ ${courtListNote[0]}',
             'First the courts sitting in your tehsil (including district courts that sit there), then the district headquarters courts, then general types. ${courtListNote[1]}')),
         TextField(controller: courtNameC, decoration: InputDecoration(labelText: t('جج یا عدالت کا نام (اگر معلوم ہو)', 'Judge or court name (if you know)'))),
