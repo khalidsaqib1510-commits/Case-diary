@@ -1048,6 +1048,11 @@ class Store extends ChangeNotifier {
   Future<List<Map<String, dynamic>>> suggestionList([String country = '']) async =>
       List<Map<String, dynamic>>.from(await _db.rpc('suggestion_list', params: {'p_country': country}) as List);
 
+  Future<void> replySuggestion(String id, String reply) => _db.rpc('reply_suggestion', params: {'p_id': id, 'p_reply': reply});
+
+  Future<List<Map<String, dynamic>>> mySuggestions() async => List<Map<String, dynamic>>.from(await _db
+      .from('suggestions').select().eq('author', currentId!).order('created_at', ascending: false).limit(50));
+
   Future<void> setSuggestionStatus(String id, String status) =>
       _db.rpc('set_suggestion_status', params: {'p_id': id, 'p_status': status});
 

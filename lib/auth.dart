@@ -437,9 +437,9 @@ class AccountCard extends StatelessWidget {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.lightbulb_outline),
-              title: Text(t('اپنے ملک کے لیے تجویز دیں', 'Suggest for your country')),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SuggestionPage())),
+              leading: const Icon(Icons.support_agent),
+              title: Text(t('کیس ڈائری ٹیم: تجویز، شکایت، رابطہ', 'Case Diary team: suggestion, complaint, contact')),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamContactPage())),
             ),
           ],
           Row(children: [

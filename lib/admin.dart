@@ -100,7 +100,7 @@ class _AdminMenu extends StatelessWidget {
           if (serverMode && (s.can('bars') || s.can('posts')))
             item(Icons.flag_outlined, t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'), () => const MessageReportsPage()),
           if (serverMode && s.can('report'))
-            item(Icons.lightbulb_outline, t('ملکوں سے تجاویز', 'Suggestions from countries'), () => const SuggestionsAdminPage()),
+            item(Icons.support_agent, t('تجاویز، شکایات اور رابطے', 'Suggestions, complaints and contacts'), () => const SuggestionsAdminPage()),
           if (serverMode && s.isOwner) item(Icons.manage_accounts, t('ٹیم کے ملازمین', 'Team members'), () => const TeamPage()),
           if (serverMode) item(Icons.travel_explore, t('وکلاء اور پوسٹیں', 'Lawyers and posts'), () => const CommunityPage()),
           if (!s.isOwner)

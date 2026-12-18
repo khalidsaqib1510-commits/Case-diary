@@ -258,10 +258,67 @@ const suggestionTopics = {
   'features': ['نئی سہولت', 'New feature'],
   'law': ['قانونی طریقہ کار', 'Legal procedure'],
   'other': ['دیگر', 'Other'],
+  'complaint': ['شکایت', 'Complaint'],
+  'contact': ['ٹیم سے رابطہ', 'Contact the team'],
 };
 
+/// The only way to reach the app team: no personal name, number or email of the team is shown anywhere.
+class TeamContactPage extends StatefulWidget {
+  const TeamContactPage({super.key});
+  @override
+  State<TeamContactPage> createState() => _TeamContactPageState();
+}
+
+class _TeamContactPageState extends State<TeamContactPage> {
+  late Future<List<Map<String, dynamic>>> mine = Store.I.mySuggestions();
+
+  Future<void> open(String kind) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => SuggestionPage(kind: kind)));
+    if (mounted) setState(() => mine = Store.I.mySuggestions());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Widget card(String kind, IconData icon, String title, String sub) => Card(
+          child: ListTile(leading: Icon(icon, color: brand), title: Text(title), subtitle: Text(sub), onTap: () => open(kind)),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(t('کیس ڈائری ٹیم', 'Case Diary team'))),
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        card('suggestion', Icons.lightbulb_outline, t('تجویز دیں', 'Give a suggestion'),
+            t('ایپ یا اپنے ملک کے عدالتی نظام کے بارے میں', 'About the app or your country\'s court system')),
+        card('complaint', Icons.report_outlined, t('شکایت درج کریں', 'Make a complaint'),
+            t('کسی خرابی، غلط اکاؤنٹ یا مسئلے کی شکایت', 'A fault, a fake account or any problem')),
+        card('contact', Icons.support_agent, t('ٹیم سے رابطہ', 'Contact the team'),
+            t('کوئی سوال یا مدد، جواب یہیں آئے گا', 'A question or help; the answer comes here')),
+        const SizedBox(height: 12),
+        Text(t('میرے پیغامات اور ٹیم کے جواب', 'My messages and the team\'s answers'), style: const TextStyle(fontWeight: FontWeight.bold)),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: mine,
+          builder: (context, snap) {
+            if (snap.hasError) return Empty(_err(snap.error!));
+            if (!snap.hasData) return const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator()));
+            if (snap.data!.isEmpty) return Empty(t('ابھی کوئی پیغام نہیں۔', 'No messages yet.'));
+            return Column(children: [
+              for (final m in snap.data!)
+                Card(
+                  child: ListTile(
+                    title: Text(t(suggestionTopics[m['topic']]?[0] ?? '', suggestionTopics[m['topic']]?[1] ?? '')),
+                    subtitle: Text('${m['body']}'
+                        '${(m['reply'] ?? '').toString().isEmpty ? '\n${t('جواب کا انتظار', 'Waiting for an answer')}' : '\n\n${t('ٹیم', 'Team')}: ${m['reply']}'}'),
+                  ),
+                ),
+            ]);
+          },
+        ),
+      ]),
+    );
+  }
+}
+
 class SuggestionPage extends StatefulWidget {
-  const SuggestionPage({super.key});
+  const SuggestionPage({super.key, this.kind = 'suggestion'});
+  final String kind; // suggestion, complaint, contact
   @override
   State<SuggestionPage> createState() => _SuggestionPageState();
 }
@@ -269,7 +326,7 @@ class SuggestionPage extends StatefulWidget {
 class _SuggestionPageState extends State<SuggestionPage> {
   final country = TextEditingController(text: Store.I.country == 'PK' ? 'Pakistan' : Store.I.country);
   final body = TextEditingController();
-  String topic = 'courts';
+  late String topic = widget.kind == 'suggestion' ? 'courts' : widget.kind;
   bool busy = false;
 
   Future<void> send() async {
@@ -278,7 +335,7 @@ class _SuggestionPageState extends State<SuggestionPage> {
     try {
       await Store.I.sendSuggestion(country.text.trim(), topic, body.text.trim());
       if (mounted) {
-        toast(context, t('شکریہ! آپ کی تجویز ٹیم کو مل گئی', 'Thank you! The team got your suggestion'));
+        toast(context, t('شکریہ! آپ کا پیغام ٹیم کو مل گیا', 'Thank you! The team got your message'));
         Navigator.pop(context);
       }
     } catch (e) {
@@ -290,23 +347,26 @@ class _SuggestionPageState extends State<SuggestionPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(t('اپنے ملک کے لیے تجویز دیں', 'Suggest for your country'))),
+        appBar: AppBar(title: Text(t(suggestionTopics[widget.kind]?[0] ?? 'تجویز دیں', suggestionTopics[widget.kind]?[1] ?? 'Give a suggestion'))),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          Text(
+          if (widget.kind == 'suggestion') Text(
               t('آپ کے ملک میں عدالت اور وکالت کا نظام کیسا ہے، اور یہ ایپ وہاں کیسے مدد کر سکتی ہے؟ آپ کی تجویز سیدھی ٹیم کو جائے گی۔',
                   'How do courts and law practice work in your country, and how can this app help there? Your suggestion goes straight to the team.'),
               style: TextStyle(color: Colors.grey.shade700)),
           const SizedBox(height: 12),
           TextField(controller: country, decoration: InputDecoration(labelText: t('ملک', 'Country'))),
           const SizedBox(height: 8),
-          DropdownButtonFormField<String>(
+          if (widget.kind == 'suggestion') DropdownButtonFormField<String>(
             initialValue: topic,
             decoration: InputDecoration(labelText: t('موضوع', 'Topic')),
-            items: [for (final e in suggestionTopics.entries) DropdownMenuItem(value: e.key, child: Text(t(e.value[0], e.value[1])))],
+            items: [
+              for (final e in suggestionTopics.entries)
+                if (e.key != 'complaint' && e.key != 'contact') DropdownMenuItem(value: e.key, child: Text(t(e.value[0], e.value[1]))),
+            ],
             onChanged: (v) => topic = v ?? 'other',
           ),
           const SizedBox(height: 8),
-          TextField(controller: body, maxLines: 8, maxLength: 4000, decoration: InputDecoration(labelText: t('آپ کی تجویز', 'Your suggestion'))),
+          TextField(controller: body, maxLines: 8, maxLength: 4000, decoration: InputDecoration(labelText: t('آپ کا پیغام', 'Your message'))),
           FilledButton(onPressed: busy ? null : send, child: Text(t('بھیجیں', 'Send'))),
         ]),
       );
@@ -323,7 +383,7 @@ class _SuggestionsAdminPageState extends State<SuggestionsAdminPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(t('ملکوں سے تجاویز', 'Suggestions from countries'))),
+        appBar: AppBar(title: Text(t('تجاویز، شکایات اور رابطے', 'Suggestions, complaints and contacts'))),
         body: FutureBuilder<List<Map<String, dynamic>>>(
           future: rows,
           builder: (context, snap) {
@@ -335,8 +395,30 @@ class _SuggestionsAdminPageState extends State<SuggestionsAdminPage> {
                 Card(
                   child: ListTile(
                     title: Text('${s['country']}  ·  ${t(suggestionTopics[s['topic']]?[0] ?? '', suggestionTopics[s['topic']]?[1] ?? '')}'),
-                    subtitle: Text('${s['body']}\n— ${s['name']} (${s['role']})  ${s['phone']}  ${s['city'] ?? ''}'),
+                    subtitle: Text('${s['body']}\n— ${s['name']} (${s['role']})  ${s['phone']}  ${s['city'] ?? ''}'
+                        '${(s['reply'] ?? '').toString().isEmpty ? '' : '\n${t('جواب', 'Answer')}: ${s['reply']}'}'),
                     isThreeLine: true,
+                    onTap: () async {
+                      final c = TextEditingController(text: s['reply'] ?? '');
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (d) => AlertDialog(
+                          title: Text(t('ٹیم کی طرف سے جواب', 'Answer from the team')),
+                          content: TextField(controller: c, maxLines: 5, maxLength: 2000),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+                            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('بھیجیں', 'Send'))),
+                          ],
+                        ),
+                      );
+                      if (ok != true) return;
+                      try {
+                        await Store.I.replySuggestion(s['id'], c.text.trim());
+                        if (mounted) setState(() => rows = Store.I.suggestionList());
+                      } catch (e) {
+                        if (context.mounted) toast(context, _err(e));
+                      }
+                    },
                     trailing: PopupMenuButton<String>(
                       initialValue: s['status'],
                       onSelected: (v) async {
