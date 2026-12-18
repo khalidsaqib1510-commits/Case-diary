@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
+import 'clerk.dart';
 import 'common.dart';
 import 'community.dart';
 import 'messages.dart';
@@ -268,7 +269,8 @@ class CaseDetail extends StatelessWidget {
         final share = Store.I.myShareOf(c.id);
         final lawyer = Store.I.users.where((u) => u.id == c.lawyerId).firstOrNull ??
             (share == null ? null : AppUser(id: c.lawyerId, role: Role.lawyer, name: share['owner_name'] ?? '', phone: share['owner_phone'] ?? '', cnic: '', approved: true));
-        final isOwner = c.lawyerId == me.id;
+        final clerk = Store.I.isClerk;
+        final isOwner = c.lawyerId == (clerk ? Store.I.diaryOwnerId : me.id);
         final canRecord = isOwner || share?['level'] == 'edit';
         final msg = defaultMsg(c, lawyer?.name ?? '');
         Widget row(String k, String v) => v.isEmpty
@@ -285,7 +287,7 @@ class CaseDetail extends StatelessWidget {
           appBar: AppBar(
             title: Text(c.title.isEmpty ? t('مقدمہ', 'Case') : c.title),
             actions: [
-              if (isOwner && serverMode)
+              if (isOwner && serverMode && !clerk)
                 IconButton(
                   tooltip: t('QR اور شیئر', 'QR and sharing'),
                   icon: const Icon(Icons.qr_code_2),
@@ -353,9 +355,9 @@ class CaseDetail extends StatelessWidget {
                 label: Text(t('پیشی کی کاروائی درج کریں', 'Record hearing proceedings')),
               ),
             ],
-            if (serverMode) CaseMessageButtons(caseRec: c),
-            if (isOwner && serverMode) CaseFiles(caseId: c.id),
-            if (isOwner && serverMode)
+            if (serverMode && !clerk) CaseMessageButtons(caseRec: c),
+            if (isOwner && serverMode && !clerk) CaseFiles(caseId: c.id),
+            if (isOwner && serverMode && !clerk)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: OutlinedButton.icon(
@@ -794,6 +796,7 @@ class LawyerSettings extends StatelessWidget {
     final s = Store.I;
     return ListView(padding: const EdgeInsets.all(12), children: [
       const AccountCard(),
+      if (serverMode) const LawyerClerks(),
       Card(
         child: ListTile(
           leading: const Icon(Icons.campaign_outlined),

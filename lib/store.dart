@@ -92,6 +92,8 @@ AppUser _userFromRow(Map<String, dynamic> r) => AppUser.fromJson({
       'city': r['city'] ?? '', 'profession': r['profession'] ?? '', 'approved': r['approved'] == true,
       'created': (r['created_at'] ?? '').toString().split('T').first,
       'barId': r['bar_id'] ?? '', 'status': r['status'] ?? 'active', 'statusNote': r['status_note'] ?? '',
+      'reviewState': r['review_state'] ?? '', 'reviewReason': r['review_reason'] ?? '', 'reviewNote': r['review_note'] ?? '',
+      'reviewContact': r['review_contact'] ?? '', 'reviewReply': r['review_reply'] ?? '',
     });
 
 /// All app data. Demo mode keeps it on the device; server mode reads and writes
@@ -213,6 +215,14 @@ class Store extends ChangeNotifier {
     await loadShares();
     await loadThreads();
     final role = me!.role;
+    clerkLawyerId = null;
+    clerkLinks = [];
+    if (role == Role.clerk || role == Role.lawyer) {
+      try {
+        clerkLinks = List<Map<String, dynamic>>.from(await _db.rpc('my_clerk_links') as List);
+        if (role == Role.clerk) clerkLawyerId = await _db.rpc('clerk_lawyer') as String?;
+      } catch (_) {} // the clerk tables exist once phase30 has run
+    }
     if (role == Role.court) {
       try {
         await loadMyCourt();
@@ -658,11 +668,12 @@ class Store extends ChangeNotifier {
   }
 
   /// Validates a new account before the OTP / PIN step. One account per CNIC and per number.
-  Future<void> checkSignup({required Role role, required String name, required String phone, required String cnic, String license = '', String code = ''}) async {
+  Future<void> checkSignup({required Role role, required String name, required String phone, required String cnic, String license = '', String code = '',
+      bool noLicence = false}) async {
     if (name.trim().length < 3) throw AuthError('پورا نام لکھیں', 'Enter your full name');
     if (cleanPhone(phone).isEmpty) throw AuthError('درست موبائل نمبر لکھیں، جیسے 03001234567', 'Enter a valid mobile number, e.g. 03001234567');
     if (cleanCnic(cnic).isEmpty) throw activeCountry.code == 'PK' ? AuthError('شناختی کارڈ کے 13 ہندسے لکھیں', 'Enter the 13 digit CNIC') : AuthError('${activeCountry.idUr} کا درست نمبر لکھیں', 'Enter a valid ${activeCountry.idEn} number');
-    if (role == Role.lawyer && license.trim().isEmpty) throw AuthError('بار لائسنس نمبر لکھیں', 'Enter your bar licence number');
+    if (role == Role.lawyer && license.trim().isEmpty && !noLicence) throw AuthError('بار لائسنس نمبر لکھیں', 'Enter your bar licence number');
     if (role == Role.admin && (serverMode || code.trim() != adminCode)) throw AuthError('ٹیم کوڈ غلط ہے', 'Wrong team code');
     String? taken;
     if (serverMode) {
@@ -680,7 +691,8 @@ class Store extends ChangeNotifier {
 
   /// [code] is the OTP in demo mode, the new PIN in server mode.
   Future<AppUser> signup({required Role role, required String name, required String phone, required String cnic,
-      String license = '', String barCouncil = '', String barId = '', String city = '', String profession = '', required String code}) async {
+      String license = '', String barCouncil = '', String barId = '', String city = '', String profession = '', required String code,
+      String reviewNote = '', String reviewContact = ''}) async {
     if (serverMode) {
       final google = isGoogleUser;
       if (!google && !RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
@@ -716,6 +728,9 @@ class Store extends ChangeNotifier {
           'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
           'city': city.trim(), 'profession': profession.trim(),
           if (barId.isNotEmpty) 'bar_id': barId,
+          if (role == Role.lawyer && (reviewNote.trim().isNotEmpty || license.trim().isEmpty)) ...{
+            'review_reason': 'licence_problem', 'review_note': reviewNote.trim(), 'review_contact': reviewContact.trim(),
+          },
         });
         try {
           await _db.rpc('set_my_country', params: {'p_country': country});
@@ -1327,7 +1342,41 @@ class Store extends ChangeNotifier {
   // ---------------- admin ----------------
 
   List<AppUser> get lawyers => users.where((u) => u.role == Role.lawyer).toList();
-  List<AppUser> get clients => users.where((u) => u.role == Role.client).toList();
+  List<AppUser> get clients => users.where((u) => u.role == Role.client || u.role == Role.clerk).toList();
+
+  // ---------------- licence review and clerks (phase30) ----------------
+
+  Future<List<Map<String, dynamic>>> lawyerReviews() async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('lawyer_reviews') as List);
+
+  Future<void> lawyerReviewDecide(String userId, String decision, String reply) async {
+    await _db.rpc('lawyer_review_decide', params: {'p_user': userId, 'p_decision': decision, 'p_reply': reply});
+    await refresh();
+  }
+
+  Future<void> lawyerReviewRequest({required String note, required String contact, required String license}) async {
+    await _db.rpc('lawyer_review_request', params: {'p_reason': 'licence_problem', 'p_note': note, 'p_contact': contact, 'p_license': license});
+    await refresh();
+  }
+
+  Future<void> becomeClerk(bool on) async {
+    await _db.rpc('become_clerk', params: {'p_on': on});
+    await refresh();
+  }
+
+  /// Returns the lawyer's name.
+  Future<String> clerkRequest(String lawyerPhoneOrCode) async {
+    final v = lawyerPhoneOrCode.trim();
+    final phone = cleanPhone(v);
+    final n = '${await _db.rpc('clerk_request', params: {'p_lawyer': phone.isEmpty ? v : phone})}';
+    await refresh();
+    return n;
+  }
+
+  Future<void> clerkDecide(String linkId, String status) async {
+    await _db.rpc('clerk_decide', params: {'p_link': linkId, 'p_status': status});
+    await refresh();
+  }
 
   Future<void> setApproved(String userId, bool v) async {
     if (serverMode) {
@@ -1345,11 +1394,17 @@ class Store extends ChangeNotifier {
 
   // ---------------- lawyer cases ----------------
 
-  List<CaseRec> myCases() => cases.where((c) => c.lawyerId == currentId).toList();
+  /// Whose case diary this account works on: the lawyer's own, or for a clerk the linked lawyer's.
+  String? get diaryOwnerId => me?.role == Role.clerk ? clerkLawyerId : currentId;
+  bool get isClerk => me?.role == Role.clerk;
+  String? clerkLawyerId;
+  List<Map<String, dynamic>> clerkLinks = [];
+
+  List<CaseRec> myCases() => cases.where((c) => c.lawyerId == diaryOwnerId).toList();
 
   CaseRec? caseById(String id) => cases.where((c) => c.id == id).firstOrNull;
 
-  CaseRec newCase() => CaseRec(id: uuid(), lawyerId: currentId!, created: today());
+  CaseRec newCase() => CaseRec(id: uuid(), lawyerId: diaryOwnerId!, created: today());
 
   Future<void> saveCase(CaseRec c) async {
     if (serverMode) {
@@ -1379,7 +1434,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> addHearing(CaseRec c, Hearing h, {required bool closed}) async {
-    if (serverMode && c.lawyerId != currentId) {
+    if (serverMode && c.lawyerId != diaryOwnerId) {
       // a lawyer this case was shared with ("record hearings" access)
       await _db.rpc('shared_add_hearing', params: {'p_case': c.id, 'p_hearing': h.toJson(), 'p_closed': closed});
       return refresh();

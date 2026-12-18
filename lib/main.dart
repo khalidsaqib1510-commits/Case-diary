@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'admin.dart';
 import 'alarms.dart';
 import 'auth.dart';
+import 'clerk.dart';
 import 'bar.dart';
 import 'client.dart';
 import 'court.dart';
@@ -144,6 +145,8 @@ class Root extends StatelessWidget {
         return const AdminHome();
       case Role.court:
         return const CourtHome();
+      case Role.clerk:
+        return const ClerkHome();
     }
   }
 }

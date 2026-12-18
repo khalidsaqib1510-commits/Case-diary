@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
+import 'clerk.dart';
 import 'common.dart';
 import 'community.dart';
 import 'court.dart';
@@ -64,6 +65,7 @@ class ClientHome extends StatelessWidget {
             ),
           ),
         const AccountCard(),
+        if (serverMode) const BecomeClerkTile(),
         const SizedBox(height: 80),
       ]),
     );

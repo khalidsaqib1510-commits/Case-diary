@@ -203,6 +203,9 @@ class _SignupScreenState extends State<SignupScreen> {
   final phone = TextEditingController();
   final cnic = TextEditingController();
   final license = TextEditingController();
+  final reviewNote = TextEditingController();
+  final reviewContact = TextEditingController();
+  bool noLicence = false;
   final council = TextEditingController();
   final city = TextEditingController();
   final profession = TextEditingController();
@@ -220,6 +223,7 @@ class _SignupScreenState extends State<SignupScreen> {
         Role.client => t('عوام / کلائنٹ کا اکاؤنٹ', 'Public / client account'),
         Role.admin => t('ایپ ٹیم کا اکاؤنٹ', 'App team account'),
         Role.court => t('جج / عدالتی عملے کا اکاؤنٹ', 'Judge / court staff account'),
+        Role.clerk => t('کلرک کا اکاؤنٹ', 'Clerk account'),
       };
 
   Future<void> _send() async {
@@ -231,8 +235,11 @@ class _SignupScreenState extends State<SignupScreen> {
     if (!callConsent) return toast(context, t('یاد دہانی کی کال اور SMS کی اجازت دیں', 'Please allow reminder calls and SMS'));
     setState(() => busy = true);
     try {
+      if (widget.role == Role.lawyer && noLicence && (reviewNote.text.trim().length < 10 || reviewContact.text.trim().length < 5)) {
+        throw AuthError('ٹیم کے لیے اپنی صورت حال اور رابطے کا نمبر یا ای میل لکھیں', 'Explain your situation and give a phone number or email for the team');
+      }
       await Store.I.checkSignup(
-          role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text, license: license.text, code: code.text);
+          role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text, license: license.text, code: code.text, noLicence: noLicence);
       if (serverMode && Store.I.isGoogleUser) {
         if (mounted) setState(() => busy = false);
         await _verify();
@@ -256,7 +263,8 @@ class _SignupScreenState extends State<SignupScreen> {
           role: widget.role, name: name.text, phone: phone.text, cnic: cnic.text,
           license: license.text, barCouncil: bar == null ? council.text : '${bar!['name_en']}', barId: bar?['id'] ?? '',
           city: city.text,
-          profession: widget.role == Role.lawyer ? t('وکیل', 'Lawyer') : widget.role == Role.court ? t('عدالت', 'Court') : profession.text, code: otp.text);
+          profession: widget.role == Role.lawyer ? t('وکیل', 'Lawyer') : widget.role == Role.court ? t('عدالت', 'Court') : profession.text, code: otp.text,
+          reviewNote: noLicence ? reviewNote.text : '', reviewContact: noLicence ? reviewContact.text : '');
       if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
     } on AuthError catch (e) {
       if (mounted) toast(context, t(e.ur, e.en));
@@ -301,6 +309,38 @@ class _SignupScreenState extends State<SignupScreen> {
                         : t('آپ کے ملک کی بار کونسل یا لا سوسائٹی کا لائسنس / رجسٹریشن نمبر۔', 'Your licence / registration number from your country\'s Bar Council or Law Society.'),
                 style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
           ),
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(color: Colors.red.shade50, borderRadius: BorderRadius.circular(8)),
+            child: Text(
+                t('صرف اپنا لائسنس نمبر لکھیں۔ کسی دوسرے وکیل کا نمبر ڈالنا منع ہے، شکایت ملنے پر اکاؤنٹ بند اور کاروائی ہو گی۔ ایک لائسنس نمبر پر ایک ہی اکاؤنٹ بنتا ہے، دوسرا اکاؤنٹ صرف ٹیم کی جانچ کے بعد کھلتا ہے۔',
+                    'Enter only your own licence number. Using another lawyer\'s number is not allowed: on a complaint the account is closed and action is taken. One licence number has one account; a second account opens only after the team checks it.'),
+                style: TextStyle(color: Colors.red.shade900, fontSize: 12)),
+          ),
+          if (serverMode)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: noLicence,
+              onChanged: sent ? null : (v) => setState(() => noLicence = v == true),
+              title: Text(t('میرے پاس لائسنس نمبر نہیں، یا میرا نمبر کام نہیں کر رہا', 'I have no licence number, or my number does not work')),
+            ),
+          if (noLicence) ...[
+            Text(
+                t('آپ کی درخواست ایپ ٹیم کو جائے گی۔ ٹیم آپ سے رابطہ کرے گی اور آپ کی بار کونسل سے خود معلوم کرے گی۔ جب تک ٹیم منظور یا رد نہ کرے، اکاؤنٹ "زیر غور" رہے گا۔',
+                    'Your request goes to the app team. The team will contact you and check with your Bar Council itself. The account stays "under review" until the team approves or rejects it.'),
+                style: TextStyle(color: Colors.grey.shade800, fontSize: 12)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: reviewNote,
+              enabled: !sent,
+              maxLines: 3,
+              decoration: InputDecoration(labelText: t('اپنی صورت حال بتائیں', 'Explain your situation'),
+                  hintText: t('مثلاً لائسنس گم ہو گیا، تجدید باقی ہے، نمبر یاد نہیں', 'e.g. licence lost, renewal pending, number not known')),
+            ),
+            const SizedBox(height: 8),
+            field(reviewContact, t('رابطے کا نمبر یا ای میل', 'Phone or email to contact you'), ltr: true),
+          ],
           if (!serverMode)
             field(council, t('بار کونسل / بار ایسوسی ایشن', 'Bar council / association'), hint: t('مثلاً پنجاب بار کونسل', 'e.g. Punjab Bar Council'))
           else
@@ -387,27 +427,82 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 }
 
-/// Shown to a lawyer until the app team approves the account.
-class PendingApproval extends StatelessWidget {
+/// Shown to a lawyer until the app team approves the account (licence check).
+class PendingApproval extends StatefulWidget {
   const PendingApproval({super.key});
   @override
+  State<PendingApproval> createState() => _PendingApprovalState();
+}
+
+class _PendingApprovalState extends State<PendingApproval> {
+  late final me = Store.I.me!;
+  late final note = TextEditingController(text: me.reviewNote);
+  late final contact = TextEditingController(text: me.reviewContact);
+  late final lic = TextEditingController(text: me.license);
+  bool busy = false;
+
+  Future<void> _send() async {
+    if (note.text.trim().length < 10 || contact.text.trim().length < 5) {
+      return toast(context, t('اپنی صورت حال اور رابطے کا نمبر یا ای میل لکھیں', 'Explain your situation and give a phone or email'));
+    }
+    setState(() => busy = true);
+    try {
+      await Store.I.lawyerReviewRequest(note: note.text, contact: contact.text, license: lic.text);
+      if (mounted) toast(context, t('ٹیم کو بھیج دیا گیا', 'Sent to the team'));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final me = Store.I.me!;
+    final rejected = me.reviewState == 'rejected';
+    final why = switch (me.reviewReason) {
+      'duplicate' => t('اس لائسنس نمبر پر پہلے سے ایک وکیل کا اکاؤنٹ موجود ہے۔ دوسرا اکاؤنٹ ٹیم کی جانچ کے بعد کھلے گا۔ ٹیم آپ سے رابطہ کر کے معلوم کرے گی کہ یہ آپ ہی کا دوسرا اکاؤنٹ ہے یا کوئی غلطی ہے۔',
+          'An account already exists on this licence number. A second account opens only after the team checks it and contacts you.'),
+      'no_licence' || 'licence_problem' => t('آپ نے بتایا کہ لائسنس نمبر نہیں ہے یا کام نہیں کر رہا۔ ٹیم آپ سے رابطہ کرے گی اور آپ کی بار کونسل سے خود معلوم کرے گی۔',
+          'You told us you have no licence number or it does not work. The team will contact you and check with your Bar Council.'),
+      _ => t('ایپ ٹیم آپ کا بار لائسنس ${me.license} جانچ کر منظوری دے گی۔', 'The app team will check your bar licence ${me.license} and approve your account.'),
+    };
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: const [LangButton()]),
-      body: ListView(padding: const EdgeInsets.all(24), children: [
-        const Icon(Icons.hourglass_top, size: 56, color: brand),
-        const SizedBox(height: 12),
-        Text(t('${me.name} صاحب، آپ کا اکاؤنٹ بن گیا ہے۔', 'Your account has been created, ${me.name}.'),
-            textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
-        const SizedBox(height: 8),
-        Text(
-            t('ایپ ٹیم آپ کا بار لائسنس ${me.license} جانچ کر اکاؤنٹ کی منظوری دے گی۔ منظوری کے بعد آپ مقدمات درج کر سکیں گے۔',
-                'The app team will check your bar licence ${me.license} and approve your account. You can add cases after approval.'),
-            textAlign: TextAlign.center),
-        const SizedBox(height: 24),
-        OutlinedButton(onPressed: () => Store.I.logout(), child: Text(t('لاگ آؤٹ', 'Sign out'))),
-      ]),
+      body: RefreshIndicator(
+        onRefresh: () => Store.I.refresh(),
+        child: ListView(padding: const EdgeInsets.all(24), children: [
+          Icon(rejected ? Icons.block : Icons.hourglass_top, size: 56, color: rejected ? Colors.red : brand),
+          const SizedBox(height: 12),
+          Text(
+              rejected
+                  ? t('${me.name} صاحب، آپ کی درخواست ابھی منظور نہیں ہوئی۔', 'Your request was not approved, ${me.name}.')
+                  : t('${me.name} صاحب، آپ کا اکاؤنٹ زیر غور ہے۔', 'Your account is under review, ${me.name}.'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17)),
+          const SizedBox(height: 8),
+          Text(why, textAlign: TextAlign.center),
+          if (me.reviewReply.isNotEmpty)
+            Card(
+              color: Colors.blue.shade50,
+              child: ListTile(leading: const Icon(Icons.support_agent), title: Text(t('ٹیم کا جواب', 'The team\'s answer')), subtitle: Text(me.reviewReply)),
+            ),
+          if (serverMode) ...[
+            const SizedBox(height: 16),
+            Text(t('ٹیم کے لیے تفصیل (بدل بھی سکتے ہیں)', 'Details for the team (you can change them)'), style: const TextStyle(fontWeight: FontWeight.bold)),
+            TextField(controller: lic, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: t('لائسنس نمبر (اگر ہو)', 'Licence number (if any)'))),
+            TextField(controller: note, maxLines: 3, decoration: InputDecoration(labelText: t('اپنی صورت حال بتائیں', 'Explain your situation'))),
+            TextField(controller: contact, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: t('رابطے کا نمبر یا ای میل', 'Phone or email to contact you'))),
+            const SizedBox(height: 4),
+            Text(t('کسی دوسرے وکیل کا لائسنس نمبر نہ لکھیں، شکایت ملنے پر کاروائی ہو گی۔', 'Do not use another lawyer\'s licence number: complaints lead to action.'),
+                style: TextStyle(color: Colors.red.shade800, fontSize: 12)),
+            const SizedBox(height: 8),
+            FilledButton(onPressed: busy ? null : _send, child: Text(t('ٹیم کو بھیجیں', 'Send to the team'))),
+            TextButton(onPressed: () => Store.I.refresh(), child: Text(t('دوبارہ دیکھیں', 'Check again'))),
+          ],
+          const SizedBox(height: 16),
+          OutlinedButton(onPressed: () => Store.I.logout(), child: Text(t('لاگ آؤٹ', 'Sign out'))),
+        ]),
+      ),
     );
   }
 }

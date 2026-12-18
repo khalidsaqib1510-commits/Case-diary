@@ -3,7 +3,7 @@
 
 import 'countries.dart';
 
-enum Role { lawyer, client, admin, court }
+enum Role { lawyer, client, admin, court, clerk }
 
 Role roleFrom(String s) => Role.values.firstWhere((r) => r.name == s, orElse: () => Role.client);
 
@@ -22,6 +22,11 @@ class AppUser {
   String barId; // the lawyer's bar association (server mode)
   String status; // active, suspended or blocked (set by the app team)
   String statusNote;
+  String reviewState; // lawyers: '', pending or rejected (licence check by the team)
+  String reviewReason; // no_licence, licence_problem, duplicate
+  String reviewNote;
+  String reviewContact;
+  String reviewReply;
 
   AppUser({
     required this.id,
@@ -38,12 +43,19 @@ class AppUser {
     this.barId = '',
     this.status = 'active',
     this.statusNote = '',
+    this.reviewState = '',
+    this.reviewReason = '',
+    this.reviewNote = '',
+    this.reviewContact = '',
+    this.reviewReply = '',
   });
 
   Map<String, dynamic> toJson() => {
         'id': id, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic,
         'license': license, 'barCouncil': barCouncil, 'city': city, 'profession': profession, 'approved': approved, 'created': created,
         'barId': barId, 'status': status, 'statusNote': statusNote,
+        'reviewState': reviewState, 'reviewReason': reviewReason, 'reviewNote': reviewNote,
+        'reviewContact': reviewContact, 'reviewReply': reviewReply,
       };
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
@@ -51,6 +63,8 @@ class AppUser {
         phone: j['phone'] ?? '', cnic: j['cnic'] ?? '', license: j['license'] ?? '',
         barCouncil: j['barCouncil'] ?? '', city: j['city'] ?? '', profession: j['profession'] ?? '', approved: j['approved'] == true, created: j['created'] ?? '',
         barId: j['barId'] ?? '', status: j['status'] ?? 'active', statusNote: j['statusNote'] ?? '',
+        reviewState: j['reviewState'] ?? '', reviewReason: j['reviewReason'] ?? '', reviewNote: j['reviewNote'] ?? '',
+        reviewContact: j['reviewContact'] ?? '', reviewReply: j['reviewReply'] ?? '',
       );
 }
 

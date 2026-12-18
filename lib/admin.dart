@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
+import 'clerk.dart';
 import 'common.dart';
 import 'demo.dart';
 import 'identity.dart';
@@ -142,6 +143,7 @@ class _Lawyers extends StatelessWidget {
     }
 
     return ListView(padding: const EdgeInsets.all(12), children: [
+      if (serverMode) const LawyerReviews(),
       Text(t('منظوری کے منتظر (${pending.length})', 'Awaiting approval (${pending.length})'),
           style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
       if (pending.isEmpty) Empty(t('کوئی وکیل منتظر نہیں۔', 'No lawyers waiting.')),
@@ -738,6 +740,7 @@ class _AllAccountsPageState extends State<AllAccountsPage> {
           Role.client => t('عوام', 'Public'),
           Role.court => t('عدالت', 'Court'),
           Role.admin => t('ٹیم', 'Team'),
+          Role.clerk => t('کلرک', 'Clerk'),
         };
     return Scaffold(
       appBar: AppBar(title: Text(t('ہر اکاؤنٹ تلاش کریں', 'Search every account'))),
