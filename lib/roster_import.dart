@@ -22,6 +22,17 @@ const _hostGuesses = <String, List<String>>{
   'Bahawalnagar': ['bahawalnagar', 'bwn'],
 };
 
+/// New districts that have no judiciary website of their own yet: their judges are still listed
+/// on the parent district's site, so that list is used for them too.
+const _parentDistrict = <String, String>{
+  'Jampur': 'Rajanpur',
+  'Kot Addu': 'Muzaffargarh',
+  'Murree': 'Rawalpindi',
+  'Talagang': 'Chakwal',
+  'Taunsa': 'Dera Ghazi Khan',
+  'Wazirabad': 'Gujranwala',
+};
+
 List<String> _hosts(String district) {
   final slug = district.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
   return {...?_hostGuesses[district], slug}.toList();
@@ -85,35 +96,71 @@ class _RosterImportPageState extends State<RosterImportPage> {
     }
   }
 
+  /// Lists already read in this run, by host, so a parent site is not read twice.
+  final _read = <String, Map<String, List<String>>>{};
+
+  Future<Map<String, List<String>>?> _readHost(String h) async {
+    if (_read.containsKey(h)) return _read[h];
+    final base = 'https://$h.dc.lhc.gov.pk/PublicPages/JudicialOfficerDetail.aspx?DeSigId=';
+    final first = await _get('${base}1');
+    if (first == null || _rows(first).isEmpty) return null;
+    final byKind = <String, List<String>>{};
+    for (var id = 1; id <= 9; id++) {
+      final html = id == 1 ? first : await _get('$base$id');
+      if (html == null) continue;
+      for (final (name, des) in _rows(html)) {
+        final k = _kindOf(des);
+        if (k != null) byKind.putIfAbsent(k, () => []).add(name);
+      }
+    }
+    return _read[h] = byKind;
+  }
+
   Future<bool> _district(String district) async {
     final hosts = hostFor.containsKey(district) ? [hostFor[district]!] : _hosts(district);
+    var via = '';
+    var tried = [...hosts];
+    String? host;
+    Map<String, List<String>>? byKind;
     for (final h in hosts) {
-      final base = 'https://$h.dc.lhc.gov.pk/PublicPages/JudicialOfficerDetail.aspx?DeSigId=';
-      final first = await _get('${base}1');
-      if (first == null || _rows(first).isEmpty) continue;
-      final byKind = <String, List<String>>{};
-      for (var id = 1; id <= 9; id++) {
-        final html = id == 1 ? first : await _get('$base$id');
-        if (html == null) continue;
-        for (final (name, des) in _rows(html)) {
-          final k = _kindOf(des);
-          if (k != null) byKind.putIfAbsent(k, () => []).add(name);
+      byKind = await _readHost(h);
+      if (byKind != null) {
+        host = h;
+        break;
+      }
+    }
+    final parent = _parentDistrict[district];
+    if (byKind == null && parent != null && !hostFor.containsKey(district)) {
+      final ph = _hosts(parent);
+      tried = [...tried, ...ph];
+      for (final h in ph) {
+        byKind = await _readHost(h);
+        if (byKind != null) {
+          host = h;
+          via = parent;
+          break;
         }
       }
-      for (final e in byKind.entries) {
-        await Store.I.saveRoster('Punjab', district, e.key, e.value, 'https://$h.dc.lhc.gov.pk/PublicPages/JudicialOfficers.aspx');
-      }
-      _say('✓ $district: ${byKind.values.fold<int>(0, (a, b) => a + b.length)} ${t('جج', 'judges')} ($h)');
-      return true;
     }
-    _say('✗ $district: ${t('سائٹ نہیں ملی', 'site not found')} (${hosts.join(', ')})');
-    return false;
+    if (byKind == null || host == null) {
+      _say('✗ $district: ${t('سائٹ نہیں ملی', 'site not found')} (${tried.join(', ')})');
+      return false;
+    }
+    for (final e in byKind.entries) {
+      await Store.I.saveRoster('Punjab', district, e.key, e.value, 'https://$host.dc.lhc.gov.pk/PublicPages/JudicialOfficers.aspx');
+    }
+    final n = byKind.values.fold<int>(0, (a, b) => a + b.length);
+    _say(via.isEmpty
+        ? '✓ $district: $n ${t('جج', 'judges')} ($host)'
+        : '✓ $district: ${t('اپنی سائٹ ابھی نہیں، $via کی فہرست لی ($n جج)', 'no own site yet, used the $via list ($n judges)')}');
+    return true;
   }
 
   Future<void> _run(List<String> districts) async {
     setState(() {
       running = true;
       failed.clear();
+      _read.clear();
     });
     for (final d in districts) {
       if (!mounted) return;
