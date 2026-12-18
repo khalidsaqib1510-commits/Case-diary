@@ -1,6 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
 import 'store.dart';
@@ -120,6 +123,38 @@ class _RosterImportPageState extends State<RosterImportPage> {
     if (mounted) setState(() => running = false);
   }
 
+  /// Reads the Punjab case management page and its own scripts into one text file to send to the app team,
+  /// so the team can see how the court list (judge, designation, station) is loaded.
+  Future<void> _dumpPage() async {
+    setState(() => running = true);
+    try {
+      const base = 'https://dsj.punjab.gov.pk/';
+      final out = StringBuffer();
+      final home = await http.get(Uri.parse(base), headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 30));
+      out.writeln('=== $base ${home.statusCode}');
+      out.writeln(home.body);
+      final srcs = RegExp(r'''<script[^>]+src=["']([^"']+)["']''', caseSensitive: false)
+          .allMatches(home.body)
+          .map((m) => Uri.parse(base).resolve(m.group(1)!).toString())
+          .where((u) => u.startsWith(base) && !RegExp(r'jquery|bootstrap|\.min\.js|select2|datepicker|moment', caseSensitive: false).hasMatch(u))
+          .toSet()
+          .take(25);
+      for (final u in srcs) {
+        final r = await _get(u);
+        out.writeln('\n=== $u');
+        out.writeln(r ?? '(not loaded)');
+      }
+      final bytes = utf8.encode(out.toString());
+      _say('✓ ${t('فائل تیار', 'File ready')}: ${(bytes.length / 1024).round()} KB');
+      await SharePlus.instance.share(ShareParams(
+          files: [XFile.fromData(bytes, mimeType: 'text/plain', name: 'dsj-punjab-page.txt')], text: 'dsj.punjab.gov.pk page code'));
+    } catch (e) {
+      _say('✗ $e');
+    } finally {
+      if (mounted) setState(() => running = false);
+    }
+  }
+
   Future<List<String>> _punjabDistricts() async {
     final courts = await Store.I.listCourts();
     return {
@@ -166,6 +201,16 @@ class _RosterImportPageState extends State<RosterImportPage> {
               icon: running ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
               label: Text(running ? t('پڑھ رہا ہے...', 'Reading...') : t('پنجاب کی تمام فہرستیں پڑھیں', 'Read all Punjab lists')),
             ),
+          if (!kIsWeb) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: running ? null : _dumpPage,
+              icon: const Icon(Icons.code),
+              label: Text(t('Punjab کیس مینجمنٹ صفحے کا کوڈ ٹیم کو بھیجیں', 'Send the Punjab case management page code to the team')),
+            ),
+            Text(t('یہ فائل بنا کر شیئر کا مینو کھولے گا۔ فائل محفوظ کریں یا سیدھا Claude کو بھیج دیں۔', 'This makes a file and opens the share menu. Save it or send it straight to Claude.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ],
           if (!running && failed.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(t('یہ اضلاع نہیں ملے، دبا کر سائٹ کا نام درست کریں:', 'These districts were not found; tap to correct the site name:')),
