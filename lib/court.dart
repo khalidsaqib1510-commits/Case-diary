@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'bar.dart';
 import 'common.dart';
+import 'court_dir.dart';
 import 'store.dart';
 
 // Phase 8: court login. Judges and court staff join their court, see its cause list, write remarks and
@@ -226,7 +227,7 @@ class _JoinCourtState extends State<_JoinCourt> {
           const SizedBox(height: 12),
           Text(t('عدالت', 'Court'), style: const TextStyle(fontWeight: FontWeight.bold)),
           if (court != null)
-            Card(child: ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: Text('${court!['name']}'), subtitle: Text('${court!['district']}'))),
+            Card(child: ListTile(leading: const Icon(Icons.check_circle, color: Colors.green), title: Text(courtLabel(court!)), subtitle: Text(courtPlace(court!)))),
           TextField(
             controller: q,
             onChanged: (_) => setState(() {}),
@@ -236,10 +237,13 @@ class _JoinCourtState extends State<_JoinCourt> {
             height: 220,
             child: _future(courts, (List<Map<String, dynamic>> all) {
               final w = q.text.trim().toLowerCase();
-              final list = all.where((c) => w.isEmpty || '${c['name']} ${c['district']}'.toLowerCase().contains(w)).take(100).toList();
+              final list = all
+                  .where((c) => w.isEmpty || '${c['name']} ${courtLabel(c)} ${c['district']} ${c['tehsil'] ?? ''}'.toLowerCase().contains(w))
+                  .take(100)
+                  .toList();
               return ListView(children: [
                 for (final c in list)
-                  ListTile(dense: true, title: Text('${c['name']}'), subtitle: Text('${c['district']}'), onTap: () => setState(() => court = c)),
+                  ListTile(dense: true, title: Text(courtLabel(c)), subtitle: Text(courtPlace(c)), onTap: () => setState(() => court = c)),
                 ListTile(dense: true, leading: const Icon(Icons.add), title: Text(t('میری عدالت فہرست میں نہیں', 'My court is not listed')), onTap: _newCourt),
               ]);
             }),
@@ -766,6 +770,7 @@ class _CourtSettingsState extends State<_CourtSettings> {
           isThreeLine: true,
         ),
       ),
+      if (judge && widget.member['status'] == 'approved') JudgeNameTile(court: widget.court),
       if (judge)
         Card(
           child: ListTile(
@@ -849,50 +854,13 @@ class AdminCourts extends StatefulWidget {
 }
 
 class _AdminCourtsState extends State<AdminCourts> {
-  late Future<List<Map<String, dynamic>>> courts = Store.I.listCourts();
+  late Future<List<Map<String, dynamic>>> courts = Store.I.listCourts(withHidden: true);
   String q = '';
 
+  void _reload() => setState(() => courts = Store.I.listCourts(withHidden: true));
+
   Future<void> _add() async {
-    final name = TextEditingController(), district = TextEditingController();
-    final seats = TextEditingController(text: '1');
-    Map<String, dynamic>? bar;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: Text(t('نئی عدالت', 'New court')),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(controller: name, decoration: InputDecoration(labelText: t('عدالت کا نام', 'Court name'),
-                  hintText: t('مثلاً سیشن کورٹ لاہور، سول جج کورٹ نمبر 3', 'e.g. Sessions Court Lahore, Civil Judge Court No. 3'))),
-              TextField(controller: district, decoration: InputDecoration(labelText: t('ضلع / تحصیل', 'District / tehsil'))),
-              TextField(controller: seats, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: t('ججوں کی نشستیں', 'Judge seats'))),
-              const SizedBox(height: 8),
-              OutlinedButton(
-                onPressed: () async {
-                  final b = await pickBar(c);
-                  if (b != null) set(() => bar = b);
-                },
-                child: Text(bar == null ? t('اس عدالت کی بار چنیں', 'Choose this court\'s bar') : Store.I.barName(bar)),
-              ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('واپس', 'Back'))),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('شامل کریں', 'Add'))),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    try {
-      final id = await Store.I.createCourt(name.text, district.text, '', (bar?['id'] ?? '') == '' ? null : bar!['id']);
-      final n = int.tryParse(seats.text) ?? 1;
-      if (n != 1) await Store.I.setJudgeSeats(id, n);
-      setState(() => courts = Store.I.listCourts());
-    } catch (e) {
-      if (mounted) toast(context, _err(e));
-    }
+    if (await editCourtDialog(context, null)) _reload();
   }
 
   @override
@@ -900,24 +868,29 @@ class _AdminCourtsState extends State<AdminCourts> {
         appBar: AppBar(title: Text(t('عدالتیں', 'Courts'))),
         floatingActionButton: FloatingActionButton.extended(onPressed: _add, icon: const Icon(Icons.add), label: Text(t('نئی عدالت', 'New court'))),
         body: _future(courts, (List<Map<String, dynamic>> all) {
-          final list = all.where((c) => q.isEmpty || '${c['name']} ${c['district']}'.toLowerCase().contains(q)).toList();
+          final list = all
+              .where((c) => q.isEmpty ||
+                  '${c['name']} ${courtLabel(c)} ${c['district']} ${c['tehsil'] ?? ''} ${c['judge_name'] ?? ''}'.toLowerCase().contains(q))
+              .take(300)
+              .toList();
           return ListView(padding: const EdgeInsets.all(12), children: [
-            TextField(onChanged: (v) => setState(() => q = v.trim().toLowerCase()), decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('تلاش', 'Search'))),
+            TextField(
+                onChanged: (v) => setState(() => q = v.trim().toLowerCase()),
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('عدالت، ضلع، تحصیل یا جج تلاش کریں', 'Search court, district, tehsil or judge'))),
             Text(t('کل ${all.length} عدالتیں', '${all.length} courts')),
-            if (all.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(t('ابھی کوئی عدالت نہیں۔ جب جج یا عدالتی عملہ اکاؤنٹ بنا کر اپنی عدالت شامل کرے گا، یا آپ نیچے "نئی عدالت" سے شامل کریں گے، تو یہاں نظر آئے گی۔ کسی عدالت کو دبانے پر اس کی ججوں کی نشستیں، لوگوں کی تصدیق اور ہٹانے کے بٹن کھلتے ہیں۔',
-                    'No courts yet. A court appears here when a judge or court staff joins and adds it, or when you add one with "New court" below. Tap a court to set judge seats, verify or remove people.')),
-              ),
+            Text(t(courtListNote[0], courtListNote[1]), style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
             for (final c in list)
               ListTile(
-                title: Text('${c['name']}'),
-                subtitle: Text('${c['district']}  ·  ${t('جج نشستیں', 'Judge seats')} ${c['judge_seats']}'),
+                title: Text(courtLabel(c), style: TextStyle(color: c['hidden'] == true ? Colors.grey : null)),
+                subtitle: Text([
+                  courtPlace(c),
+                  if (judgeLine(c).isNotEmpty) judgeLine(c),
+                  if (c['hidden'] == true) t('چھپی ہوئی', 'hidden'),
+                ].join('  ·  ')),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _AdminCourt(court: c)))
-                    .then((_) => setState(() => courts = Store.I.listCourts())),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _AdminCourt(court: c))).then((_) => _reload()),
               ),
+            if (all.length > list.length) Padding(padding: const EdgeInsets.all(8), child: Text(t('مزید دیکھنے کے لیے تلاش کریں', 'Search to see more'))),
           ]);
         }),
       );
@@ -948,8 +921,24 @@ class _AdminCourtState extends State<_AdminCourt> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('${widget.court['name']}')),
+        appBar: AppBar(title: Text(courtLabel(widget.court)), actions: [
+          IconButton(
+            tooltip: t('تفصیل بدلیں', 'Edit details'),
+            icon: const Icon(Icons.edit),
+            onPressed: () async {
+              if (await editCourtDialog(context, widget.court) && context.mounted) Navigator.pop(context);
+            },
+          ),
+        ]),
         body: ListView(padding: const EdgeInsets.all(12), children: [
+          ListTile(
+            leading: const Icon(Icons.place_outlined),
+            title: Text(courtPlace(widget.court)),
+            subtitle: Text([
+              '${widget.court['name']}',
+              if (judgeLine(widget.court).isNotEmpty) judgeLine(widget.court),
+            ].join('\n')),
+          ),
           ListTile(
             title: Text(t('جج کی نشستیں (اصل ججوں جتنی)', 'Judge seats (as many as real judges)')),
             trailing: Row(mainAxisSize: MainAxisSize.min, children: [

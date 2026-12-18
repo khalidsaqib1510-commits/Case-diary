@@ -6,6 +6,7 @@ import 'auth.dart';
 import 'common.dart';
 import 'community.dart';
 import 'court.dart';
+import 'court_dir.dart';
 import 'lawyer.dart';
 import 'local_files.dart';
 import 'messages.dart';
@@ -312,6 +313,7 @@ class _FollowFormState extends State<FollowForm> {
   late final notes = TextEditingController(text: e?.notes ?? '');
   late String next = e?.next ?? '';
   List<Map<String, dynamic>> appCourts = [];
+  String tehsil = '';
   final papers = <Uint8List>[];
   bool busy = false;
 
@@ -320,7 +322,12 @@ class _FollowFormState extends State<FollowForm> {
     super.initState();
     if (serverMode) {
       Store.I.listCourts().then((r) {
-        if (mounted) setState(() => appCourts = r);
+        if (!mounted) return;
+        setState(() {
+          appCourts = r;
+          final c = r.where((x) => x['id'] == courtId).firstOrNull;
+          if (c != null) tehsil = '${c['tehsil'] ?? ''}';
+        });
       }).catchError((_) {});
       Store.I.allBars().then((_) => mounted ? setState(() {}) : null).catchError((_) => null);
     }
@@ -341,15 +348,17 @@ class _FollowFormState extends State<FollowForm> {
     }
     for (final c in appCourts) {
       final d = '${c['district'] ?? ''}'.trim();
-      if (d.isNotEmpty) out.add(d);
+      if (d.isEmpty) continue;
+      if (provEn.isNotEmpty && '${c['province'] ?? ''}'.isNotEmpty && '${c['province']}'.toLowerCase() != provEn) continue;
+      out.add(d);
     }
     return out.toList()..sort();
   }
 
-  List<Map<String, dynamic>> courtsHere() {
-    final d = district.text.trim().toLowerCase();
-    if (d.isEmpty) return appCourts;
-    return appCourts.where((c) => '${c['district'] ?? ''}'.toLowerCase().contains(d)).toList();
+  /// (courts sitting in the chosen tehsil, other courts of the district)
+  (List<Map<String, dynamic>>, List<Map<String, dynamic>>) courtsHere() {
+    if (district.text.trim().isEmpty) return (<Map<String, dynamic>>[], <Map<String, dynamic>>[]);
+    return courtsFor(appCourts, district.text, tehsil);
   }
 
   Follow _details(String caseNo) {
@@ -364,7 +373,7 @@ class _FollowFormState extends State<FollowForm> {
       caseNo: caseNo,
       caseYear: year.text.trim(),
       title: ttl,
-      courtName: courtNameC.text.trim().isNotEmpty ? courtNameC.text.trim() : '${picked?['name'] ?? ''}',
+      courtName: courtNameC.text.trim().isNotEmpty ? courtNameC.text.trim() : (picked == null ? '' : courtLabel(picked)),
       district: district.text.trim(),
       courtId: courtId,
       lawyerName: lawyerName.text,
@@ -437,11 +446,23 @@ class _FollowFormState extends State<FollowForm> {
   @override
   Widget build(BuildContext context) {
     final dk = t('معلوم نہیں', "Don't know");
-    final here = courtsHere();
+    final (here, rest) = courtsHere();
+    final tehsils = district.text.trim().isEmpty ? <String>[] : tehsilsOf(appCourts, district.text);
+    if (tehsil.isNotEmpty && !tehsils.contains(tehsil)) tehsil = '';
+    DropdownMenuItem<String> appItem(Map<String, dynamic> c) {
+      final j = judgeLine(c);
+      return DropdownMenuItem(
+          value: 'app:${c['id']}', child: Text(j.isEmpty ? courtLabel(c) : '${courtLabel(c)} · $j', overflow: TextOverflow.ellipsis));
+    }
+    DropdownMenuItem<String> head(String s) => DropdownMenuItem(
+        value: 'head:$s', enabled: false, child: Text(s, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey)));
     final courtItems = <DropdownMenuItem<String>>[
       DropdownMenuItem(value: '', child: Text(dk)),
-      for (final c in here)
-        DropdownMenuItem(value: 'app:${c['id']}', child: Text('${c['name']} · ${c['district']}', overflow: TextOverflow.ellipsis)),
+      if (here.isNotEmpty && tehsil.isNotEmpty) head(t('$tehsil میں بیٹھنے والی عدالتیں', 'Courts sitting in $tehsil')),
+      for (final c in here) appItem(c),
+      if (rest.isNotEmpty) head(t('ضلع کی عدالتیں (ضلعی ہیڈکوارٹر)', 'District courts (district headquarters)')),
+      for (final c in rest) appItem(c),
+      head(t('عدالت کی عام قسم', 'General court type')),
       for (final k in courts) DropdownMenuItem(value: 'type:${k.key}', child: Text(Store.I.en ? k.en : k.ur, overflow: TextOverflow.ellipsis)),
     ];
     if (!courtItems.any((i) => i.value == courtPick)) courtPick = '';
@@ -506,7 +527,10 @@ class _FollowFormState extends State<FollowForm> {
             final all = districts();
             return q.isEmpty ? all.take(40) : all.where((d) => d.toLowerCase().contains(q)).take(40);
           },
-          onSelected: (v) => setState(() => district.text = v),
+          onSelected: (v) => setState(() {
+            district.text = v;
+            tehsil = '';
+          }),
           fieldViewBuilder: (context, c, focus, done) => TextField(
             controller: c,
             focusNode: focus,
@@ -515,15 +539,30 @@ class _FollowFormState extends State<FollowForm> {
           ),
         ),
         const SizedBox(height: 12),
+        if (tehsils.isNotEmpty) ...[
+          DropdownButtonFormField<String>(
+            key: ValueKey('tehsil-${district.text}'),
+            initialValue: tehsil,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: t('تحصیل', 'Tehsil')),
+            items: [
+              DropdownMenuItem(value: '', child: Text(dk)),
+              for (final te in tehsils) DropdownMenuItem(value: te, child: Text(te)),
+            ],
+            onChanged: (v) => setState(() => tehsil = v ?? ''),
+          ),
+          const SizedBox(height: 12),
+        ],
         DropdownButtonFormField<String>(
-          key: ValueKey('court-${here.length}'),
+          key: ValueKey('court-${district.text}-$tehsil-${here.length}-${rest.length}'),
           initialValue: courtPick,
           isExpanded: true,
           decoration: InputDecoration(labelText: t('عدالت', 'Court')),
           items: courtItems,
           onChanged: (v) => setState(() => courtPick = v ?? ''),
         ),
-        hint(t('اوپر ایپ پر موجود اس ضلع کی عدالتیں ہیں، پھر عدالتوں کی عام اقسام۔', 'First the courts of this district that use the app, then the general court types.')),
+        hint(t('پہلے آپ کی تحصیل میں بیٹھنے والی عدالتیں (ضلعی عدالت کی تحصیل برانچ بھی)، پھر ضلع ہیڈکوارٹر کی عدالتیں، پھر عام اقسام۔ ${courtListNote[0]}',
+            'First the courts sitting in your tehsil (including district courts that sit there), then the district headquarters courts, then general types. ${courtListNote[1]}')),
         TextField(controller: courtNameC, decoration: InputDecoration(labelText: t('جج یا عدالت کا نام (اگر معلوم ہو)', 'Judge or court name (if you know)'))),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(

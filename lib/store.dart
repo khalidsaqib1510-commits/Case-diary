@@ -435,10 +435,29 @@ class Store extends ChangeNotifier {
   }
 
   /// Courts of the selected country only.
-  Future<List<Map<String, dynamic>>> listCourts() async =>
-      List<Map<String, dynamic>>.from(await _db.from('courts').select().order('district').order('name'))
-          .where((c) => (c['country'] ?? 'PK') == country)
-          .toList();
+  /// Hidden courts are left out, except for the app team. Read in pages: the server gives at most 1000 rows at once.
+  Future<List<Map<String, dynamic>>> listCourts({bool withHidden = false}) async {
+    final out = <Map<String, dynamic>>[];
+    for (var from = 0;; from += 1000) {
+      final page = List<Map<String, dynamic>>.from(
+          await _db.from('courts').select().order('district').order('name').range(from, from + 999));
+      out.addAll(page);
+      if (page.length < 1000) break;
+    }
+    return out
+        .where((c) => (c['country'] ?? 'PK') == country)
+        .where((c) => c['hidden'] != true || (withHidden && can('courts')))
+        .toList();
+  }
+
+  Future<String> courtSave(Map<String, dynamic> c) async => await _db.rpc('court_save', params: {
+        'p_id': c['id'], 'p_name': c['name'], 'p_district': c['district'] ?? '', 'p_tehsil': c['tehsil'] ?? '',
+        'p_province': c['province'] ?? '', 'p_level': c['level'] ?? '', 'p_kind': c['kind'] ?? '',
+        'p_serves': c['serves'] ?? <String>[], 'p_judge': c['judge_name'] ?? '', 'p_hidden': c['hidden'] == true,
+      }) as String;
+
+  Future<void> courtSetJudgeName(String courtId, String name) =>
+      _db.rpc('court_set_judge_name', params: {'p_court': courtId, 'p_name': name});
 
   Future<String> createCourt(String name, String district, String province, String? barId) async =>
       await _db.rpc('create_court', params: {'p_name': name, 'p_district': district, 'p_province': province, 'p_bar': barId}) as String;
