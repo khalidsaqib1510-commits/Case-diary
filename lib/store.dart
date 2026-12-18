@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'i18n.dart';
 import 'local_files.dart';
+import 'captcha.dart';
 import 'countries.dart';
 import 'models.dart';
 
@@ -675,9 +676,10 @@ class Store extends ChangeNotifier {
   Future<AppUser> verifyLogin(String phone, String code) async {
     if (serverMode) {
       try {
-        await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim());
-      } on AuthException {
-        throw AuthError('موبائل نمبر یا PIN غلط ہے', 'Wrong mobile number or PIN');
+        await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take());
+      } on AuthException catch (e) {
+        if (e.message.toLowerCase().contains('captcha')) throw AuthError('پہلے "میں انسان ہوں" والا خانہ مکمل کریں', 'Complete the "I am human" check first');
+        throw AuthError('موبائل نمبر یا پاس ورڈ غلط ہے', 'Wrong mobile number or password');
       } catch (e) {
         throw _netError(e);
       }
@@ -703,6 +705,21 @@ class Store extends ChangeNotifier {
   String get googleName => '${_db.auth.currentUser?.userMetadata?['full_name'] ?? _db.auth.currentUser?.userMetadata?['name'] ?? ''}';
   String get googleEmail => _db.auth.currentUser?.email ?? '';
 
+  /// Changes the sign-in secret (old 6 digit PIN) to a strong password.
+  Future<void> changePassword(String password) async {
+    final weak = passwordProblem(password);
+    if (weak != null) throw weak;
+    try {
+      await _db.auth.updateUser(UserAttributes(password: password.trim(), data: {'pw': true}));
+    } on AuthException catch (e) {
+      throw AuthError('پاس ورڈ نہیں بدلا: ${e.message}', 'Password not changed: ${e.message}');
+    }
+  }
+
+  /// Still signing in with an old 6 digit PIN (not Gmail, password never changed).
+  bool get usesOldPin =>
+      serverMode && _db.auth.currentUser != null && !isGoogleUser && _db.auth.currentUser?.userMetadata?['pw'] != true;
+
   /// Gmail sign-in. Android: the phone's own Google account picker; web: Google's page, then back to the site.
   Future<void> signInWithGoogle() async {
     try {
@@ -715,7 +732,7 @@ class Store extends ChangeNotifier {
       final acc = await g.authenticate();
       final idToken = acc.authentication.idToken;
       if (idToken == null) throw AuthError('Google سے تصدیق نہیں ملی', 'Google did not confirm the account');
-      await _db.auth.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken);
+      await _db.auth.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken, captchaToken: Captcha.take());
       await refresh();
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) throw AuthError('Google لاگ ان روک دیا گیا', 'Google sign-in was cancelled');
@@ -753,13 +770,16 @@ class Store extends ChangeNotifier {
       String reviewNote = '', String reviewContact = ''}) async {
     if (serverMode) {
       final google = isGoogleUser;
-      if (!google && !RegExp(r'^\d{6}$').hasMatch(code.trim())) throw AuthError('6 ہندسوں کا PIN بنائیں', 'Choose a 6 digit PIN');
+      if (!google) {
+        final weak = passwordProblem(code);
+        if (weak != null) throw weak;
+      }
       try {
         String uid;
         if (google) {
           uid = _db.auth.currentUser!.id;
         } else try {
-          final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim());
+          final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take());
           if (res.session == null) {
             throw AuthError('server پر Confirm email بند کرنا باقی ہے', 'Confirm email must be turned off on the server');
           }
@@ -768,11 +788,11 @@ class Store extends ChangeNotifier {
           // A half-made account (login made, profile not saved) is finished here with the same PIN.
           if (!e.message.toLowerCase().contains('already')) rethrow;
           try {
-            final r = await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim());
+            final r = await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take());
             uid = r.user!.id;
           } on AuthException {
-            throw AuthError('اس نمبر پر پہلے سے اکاؤنٹ ہے۔ پچھلی بار والا PIN لکھیں یا لاگ ان کریں',
-                'This number already has an account. Use the PIN you chose before, or sign in');
+            throw AuthError('اس نمبر پر پہلے سے اکاؤنٹ ہے۔ پچھلی بار والا پاس ورڈ لکھیں یا لاگ ان کریں',
+                'This number already has an account. Use the password you chose before, or sign in');
           }
           final have = await _db.from('profiles').select('id').eq('id', uid).maybeSingle();
           if (have != null) {
@@ -1097,7 +1117,7 @@ class Store extends ChangeNotifier {
     final id = cnic.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
     if (id.length < 5) throw AuthError('شناختی کارڈ نمبر لکھیں', 'Enter the ID card number');
     try {
-      final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pin.trim()});
+      final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pin.trim(), 'captcha': Captcha.take() ?? ''});
       final token = (r.data as Map?)?['refresh_token'] as String?;
       if (token == null) throw AuthError('شناختی کارڈ یا PIN غلط ہے', 'Wrong ID card number or PIN');
       await _db.auth.setSession(token);
@@ -1686,4 +1706,18 @@ class Store extends ChangeNotifier {
   bool caseExists(Follow f) => serverMode
       ? (_exists[f.id] ?? false)
       : cases.any((c) => sameCase(c.courtType, c.caseNo, c.caseYear, f.courtType, f.caseNo, f.caseYear));
+}
+
+
+/// A strong password: at least 8 characters with letters and numbers. Returns the problem, or null when fine.
+AuthError? passwordProblem(String p) {
+  final s = p.trim();
+  if (s.length < 8 || !RegExp(r'[A-Za-z]').hasMatch(s) || !RegExp(r'\d').hasMatch(s)) {
+    return AuthError('مضبوط پاس ورڈ بنائیں: کم از کم 8 حروف، جن میں انگریزی حروف اور ہندسے دونوں ہوں',
+        'Choose a strong password: at least 8 characters with both letters and numbers');
+  }
+  if (RegExp(r'^(.)\1+$').hasMatch(s) || ['password1', 'abcd1234', 'qwerty123', '12345678a'].contains(s.toLowerCase())) {
+    return AuthError('یہ پاس ورڈ بہت آسان ہے، کوئی اور بنائیں', 'This password is too easy, choose another');
+  }
+  return null;
 }

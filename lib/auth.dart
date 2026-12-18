@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'bar.dart';
+import 'captcha.dart';
 import 'common.dart';
 import 'community.dart';
 import 'countries.dart';
@@ -76,7 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _byId() async {
     try {
       await Store.I.loginWithId(phone.text, otp.text);
-      if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+      _afterLogin();
     } on AuthError catch (e) {
       if (mounted) toast(context, t(e.ur, e.en));
     }
@@ -102,9 +103,18 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _verify() async {
     try {
       await Store.I.verifyLogin(phone.text, otp.text);
-      if (mounted) Navigator.popUntil(context, (r) => r.isFirst);
+      _afterLogin();
     } on AuthError catch (e) {
       if (mounted) toast(context, t(e.ur, e.en));
+    }
+  }
+
+  /// Old accounts still on a 6 digit PIN are asked once to set a strong password.
+  void _afterLogin() {
+    if (!mounted) return;
+    Navigator.popUntil(context, (r) => r.isFirst);
+    if (serverMode && RegExp(r'^\d{6}$').hasMatch(otp.text.trim())) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordPage(fromPin: true)));
     }
   }
 
@@ -135,14 +145,8 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 12),
         if (serverMode) ...[
-          TextField(
-            controller: otp,
-            obscureText: true,
-            maxLength: 6,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: t('اپنا 6 ہندسوں کا PIN', 'Your 6 digit PIN')),
-          ),
+          PasswordField(controller: otp, label: t('پاس ورڈ (پرانے اکاؤنٹ میں 6 ہندسوں کا PIN)', 'Password (old accounts: the 6 digit PIN)')),
+          const CaptchaBox(),
           FilledButton(onPressed: _send, child: Text(t('لاگ ان کریں', 'Sign in'))),
           const SizedBox(height: 8),
           const GoogleButton(),
@@ -255,7 +259,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Future<void> _verify() async {
     if (serverMode && !Store.I.isGoogleUser && otp.text.trim() != otp2.text.trim()) {
-      return toast(context, t('دونوں PIN ایک جیسے نہیں', 'The two PINs do not match'));
+      return toast(context, t('دونوں پاس ورڈ ایک جیسے نہیں', 'The two passwords do not match'));
     }
     setState(() => busy = true);
     try {
@@ -389,24 +393,12 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
         const SizedBox(height: 12),
         if (sent && serverMode) ...[
-          Text(t('لاگ ان کے لیے اپنا 6 ہندسوں کا PIN بنائیں اور یاد رکھیں', 'Choose a 6 digit PIN for signing in and remember it'),
+          Text(t('لاگ ان کے لیے مضبوط پاس ورڈ بنائیں: کم از کم 8 حروف، انگریزی حروف اور ہندسے دونوں۔ اسے یاد رکھیں اور کسی کو نہ بتائیں۔',
+                  'Choose a strong password for signing in: at least 8 characters with letters and numbers. Remember it and tell no one.'),
               style: TextStyle(color: Colors.grey.shade700)),
-          TextField(
-            controller: otp,
-            obscureText: true,
-            maxLength: 6,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: t('نیا PIN', 'New PIN')),
-          ),
-          TextField(
-            controller: otp2,
-            obscureText: true,
-            maxLength: 6,
-            keyboardType: TextInputType.number,
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: t('PIN دوبارہ لکھیں', 'Repeat the PIN')),
-          ),
+          PasswordField(controller: otp, label: t('نیا پاس ورڈ', 'New password')),
+          PasswordField(controller: otp2, label: t('پاس ورڈ دوبارہ لکھیں', 'Repeat the password')),
+          const CaptchaBox(),
           FilledButton(onPressed: busy ? null : _verify, child: Text(t('اکاؤنٹ بنائیں', 'Create account'))),
           TextButton(onPressed: () => setState(() => sent = false), child: Text(t('معلومات بدلیں', 'Edit details'))),
         ] else if (sent) ...[
@@ -535,6 +527,15 @@ class AccountCard extends StatelessWidget {
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPersonPage())),
             ),
           const AppLockTile(),
+          if (serverMode && !Store.I.isGoogleUser)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.password),
+              title: Text(Store.I.usesOldPin
+                  ? t('PIN کی جگہ مضبوط پاس ورڈ بنائیں', 'Change your PIN to a strong password')
+                  : t('پاس ورڈ بدلیں', 'Change password')),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordPage())),
+            ),
           if (serverMode) ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -678,3 +679,88 @@ String licenceHint() => switch (activeCountry.code) {
       'IN' => 'D/1234/2015',
       _ => '',
     };
+
+
+/// Password box with show / hide.
+class PasswordField extends StatefulWidget {
+  const PasswordField({super.key, required this.controller, required this.label});
+  final TextEditingController controller;
+  final String label;
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool hide = true;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: TextField(
+          controller: widget.controller,
+          obscureText: hide,
+          maxLength: 72,
+          autocorrect: false,
+          enableSuggestions: false,
+          keyboardType: TextInputType.visiblePassword,
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            labelText: widget.label,
+            counterText: '',
+            suffixIcon: IconButton(icon: Icon(hide ? Icons.visibility : Icons.visibility_off), onPressed: () => setState(() => hide = !hide)),
+          ),
+        ),
+      );
+}
+
+/// Set a strong password in place of the old 6 digit PIN (or change the password).
+class ChangePasswordPage extends StatefulWidget {
+  const ChangePasswordPage({super.key, this.fromPin = false});
+  final bool fromPin;
+  @override
+  State<ChangePasswordPage> createState() => _ChangePasswordPageState();
+}
+
+class _ChangePasswordPageState extends State<ChangePasswordPage> {
+  final p1 = TextEditingController(), p2 = TextEditingController();
+  bool busy = false;
+
+  Future<void> _save() async {
+    if (p1.text.trim() != p2.text.trim()) return toast(context, t('دونوں پاس ورڈ ایک جیسے نہیں', 'The two passwords do not match'));
+    setState(() => busy = true);
+    try {
+      await Store.I.changePassword(p1.text);
+      if (!mounted) return;
+      toast(context, t('پاس ورڈ بن گیا۔ آئندہ اسی سے لاگ ان کریں۔', 'Password set. Use it to sign in from now on.'));
+      Navigator.pop(context);
+    } on AuthError catch (e) {
+      if (mounted) toast(context, t(e.ur, e.en));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('مضبوط پاس ورڈ', 'Strong password'))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          if (widget.fromPin)
+            Card(
+              color: Colors.amber.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(t(
+                    'آپ کا اکاؤنٹ ابھی 6 ہندسوں کے PIN پر ہے جو کمزور ہے۔ اپنی حفاظت کے لیے ابھی مضبوط پاس ورڈ بنا لیں۔ آپ کا سارا ڈیٹا ویسے ہی رہے گا۔',
+                    'Your account still uses a 6 digit PIN, which is weak. Set a strong password now for your safety. All your data stays as it is.')),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(t('کم از کم 8 حروف، جن میں انگریزی حروف اور ہندسے دونوں ہوں۔', 'At least 8 characters, with both letters and numbers.'),
+              style: TextStyle(color: Colors.grey.shade700)),
+          const SizedBox(height: 8),
+          PasswordField(controller: p1, label: t('نیا پاس ورڈ', 'New password')),
+          PasswordField(controller: p2, label: t('پاس ورڈ دوبارہ لکھیں', 'Repeat the password')),
+          FilledButton(onPressed: busy ? null : _save, child: Text(t('محفوظ کریں', 'Save'))),
+          if (widget.fromPin) TextButton(onPressed: () => Navigator.pop(context), child: Text(t('بعد میں', 'Later'))),
+        ]),
+      );
+}

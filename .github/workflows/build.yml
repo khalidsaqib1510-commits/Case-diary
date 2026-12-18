@@ -15,6 +15,8 @@ permissions:
 env:
   SUPABASE_URL: https://lrcsfrynwmrbnaxanmdq.supabase.co
   SUPABASE_ANON_KEY: sb_publishable_oFjLvTx4KUffDM2xetpOTA_AJ8Ox3Ec
+  # Cloudflare Turnstile site key (public); empty = no captcha in the app
+  TURNSTILE_SITE_KEY: ""
 
 jobs:
   android:
@@ -48,7 +50,7 @@ jobs:
           if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::warning::KEYSTORE_PASSWORD secret is not set: this APK is signed with a temporary debug key"; fi
       - env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+        run: flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY --dart-define=TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY
       - uses: actions/upload-artifact@v4
         with:
           name: case-diary-apk
@@ -79,7 +81,7 @@ jobs:
           channel: stable
           flutter-version: 3.50.3
       - run: flutter pub get
-      - run: flutter build web --release --base-href /Case-diary/ --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
+      - run: flutter build web --release --base-href /Case-diary/ --dart-define=BUILD=${{ github.run_number }} --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY --dart-define=TURNSTILE_SITE_KEY=$TURNSTILE_SITE_KEY
       - name: Lawyer web pages for Google, Facebook and WhatsApp
         run: python3 tool/lawyer_pages.py build/web
       - uses: actions/upload-pages-artifact@v4
