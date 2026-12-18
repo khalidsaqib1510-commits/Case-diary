@@ -5,6 +5,7 @@ import 'bar.dart';
 import 'court.dart';
 import 'clerk.dart';
 import 'common.dart';
+import 'countries.dart';
 import 'demo.dart';
 import 'identity.dart';
 import 'community.dart';
@@ -559,7 +560,8 @@ class _BroadcastPageState extends State<BroadcastPage> {
   bool app = true, sms = false, call = false, busy = false;
   late Future<List<Map<String, dynamic>>> past = Store.I.listBroadcasts();
 
-  Map<String, dynamic> get audience => {'to': to, 'value': value.text.trim(), 'ids': picked.toList()};
+  Map<String, dynamic> get audience =>
+      {'to': to, 'value': to == 'country' ? Store.I.country : value.text.trim(), 'ids': picked.toList()};
 
   static const audiences = {
     'all': ['سب', 'Everyone'],
@@ -568,6 +570,8 @@ class _BroadcastPageState extends State<BroadcastPage> {
     'city': ['کسی شہر کے لوگ', 'People in a city'],
     'court': ['کسی عدالت کے وکلاء اور کلائنٹس', 'Lawyers and clients of a court'],
     'users': ['خاص افراد', 'Chosen people'],
+    'country': ['پورا ملک (جیسے ملک بھر میں چھٹی)', 'Whole country (e.g. nationwide holiday)'],
+    'province': ['ایک صوبہ (جیسے صوبے میں چھٹی)', 'One province (e.g. provincial holiday)'],
   };
 
   Future<void> send() async {
@@ -620,6 +624,21 @@ class _BroadcastPageState extends State<BroadcastPage> {
               controller: value,
               decoration: InputDecoration(
                   labelText: to == 'city' ? t('شہر کا نام', 'City') : t('عدالت یا ضلع کا نام', 'Court or district name'))),
+        ],
+        if (to == 'country') ...[
+          const SizedBox(height: 8),
+          Text(t('ملک: ${countryName(activeCountry)}۔ دوسرے ملک کے لیے پہلے اپنی سیٹنگ میں ملک بدلیں۔',
+              'Country: ${countryName(activeCountry)}. For another country, change your country in settings first.'),
+              style: TextStyle(color: Colors.grey.shade700)),
+        ],
+        if (to == 'province') ...[
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: activeCountry.provinces.containsKey(value.text) ? value.text : null,
+            decoration: InputDecoration(labelText: t('صوبہ', 'Province')),
+            items: [for (final p in activeCountry.provinces.keys) DropdownMenuItem(value: p, child: Text(p))],
+            onChanged: (v) => setState(() => value.text = v ?? ''),
+          ),
         ],
         if (to == 'users') ...[
           const SizedBox(height: 8),
