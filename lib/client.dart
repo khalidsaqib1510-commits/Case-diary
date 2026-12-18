@@ -315,6 +315,7 @@ class _FollowFormState extends State<FollowForm> {
   late final notes = TextEditingController(text: e?.notes ?? '');
   late String next = e?.next ?? '';
   List<Map<String, dynamic>> appCourts = [];
+  List<Map<String, dynamic>> official = [];
   String tehsil = '';
   final papers = <Uint8List>[];
   bool busy = false;
@@ -332,10 +333,24 @@ class _FollowFormState extends State<FollowForm> {
         });
       }).catchError((_) {});
       Store.I.allBars().then((_) => mounted ? setState(() {}) : null).catchError((_) => null);
+      Store.I.officialCourts().then((r) => mounted ? setState(() => official = r) : null).catchError((_) => null);
     }
   }
 
-  String get courtType => courtPick.startsWith('type:') ? courtPick.substring(5) : (courtPick.startsWith('app:') ? 'dist' : 'oth');
+  String get courtType => courtPick.startsWith('type:')
+      ? courtPick.substring(5)
+      : (courtPick.startsWith('app:') || courtPick.startsWith('off:') ? 'dist' : 'oth');
+
+  /// Official courts (Punjab case management list) of the chosen district: (sitting in the tehsil, the rest)
+  (List<Map<String, dynamic>>, List<Map<String, dynamic>>) officialHere() {
+    final d = district.text.trim().toLowerCase();
+    if (d.isEmpty) return (<Map<String, dynamic>>[], <Map<String, dynamic>>[]);
+    final all = official.where((c) => '${c['district']}'.toLowerCase() == d).toList();
+    if (tehsil.isEmpty) return (<Map<String, dynamic>>[], all);
+    final te = tehsil.toLowerCase().replaceAll(' ', '');
+    bool at(Map<String, dynamic> c) => '${c['station']}'.toLowerCase().replaceAll(' ', '').contains(te);
+    return (all.where(at).toList(), all.where((c) => !at(c)).toList());
+  }
   String get courtId => courtPick.startsWith('app:') ? courtPick.substring(4) : '';
 
   /// Districts / cities known from the bar list and the courts on the app, for the chosen province.
@@ -375,7 +390,11 @@ class _FollowFormState extends State<FollowForm> {
       caseNo: caseNo,
       caseYear: year.text.trim(),
       title: ttl,
-      courtName: courtNameC.text.trim().isNotEmpty ? courtNameC.text.trim() : (picked == null ? '' : courtLabel(picked)),
+      courtName: courtNameC.text.trim().isNotEmpty
+          ? courtNameC.text.trim()
+          : courtPick.startsWith('off:')
+              ? '${official.where((c) => c['id'] == courtPick.substring(4)).firstOrNull?['label'] ?? ''}'
+              : (picked == null ? '' : courtLabel(picked)),
       district: district.text.trim(),
       courtId: courtId,
       lawyerName: lawyerName.text,
@@ -458,8 +477,16 @@ class _FollowFormState extends State<FollowForm> {
     }
     DropdownMenuItem<String> head(String s) => DropdownMenuItem(
         value: 'head:$s', enabled: false, child: Text(s, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.blueGrey)));
+    final (offHere, offRest) = officialHere();
+    DropdownMenuItem<String> offItem(Map<String, dynamic> c) =>
+        DropdownMenuItem(value: 'off:${c['id']}', child: Text('${c['label']}', overflow: TextOverflow.ellipsis));
     final courtItems = <DropdownMenuItem<String>>[
       DropdownMenuItem(value: '', child: Text(dk)),
+      if (offHere.isNotEmpty) head(t('$tehsil کی عدالتیں (سرکاری فہرست، جج کے ساتھ)', 'Courts at $tehsil (official list, with judge)')),
+      for (final c in offHere) offItem(c),
+      if (offRest.isNotEmpty) head(t('ضلع کی عدالتیں (سرکاری فہرست، جج کے ساتھ)', 'Courts of the district (official list, with judge)')),
+      for (final c in offRest) offItem(c),
+      if (offHere.isNotEmpty || offRest.isNotEmpty) head(t('ایپ کی عدالتوں کی فہرست', "App's court list")),
       if (here.isNotEmpty && tehsil.isNotEmpty) head(t('$tehsil میں بیٹھنے والی عدالتیں', 'Courts sitting in $tehsil')),
       for (final c in here) appItem(c),
       if (rest.isNotEmpty) head(t('ضلع کی عدالتیں (ضلعی ہیڈکوارٹر)', 'District courts (district headquarters)')),
@@ -556,7 +583,7 @@ class _FollowFormState extends State<FollowForm> {
           const SizedBox(height: 12),
         ],
         DropdownButtonFormField<String>(
-          key: ValueKey('court-${district.text}-$tehsil-${here.length}-${rest.length}'),
+          key: ValueKey('court-${district.text}-$tehsil-${here.length}-${rest.length}-${offHere.length}-${offRest.length}'),
           initialValue: courtPick,
           isExpanded: true,
           decoration: InputDecoration(labelText: t('عدالت', 'Court')),

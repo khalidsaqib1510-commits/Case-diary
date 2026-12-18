@@ -473,6 +473,44 @@ class Store extends ChangeNotifier {
     return _rosters!;
   }
 
+  List<Map<String, dynamic>>? _official;
+
+  /// Official court lists (Punjab case management site), read by the team's phone; active courts of this country.
+  Future<List<Map<String, dynamic>>> officialCourts({bool force = false}) async {
+    if (_official != null && !force) return _official!;
+    final out = <Map<String, dynamic>>[];
+    try {
+      for (var from = 0;; from += 1000) {
+        final page = List<Map<String, dynamic>>.from(await _db
+            .from('official_courts')
+            .select('id, district, label, judge, designation, station, kind, ext_id, fetched_at')
+            .eq('country', country)
+            .eq('active', true)
+            .order('district')
+            .order('label')
+            .range(from, from + 999));
+        out.addAll(page);
+        if (page.length < 1000) break;
+      }
+    } catch (_) {}
+    return _official = out;
+  }
+
+  Future<int> officialCourtsSave(String source, String sourceDistrict, List<Map<String, dynamic>> rows) async =>
+      (await _db.rpc('official_courts_save', params: {'p_source': source, 'p_source_district': sourceDistrict, 'p_rows': rows}) as num)
+          .toInt();
+
+  Future<List<Map<String, dynamic>>> officialCourtChanges() async {
+    try {
+      return List<Map<String, dynamic>>.from(
+          await _db.from('official_court_changes').select().eq('seen', false).order('at', ascending: false).limit(300));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> officialCourtChangeSeen(String id) => _db.from('official_court_changes').update({'seen': true}).eq('id', id);
+
   Future<void> saveRoster(String province, String district, String kind, List<String> names, String source) =>
       _db.rpc('roster_save', params: {'p_province': province, 'p_district': district, 'p_kind': kind, 'p_names': names, 'p_source': source});
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -31,6 +32,39 @@ const _parentDistrict = <String, String>{
   'Taunsa': 'Dera Ghazi Khan',
   'Wazirabad': 'Gujranwala',
 };
+
+
+/// District names on the Punjab case management site that differ from the app's.
+const _dsjNames = <String, String>{
+  'D.G.Khan': 'Dera Ghazi Khan',
+  'M.B.Din': 'Mandi Bahauddin',
+  'R.Y.Khan': 'Rahim Yar Khan',
+  'T.T.Singh': 'Toba Tek Singh',
+};
+
+/// Kind from the short designation on the case management list ("AD&SJ", "SCJ", "CJ", "Judge Family Court"...).
+String _kindOfShort(String designation) {
+  final d = designation.toLowerCase().replaceAll(' ', '');
+  if (d.contains('family')) return 'family';
+  if (d.contains('atc') || d.contains('anti-terror') || d.contains('antiterror')) return 'atc';
+  if (d.contains('banking')) return 'banking';
+  if (d.contains('consumer')) return 'consumer';
+  if (d.contains('anti-corruption') || d.contains('anticorruption') || d.contains('special judge')) return 'anticorruption';
+  if (d.contains('ad&sj') || d.contains('adsj') || d.contains('additional')) return 'addl_sessions';
+  if (d.contains('d&sj') || d.contains('dsj') || d.contains('sessions')) return 'sessions';
+  if (d.contains('scj') || d.contains('senior')) return 'scj_civil';
+  if (d.contains('cj') || d.contains('civil') || d.contains('jm') || d.contains('magistrate')) return 'civil';
+  return 'other';
+}
+
+/// "Mr. Imran Shahbaz, AD&SJ, D.G. Khan" -> (judge, designation, station)
+(String, String, String) _splitLabel(String label) {
+  final parts = label.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+  if (parts.isEmpty) return ('', '', '');
+  if (parts.length == 1) return (parts[0], '', '');
+  if (parts.length == 2) return (parts[0], parts[1], '');
+  return (parts[0], parts[1], parts.sublist(2).join(', '));
+}
 
 List<String> _hosts(String district) {
   final slug = district.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
@@ -154,6 +188,80 @@ class _RosterImportPageState extends State<RosterImportPage> {
         : '✓ $district: ${t('اپنی سائٹ ابھی نہیں، $via کی فہرست لی ($n جج)', 'no own site yet, used the $via list ($n judges)')}');
     return true;
   }
+
+
+  /// Reads every district's court list from the Punjab case management site (judge, designation, station per court;
+  /// this list needs no captcha) and saves it on the server. Judges changed since the last reading show as transfers.
+  Future<void> _readDsj() async {
+    setState(() => running = true);
+    try {
+      const base = 'https://dsj.punjab.gov.pk/';
+      final home = await _get(base);
+      if (home == null) {
+        _say('✗ ${t('Case Management سائٹ نہیں کھلی', 'Case management site did not open')}');
+        return;
+      }
+      final sel = RegExp(r'<select[^>]*id="district_id"[^>]*>(.*?)</select>', dotAll: true).firstMatch(home)?.group(1) ?? '';
+      final dists = [
+        for (final m in RegExp(r'''<option value="(\d+)"[^>]*>([^<]+)</option>''').allMatches(sel)) (m.group(1)!, _text(m.group(2)!))
+      ];
+      if (dists.isEmpty) {
+        _say('✗ ${t('اضلاع کی فہرست نہیں ملی', 'District list not found')}');
+        return;
+      }
+      var total = 0;
+      for (final (id, raw) in dists) {
+        if (!mounted) return;
+        final name = _dsjNames[raw] ?? raw;
+        String? body;
+        try {
+          final r = await http.get(Uri.parse('${base}getjudges/$id/0'), headers: {
+            'User-Agent': 'Mozilla/5.0',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Accept': 'application/json',
+            'Referer': base,
+          }).timeout(const Duration(seconds: 25));
+          if (r.statusCode == 200) body = r.body;
+        } catch (_) {}
+        List list;
+        try {
+          list = body == null ? const [] : (jsonDecode(body) as List);
+        } catch (_) {
+          list = const [];
+        }
+        if (list.isEmpty) {
+          _say('✗ $name: ${t('فہرست نہیں ملی', 'no list')}');
+          continue;
+        }
+        final rows = <Map<String, dynamic>>[];
+        for (final x in list) {
+          if (x is! Map) continue;
+          final label = '${x['j_name_eng'] ?? ''}'.trim();
+          final ext = '${x['court_id'] ?? ''}'.trim();
+          if (label.isEmpty || ext.isEmpty) continue;
+          final (judge, des, station) = _splitLabel(label);
+          // a court posted at one of the new districts is filed under that district
+          var district = name;
+          for (final e in _parentDistrict.entries) {
+            if (e.value == name && station.toLowerCase().replaceAll(' ', '').contains(e.key.toLowerCase().replaceAll(' ', ''))) district = e.key;
+          }
+          rows.add({'ext_id': ext, 'label': label, 'judge': judge, 'designation': des, 'station': station, 'kind': _kindOfShort(des), 'district': district});
+        }
+        final n = await Store.I.officialCourtsSave('dsj', raw, rows);
+        total += n;
+        _say('✓ $name: $n ${t('عدالتیں', 'courts')}');
+      }
+      await Store.I.officialCourts(force: true);
+      _say('✓ ${t('کل', 'Total')} $total ${t('عدالتیں محفوظ', 'courts saved')}');
+      changes = Store.I.officialCourtChanges();
+    } catch (e) {
+      _say('✗ $e');
+    } finally {
+      if (mounted) setState(() => running = false);
+    }
+  }
+
+  late Future<List<Map<String, dynamic>>> changes = Store.I.officialCourtChanges();
 
   Future<void> _run(List<String> districts) async {
     setState(() {
@@ -304,6 +412,49 @@ class _RosterImportPageState extends State<RosterImportPage> {
               icon: running ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.download),
               label: Text(running ? t('پڑھ رہا ہے...', 'Reading...') : t('پنجاب کی تمام فہرستیں پڑھیں', 'Read all Punjab lists')),
             ),
+          if (!kIsWeb) ...[
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: running ? null : _readDsj,
+              icon: const Icon(Icons.gavel),
+              label: Text(t('پنجاب کیس مینجمنٹ سے تمام عدالتیں اور جج پڑھیں', 'Read all courts and judges from Punjab case management')),
+            ),
+            Text(
+                t('ہر ضلع کی ہر عدالت جج، عہدے اور جگہ کے ساتھ آ جائے گی، اور کیس ایڈ کرتے وقت لوگ اسی فہرست سے عدالت چنیں گے۔ روز یا ہفتے میں ایک بار دبائیں، جج بدلے ہوں تو نیچے تبادلوں میں آ جائیں گے۔',
+                    'Every court of every district comes with judge, designation and place, and people pick their court from this list when adding a case. Press it daily or weekly; changed judges show below as transfers.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: changes,
+              builder: (context, snap) {
+                final list = snap.data ?? const [];
+                if (list.isEmpty) return const SizedBox.shrink();
+                return Card(
+                  color: Colors.amber.shade50,
+                  child: ExpansionTile(
+                    initiallyExpanded: true,
+                    leading: const Icon(Icons.swap_horiz),
+                    title: Text(t('جج بدلے (تبادلے): ${list.length}', 'Judges changed (transfers): ${list.length}')),
+                    children: [
+                      for (final c in list)
+                        ListTile(
+                          dense: true,
+                          title: Text('${c['new_label']}'),
+                          subtitle: Text('${t('پہلے', 'Before')}: ${c['old_label']}  ·  ${c['district']}  ·  ${'${c['at']}'.split('T').first}'),
+                          trailing: IconButton(
+                            tooltip: t('دیکھ لیا', 'Seen'),
+                            icon: const Icon(Icons.check),
+                            onPressed: () async {
+                              await Store.I.officialCourtChangeSeen('${c['id']}');
+                              setState(() => changes = Store.I.officialCourtChanges());
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ],
           if (!kIsWeb) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
