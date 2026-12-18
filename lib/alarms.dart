@@ -74,7 +74,7 @@ Map<String, List<String>> _hearings() {
       if (c != null) {
         if (!c.closed) add(c.next, c.title.isEmpty ? c.caseNo : c.title);
       } else {
-        add(f.next, f.title.isEmpty ? '${f.caseNo}/${f.caseYear}' : f.title);
+        add(f.next, f.title.isEmpty ? '${f.shownNo}/${f.caseYear}' : f.title);
       }
     }
   }

@@ -289,7 +289,18 @@ class _SignupScreenState extends State<SignupScreen> {
         field(city, t('شہر', 'City'), hint: t('مثلاً لاہور', 'e.g. Lahore')),
         if (widget.role == Role.client) field(profession, t('پیشہ', 'Profession'), hint: t('مثلاً کاروبار، ملازمت، زمیندار', 'e.g. business, job, farmer')),
         if (widget.role == Role.lawyer) ...[
-          field(license, t('بار لائسنس نمبر', 'Bar licence number')),
+          field(license, t('بار کونسل لائسنس / انرولمنٹ نمبر', 'Bar Council licence / enrolment number'), hint: licenceHint()),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+                activeCountry.code == 'PK'
+                    ? t('آپ کے صوبائی بار کونسل (یا اسلام آباد بار کونسل) کے لائسنس کارڈ پر لکھا نمبر۔ ہائی کورٹ یا سپریم کورٹ کا لائسنس ہو تو وہ نمبر بھی لکھ سکتے ہیں۔',
+                        'The number on your provincial Bar Council (or Islamabad Bar Council) licence card. A High Court or Supreme Court licence number is fine too.')
+                    : activeCountry.code == 'IN'
+                        ? t('ریاستی بار کونسل کا انرولمنٹ نمبر، جیسے D/1234/2015۔', 'Your State Bar Council enrolment number, e.g. D/1234/2015.')
+                        : t('آپ کے ملک کی بار کونسل یا لا سوسائٹی کا لائسنس / رجسٹریشن نمبر۔', 'Your licence / registration number from your country\'s Bar Council or Law Society.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ),
           if (!serverMode)
             field(council, t('بار کونسل / بار ایسوسی ایشن', 'Bar council / association'), hint: t('مثلاً پنجاب بار کونسل', 'e.g. Punjab Bar Council'))
           else
@@ -415,7 +426,7 @@ class AccountCard extends StatelessWidget {
           Text(me.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           Text('${t('موبائل', 'Mobile')} ${me.phone}'),
           Text('${t(activeCountry.idUr, activeCountry.idEn)} ${showCnic(me.cnic)}'),
-          if (me.role == Role.lawyer) Text('${t('بار لائسنس', 'Bar licence')} ${me.license}'),
+          if (me.role == Role.lawyer) Text('${t('بار کونسل لائسنس', 'Bar Council licence')} ${me.license}'),
           Text('${t('ایپ ورژن', 'App version')} build-${appBuild.isEmpty ? '?' : appBuild}', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 8),
           if (serverMode) const CountryTile(),
@@ -564,3 +575,9 @@ class GoogleFinishScreen extends StatelessWidget {
     );
   }
 }
+
+String licenceHint() => switch (activeCountry.code) {
+      'PK' => 'PBC/12345',
+      'IN' => 'D/1234/2015',
+      _ => '',
+    };

@@ -427,7 +427,7 @@ class _ShareRequestsState extends State<ShareRequests> {
               Card(
                 child: ListTile(
                   title: Text('${w['client_name']}  ·  ${w['client_phone']}'),
-                  subtitle: Text('${w['title'] ?? ''}\n${courtName(w['court_type'] ?? '')} ${w['court_name'] ?? ''}  ·  ${w['case_no']}/${w['case_year']}'),
+                  subtitle: Text('${w['title'] ?? ''}\n${courtName(w['court_type'] ?? '')} ${w['court_name'] ?? ''}  ·  ${'${w['case_no']}'.startsWith('?') ? '' : w['case_no']}/${w['case_year']}'),
                   isThreeLine: true,
                   trailing: FilledButton(onPressed: () => adopt(w), child: Text(t('شامل کریں', 'Add'))),
                 ),

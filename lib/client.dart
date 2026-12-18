@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
@@ -5,6 +7,7 @@ import 'common.dart';
 import 'community.dart';
 import 'court.dart';
 import 'lawyer.dart';
+import 'local_files.dart';
 import 'messages.dart';
 import 'models.dart';
 import 'scan.dart';
@@ -75,7 +78,7 @@ class _FollowCard extends StatelessWidget {
     if (c != null) return CaseCard(c, full: true, onTap: () => openCase(context, c));
     final exists = Store.I.caseExists(f);
     final court = Store.I.courtDates[f.id];
-    final head = f.title.isNotEmpty ? f.title : '${courtName(f.courtType)}  ·  ${f.caseNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}';
+    final head = f.title.isNotEmpty ? f.title : '${courtName(f.courtType)}  ·  ${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}';
     return Card(
       child: InkWell(
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnCasePage(followId: f.id))),
@@ -87,7 +90,7 @@ class _FollowCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(child: Text(head, style: const TextStyle(fontWeight: FontWeight.bold))),
             ]),
-            if (f.title.isNotEmpty) Text('${courtName(f.courtType)} ${f.courtName}  ·  ${f.caseNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}'),
+            if (f.title.isNotEmpty) Text('${courtName(f.courtType)} ${f.courtName}  ·  ${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}'),
             if (f.next.isNotEmpty)
               Text('${t('اگلی پیشی', 'Next hearing')}: ${dayName(f.next)} ${showDate(f.next)}', style: const TextStyle(color: brand)),
             if (court != null)
@@ -115,8 +118,8 @@ class OwnCasePage extends StatelessWidget {
   final String followId;
 
   String _invite(Follow f) => t(
-      'السلام علیکم ${f.lawyerName}، میں اپنے مقدمہ ${f.caseNo}/${f.caseYear} کی پیشیاں "کیس ڈائری" ایپ میں دیکھتا ہوں۔ آپ بھی یہ مفت ایپ استعمال کریں، آپ کے درج کرتے ہی مقدمہ میرے اکاؤنٹ سے جڑ جائے گا: $webBase',
-      'Hello ${f.lawyerName}, I follow my case ${f.caseNo}/${f.caseYear} in the "Case Diary" app. Please use this free app too; when you enter the case it links to my account: $webBase');
+      'السلام علیکم ${f.lawyerName}، میں اپنے مقدمہ ${f.shownNo}/${f.caseYear} کی پیشیاں "کیس ڈائری" ایپ میں دیکھتا ہوں۔ آپ بھی یہ مفت ایپ استعمال کریں، آپ کے درج کرتے ہی مقدمہ میرے اکاؤنٹ سے جڑ جائے گا: $webBase',
+      'Hello ${f.lawyerName}, I follow my case ${f.shownNo}/${f.caseYear} in the "Case Diary" app. Please use this free app too; when you enter the case it links to my account: $webBase');
 
   @override
   Widget build(BuildContext context) {
@@ -167,8 +170,10 @@ class OwnCasePage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  row(t('کیس نمبر', 'Case No.'), '${f.caseNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}'),
+                  row(t('کیس نمبر', 'Case No.'), '${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}'),
                   row(t('عدالت', 'Court'), '${courtName(f.courtType)} ${f.courtName} ${f.district}'),
+                  row(t('قسم', 'Type'), f.caseKind.isEmpty ? '' : fieldName(f.caseKind)),
+                  row(t('صوبہ', 'Province'), provinces[f.province]?[Store.I.en ? 1 : 0] ?? ''),
                   row(t('وکیل', 'Lawyer'), '${f.lawyerName} ${f.lawyerPhone}'),
                   row(t('مرحلہ', 'Stage'), f.stage),
                   row(t('اگلی پیشی', 'Next hearing'), f.next.isEmpty ? '' : '${dayName(f.next)} ${showDate(f.next)}'),
@@ -199,6 +204,15 @@ class OwnCasePage extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
+            if (LocalFiles.supported) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: Text(t('عدالتی کاغذات اور تصویریں (آپ کے موبائل میں)', 'Court papers and photos (on your phone)'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+              ),
+              CaseFiles(caseId: f.id),
+              const SizedBox(height: 8),
+            ],
             FilledButton.tonalIcon(
               onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => _OwnHearingForm(f: f))),
               icon: const Icon(Icons.edit_note),
@@ -283,8 +297,12 @@ class FollowForm extends StatefulWidget {
 
 class _FollowFormState extends State<FollowForm> {
   late final Follow? e = widget.existing;
-  late String court = e?.courtType ?? 'dist';
-  late final no = TextEditingController(text: e?.caseNo ?? '');
+  late String courtPick = e == null
+      ? ''
+      : (e!.courtId.isNotEmpty ? 'app:${e!.courtId}' : (e!.courtType.isEmpty ? '' : 'type:${e!.courtType}'));
+  late String province = e?.province ?? '';
+  late String kind = e?.caseKind ?? '';
+  late final no = TextEditingController(text: e?.shownNo ?? '');
   late final year = TextEditingController(text: e?.caseYear ?? '');
   late final title = TextEditingController(text: e?.title ?? '');
   late final courtNameC = TextEditingController(text: e?.courtName ?? '');
@@ -293,8 +311,8 @@ class _FollowFormState extends State<FollowForm> {
   late final lawyerPhone = TextEditingController(text: e?.lawyerPhone ?? '');
   late final notes = TextEditingController(text: e?.notes ?? '');
   late String next = e?.next ?? '';
-  late String courtId = e?.courtId ?? '';
   List<Map<String, dynamic>> appCourts = [];
+  final papers = <Uint8List>[];
   bool busy = false;
 
   @override
@@ -304,43 +322,108 @@ class _FollowFormState extends State<FollowForm> {
       Store.I.listCourts().then((r) {
         if (mounted) setState(() => appCourts = r);
       }).catchError((_) {});
+      Store.I.allBars().then((_) => mounted ? setState(() {}) : null).catchError((_) => null);
     }
   }
 
-  Follow _details() => Follow(
-        id: e?.id ?? '',
-        clientId: e?.clientId ?? '',
-        courtType: court,
-        caseNo: no.text,
-        caseYear: year.text,
-        title: title.text,
-        courtName: courtNameC.text,
-        district: district.text,
-        courtId: courtId,
-        lawyerName: lawyerName.text,
-        lawyerPhone: lawyerPhone.text,
-        next: next,
-        stage: e?.stage ?? '',
-        notes: notes.text,
-        history: e?.history,
-      );
+  String get courtType => courtPick.startsWith('type:') ? courtPick.substring(5) : (courtPick.startsWith('app:') ? 'dist' : 'oth');
+  String get courtId => courtPick.startsWith('app:') ? courtPick.substring(4) : '';
+
+  /// Districts / cities known from the bar list and the courts on the app, for the chosen province.
+  List<String> districts() {
+    final provEn = (provinces[province]?[1] ?? '').toLowerCase();
+    final out = <String>{};
+    for (final b in Store.I.barsOf()) {
+      final d = '${b['district'] ?? ''}'.trim();
+      if (d.isEmpty) continue;
+      if (provEn.isNotEmpty && '${b['province'] ?? ''}'.toLowerCase() != provEn) continue;
+      out.add(d);
+    }
+    for (final c in appCourts) {
+      final d = '${c['district'] ?? ''}'.trim();
+      if (d.isNotEmpty) out.add(d);
+    }
+    return out.toList()..sort();
+  }
+
+  List<Map<String, dynamic>> courtsHere() {
+    final d = district.text.trim().toLowerCase();
+    if (d.isEmpty) return appCourts;
+    return appCourts.where((c) => '${c['district'] ?? ''}'.toLowerCase().contains(d)).toList();
+  }
+
+  Follow _details(String caseNo) {
+    final ttl = title.text.trim().isNotEmpty
+        ? title.text.trim()
+        : (kind.isNotEmpty ? '${fieldName(kind)} ${t('مقدمہ', 'case')}' : t('میرا مقدمہ', 'My case'));
+    final picked = appCourts.where((c) => c['id'] == courtId).firstOrNull;
+    return Follow(
+      id: e?.id ?? '',
+      clientId: e?.clientId ?? '',
+      courtType: courtType,
+      caseNo: caseNo,
+      caseYear: year.text.trim(),
+      title: ttl,
+      courtName: courtNameC.text.trim().isNotEmpty ? courtNameC.text.trim() : '${picked?['name'] ?? ''}',
+      district: district.text.trim(),
+      courtId: courtId,
+      lawyerName: lawyerName.text,
+      lawyerPhone: lawyerPhone.text,
+      next: next,
+      stage: e?.stage ?? '',
+      notes: notes.text,
+      caseKind: kind,
+      province: province,
+      history: e?.history,
+    );
+  }
+
+  Future<void> addPaper(ImageSource src) async {
+    try {
+      final x = await ImagePicker().pickImage(source: src, imageQuality: 70, maxWidth: 2000);
+      if (x == null) return;
+      final b = await x.readAsBytes();
+      setState(() => papers.add(b));
+    } catch (err) {
+      if (mounted) toast(context, '$err');
+    }
+  }
 
   Future<void> _save() async {
+    if (e == null &&
+        title.text.trim().isEmpty && no.text.trim().isEmpty && papers.isEmpty && district.text.trim().isEmpty &&
+        lawyerPhone.text.trim().isEmpty && courtPick.isEmpty) {
+      return toast(context, t('کم از کم ایک چیز لکھیں یا عدالتی کاغذ کی تصویر لیں', 'Fill in at least one thing, or take a photo of a court paper'));
+    }
     setState(() => busy = true);
     try {
       if (e == null) {
-        await Store.I.follow(court, no.text, year.text, details: _details());
+        final caseNo = no.text.trim().isEmpty ? '?${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}' : no.text.trim();
+        await Store.I.follow(courtType, caseNo, year.text, details: _details(caseNo));
+        if (papers.isNotEmpty && LocalFiles.supported) {
+          final f = Store.I.myFollows().where((x) => x.caseNo == caseNo && x.courtType == courtType).firstOrNull;
+          if (f != null) {
+            var i = 1;
+            for (final b in papers) {
+              await LocalFiles.I.add(f.id, b, '${t('عدالتی کاغذ', 'Court paper')} $i', 'jpg', kind: 'photo');
+              i++;
+            }
+          }
+        }
       } else {
-        final d = _details();
+        final d = _details(e!.caseNo);
         e!
           ..title = d.title
+          ..courtType = d.courtType
           ..courtName = d.courtName
           ..district = d.district
           ..courtId = d.courtId
           ..lawyerName = d.lawyerName
           ..lawyerPhone = d.lawyerPhone
           ..next = d.next
-          ..notes = d.notes;
+          ..notes = d.notes
+          ..caseKind = d.caseKind
+          ..province = d.province;
         await Store.I.saveFollowDetails(e!);
       }
       if (mounted) Navigator.pop(context);
@@ -353,52 +436,126 @@ class _FollowFormState extends State<FollowForm> {
 
   @override
   Widget build(BuildContext context) {
-    final picked = appCourts.where((c) => c['id'] == courtId).firstOrNull;
+    final dk = t('معلوم نہیں', "Don't know");
+    final here = courtsHere();
+    final courtItems = <DropdownMenuItem<String>>[
+      DropdownMenuItem(value: '', child: Text(dk)),
+      for (final c in here)
+        DropdownMenuItem(value: 'app:${c['id']}', child: Text('${c['name']} · ${c['district']}', overflow: TextOverflow.ellipsis)),
+      for (final k in courts) DropdownMenuItem(value: 'type:${k.key}', child: Text(Store.I.en ? k.en : k.ur, overflow: TextOverflow.ellipsis)),
+    ];
+    if (!courtItems.any((i) => i.value == courtPick)) courtPick = '';
+    Widget hint(String s) => Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 10), child: Text(s, style: TextStyle(color: Colors.grey.shade700, fontSize: 12)));
     return Scaffold(
       appBar: AppBar(title: Text(e == null ? t('مقدمہ شامل کریں', 'Add case') : t('مقدمے کی تفصیل', 'Case details'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        if (e == null) ...[
-          DropdownButtonFormField<String>(
-            initialValue: courts.any((k) => k.key == court) ? court : null,
-            isExpanded: true,
-            decoration: InputDecoration(labelText: t('عدالت کی قسم', 'Court type')),
-            items: [for (final k in courts) DropdownMenuItem(value: k.key, child: Text(Store.I.en ? k.en : k.ur))],
-            onChanged: (v) => setState(() => court = v!),
-          ),
+        Text(
+            t('جو معلوم ہو وہی لکھیں، باقی خالی چھوڑ دیں۔ عدالت کا کوئی کاغذ (سمن، تاریخ کی پرچی، حکم) ہو تو اس کی تصویر لے لیں، وکیل یا ٹیم بعد میں تفصیل مکمل کر سکتی ہے۔',
+                'Fill in only what you know and leave the rest empty. If you have any court paper (summons, date slip, order), take a photo; your lawyer or the team can complete the details later.'),
+            style: TextStyle(color: Colors.grey.shade800)),
+        const SizedBox(height: 12),
+        if (e == null && LocalFiles.supported) ...[
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                  onPressed: () => addPaper(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera),
+                  label: Text(t('کاغذ کی تصویر لیں', 'Photo of court paper'))),
+            ),
+            const SizedBox(width: 8),
+            IconButton.outlined(onPressed: () => addPaper(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined)),
+          ]),
+          if (papers.isNotEmpty)
+            SizedBox(
+              height: 72,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (var i = 0; i < papers.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Stack(children: [
+                      Image.memory(papers[i], height: 64, width: 64, fit: BoxFit.cover),
+                      Positioned(
+                        right: 0,
+                        top: 0,
+                        child: InkWell(onTap: () => setState(() => papers.removeAt(i)), child: const Icon(Icons.cancel, color: Colors.red, size: 20)),
+                      ),
+                    ]),
+                  ),
+              ]),
+            ),
           const SizedBox(height: 12),
-          TextField(controller: no, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: t('کیس نمبر', 'Case number'))),
-          const SizedBox(height: 12),
-          TextField(
-              controller: year,
-              keyboardType: TextInputType.number,
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(labelText: t('سال', 'Year'), hintText: '2026')),
-          const SizedBox(height: 8),
-          Text(
-              t('اگر آپ کا وکیل ایپ پر ہے تو اتنا کافی ہے، باقی خانے خالی چھوڑ دیں۔ اگر نہیں ہے تو نیچے اپنی تفصیل لکھیں، آپ کو اگلی تاریخ پر الارم آئے گا۔',
-                  'If your lawyer uses the app, this is enough. If not, fill in the rest and you get an alarm before the next date.'),
-              style: TextStyle(color: Colors.grey.shade700)),
-          const Divider(height: 24),
         ],
-        TextField(controller: title, decoration: InputDecoration(labelText: t('مقدمے کا عنوان (مثلاً احمد بنام سرکار)', 'Case title'))),
-        const SizedBox(height: 12),
-        TextField(controller: courtNameC, decoration: InputDecoration(labelText: t('عدالت / جج کا نام', 'Court / judge'))),
-        const SizedBox(height: 12),
-        TextField(controller: district, decoration: InputDecoration(labelText: t('ضلع / شہر', 'District / city'))),
-        if (appCourts.isNotEmpty) ...[
-          const SizedBox(height: 12),
+        if (provinces.isNotEmpty) ...[
           DropdownButtonFormField<String>(
-            initialValue: picked == null ? '' : courtId,
+            initialValue: provinces.containsKey(province) ? province : '',
             isExpanded: true,
-            decoration: InputDecoration(labelText: t('اگر عدالت ایپ پر ہے تو چنیں (اختیاری)', 'If the court uses the app, pick it (optional)')),
+            decoration: InputDecoration(labelText: t('صوبہ', 'Province / state')),
             items: [
-              DropdownMenuItem(value: '', child: Text(t('کوئی نہیں', 'None'))),
-              for (final c in appCourts) DropdownMenuItem(value: c['id'] as String, child: Text('${c['name']} · ${c['district']}')),
+              DropdownMenuItem(value: '', child: Text(dk)),
+              for (final p in provinces.entries) DropdownMenuItem(value: p.key, child: Text(Store.I.en ? p.value[1] : p.value[0])),
             ],
-            onChanged: (v) => setState(() => courtId = v ?? ''),
+            onChanged: (v) => setState(() => province = v ?? ''),
           ),
+          const SizedBox(height: 12),
         ],
+        Autocomplete<String>(
+          initialValue: TextEditingValue(text: district.text),
+          optionsBuilder: (v) {
+            final q = v.text.trim().toLowerCase();
+            final all = districts();
+            return q.isEmpty ? all.take(40) : all.where((d) => d.toLowerCase().contains(q)).take(40);
+          },
+          onSelected: (v) => setState(() => district.text = v),
+          fieldViewBuilder: (context, c, focus, done) => TextField(
+            controller: c,
+            focusNode: focus,
+            decoration: InputDecoration(labelText: t('ضلع / شہر', 'District / city'), hintText: t('لکھنا شروع کریں، فہرست آئے گی', 'Start typing to see the list')),
+            onChanged: (v) => setState(() => district.text = v),
+          ),
+        ),
         const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          key: ValueKey('court-${here.length}'),
+          initialValue: courtPick,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: t('عدالت', 'Court')),
+          items: courtItems,
+          onChanged: (v) => setState(() => courtPick = v ?? ''),
+        ),
+        hint(t('اوپر ایپ پر موجود اس ضلع کی عدالتیں ہیں، پھر عدالتوں کی عام اقسام۔', 'First the courts of this district that use the app, then the general court types.')),
+        TextField(controller: courtNameC, decoration: InputDecoration(labelText: t('جج یا عدالت کا نام (اگر معلوم ہو)', 'Judge or court name (if you know)'))),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: practiceFields.containsKey(kind) ? kind : '',
+          isExpanded: true,
+          decoration: InputDecoration(labelText: t('مقدمے کی قسم', 'Type of case')),
+          items: [
+            DropdownMenuItem(value: '', child: Text(dk)),
+            for (final k in practiceFields.keys) DropdownMenuItem(value: k, child: Text(fieldName(k))),
+          ],
+          onChanged: (v) => setState(() => kind = v ?? ''),
+        ),
+        const SizedBox(height: 12),
+        if (e == null) ...[
+          Row(children: [
+            Expanded(
+              flex: 2,
+              child: TextField(controller: no, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: t('کیس نمبر', 'Case number'))),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                  controller: year,
+                  keyboardType: TextInputType.number,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(labelText: t('سال', 'Year'))),
+            ),
+          ]),
+          hint(t('معلوم نہیں تو خالی چھوڑ دیں۔', 'Leave empty if you do not know.')),
+        ],
+        TextField(controller: title, decoration: InputDecoration(labelText: t('مقدمے کا نام (مثلاً احمد بنام سرکار)', 'Case name (e.g. Ahmed vs State)'))),
+        hint(t('پورا نام نہیں آتا تو جو یاد ہو لکھ دیں، یا خالی چھوڑ دیں۔', 'Write whatever you remember, or leave it empty.')),
         TextField(controller: lawyerName, decoration: InputDecoration(labelText: t('وکیل کا نام', "Lawyer's name"))),
         const SizedBox(height: 12),
         TextField(
@@ -406,8 +563,9 @@ class _FollowFormState extends State<FollowForm> {
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
             decoration: InputDecoration(labelText: t('وکیل کا موبائل نمبر', "Lawyer's mobile number"))),
-        const SizedBox(height: 12),
-        DateField(label: t('اگلی پیشی', 'Next hearing'), value: next, onChanged: (v) => setState(() => next = v)),
+        hint(t('وکیل کا نمبر ہو تو جب وہ ایپ پر آئے گا، ایک بٹن سے یہ مقدمہ مکمل کر کے آپ سے جوڑ سکے گا۔',
+            'With the lawyer\'s number, when they join the app they can complete this case and link it to you in one tap.')),
+        DateField(label: t('اگلی پیشی (اگر معلوم ہو)', 'Next hearing (if you know)'), value: next, onChanged: (v) => setState(() => next = v)),
         const SizedBox(height: 12),
         TextField(controller: notes, maxLines: 3, decoration: InputDecoration(labelText: t('نوٹس', 'Notes'))),
         const SizedBox(height: 16),

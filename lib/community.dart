@@ -381,8 +381,8 @@ class LawyerProfilePage extends StatelessWidget {
                       RadioListTile<String>(
                         value: f.id,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(f.title.isNotEmpty ? f.title : '${f.caseNo}/${f.caseYear}'),
-                        subtitle: Text([f.courtName, '${f.caseNo}/${f.caseYear}'].where((x) => x.trim().isNotEmpty).join('  ·  ')),
+                        title: Text(f.title.isNotEmpty ? f.title : '${f.shownNo}/${f.caseYear}'),
+                        subtitle: Text([f.courtName, '${f.shownNo}/${f.caseYear}'].where((x) => x.trim().isNotEmpty).join('  ·  ')),
                       ),
                   ]),
                 ),

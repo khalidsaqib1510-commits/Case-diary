@@ -205,6 +205,7 @@ class Store extends ChangeNotifier {
             courtId: r['court_id'] ?? '', lawyerName: r['lawyer_name'] ?? '', lawyerPhone: r['lawyer_phone'] ?? '',
             next: r['next_date'] ?? '', stage: r['stage'] ?? '', notes: r['notes'] ?? '',
             invitedAt: (r['invited_at'] ?? '').toString(),
+            caseKind: r['case_kind'] ?? '', province: r['province'] ?? '',
             history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]))
         .toList();
     await loadMyTeam();
@@ -1393,7 +1394,11 @@ class Store extends ChangeNotifier {
 
   List<Follow> myFollows() => follows.where((f) => f.clientId == currentId).toList();
 
+  bool _followKind = true; // false until phase27 has added case_kind / province
+
   Map<String, dynamic> _followDetails(Follow f) => {
+        if (_followKind) 'case_kind': f.caseKind,
+        if (_followKind) 'province': f.province,
         'title': f.title.trim(), 'court_name': f.courtName.trim(), 'district': f.district.trim(),
         'court_id': f.courtId.isEmpty ? null : f.courtId, 'lawyer_name': f.lawyerName.trim(),
         'lawyer_phone': f.lawyerPhone.trim().isEmpty ? '' : cleanPhone(f.lawyerPhone), 'next_date': f.next, 'stage': f.stage.trim(),
@@ -1405,7 +1410,13 @@ class Store extends ChangeNotifier {
   Future<void> saveFollowDetails(Follow f) async {
     if (serverMode) {
       try {
-        await _db.from('follows').update(_followDetails(f)).eq('id', f.id);
+        try {
+          await _db.from('follows').update(_followDetails(f)).eq('id', f.id);
+        } catch (e) {
+          if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
+          _followKind = false;
+          await _db.from('follows').update(_followDetails(f)).eq('id', f.id);
+        }
       } catch (e) {
         if ('$e'.contains('column') || '$e'.contains('PGRST204')) {
           throw AuthError('server پر phase13-own-cases.sql چلانا باقی ہے', 'Run phase13-own-cases.sql on the server first');
@@ -1467,7 +1478,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> follow(String courtType, String caseNo, String caseYear, {Follow? details}) async {
-    if (caseNo.trim().isEmpty) throw AuthError('کیس نمبر لکھیں', 'Enter the case number');
+    if (caseNo.trim().isEmpty) caseNo = '?${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}'; // number not known
     if (myFollows().any((f) => sameCase(f.courtType, f.caseNo, f.caseYear, courtType, caseNo, caseYear))) {
       throw AuthError('یہ مقدمہ پہلے سے آپ کی لسٹ میں ہے', 'This case is already in your list');
     }
@@ -1476,7 +1487,13 @@ class Store extends ChangeNotifier {
         final row = {'client_id': currentId, 'court_type': courtType, 'case_no': caseNo.trim(), 'case_year': caseYear.trim()};
         if (details != null) {
           try {
-            await _db.from('follows').insert({...row, ..._followDetails(details)});
+            try {
+              await _db.from('follows').insert({...row, ..._followDetails(details)});
+            } catch (e) {
+              if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
+              _followKind = false;
+              await _db.from('follows').insert({...row, ..._followDetails(details)});
+            }
             return await refresh();
           } catch (e) {
             if (!'$e'.contains('column') && !'$e'.contains('PGRST204')) rethrow;

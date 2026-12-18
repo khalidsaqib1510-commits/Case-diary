@@ -181,6 +181,7 @@ class Follow {
   String created;
   // the client's own record, for when the lawyer is not on the app
   String title, courtName, district, courtId, lawyerName, lawyerPhone, next, stage, notes, invitedAt;
+  String caseKind, province; // case type (civil, criminal, ... or '' = not known) and province / state
   List<Hearing> history;
   Follow({
     required this.id,
@@ -199,12 +200,18 @@ class Follow {
     this.stage = '',
     this.notes = '',
     this.invitedAt = '',
+    this.caseKind = '',
+    this.province = '',
     List<Hearing>? history,
   }) : history = history ?? [];
+
+  /// The case number, or '' when the client did not know it (stored as a private placeholder).
+  String get shownNo => caseNo.startsWith('?') ? '' : caseNo;
   Map<String, dynamic> toJson() => {
         'id': id, 'clientId': clientId, 'courtType': courtType, 'caseNo': caseNo, 'caseYear': caseYear, 'created': created,
         'title': title, 'courtName': courtName, 'district': district, 'courtId': courtId, 'lawyerName': lawyerName,
         'lawyerPhone': lawyerPhone, 'next': next, 'stage': stage, 'notes': notes, 'invitedAt': invitedAt,
+        'caseKind': caseKind, 'province': province,
         'history': history.map((h) => h.toJson()).toList(),
       };
   factory Follow.fromJson(Map<String, dynamic> j) => Follow(
@@ -212,7 +219,7 @@ class Follow {
       caseYear: j['caseYear'] ?? '', created: j['created'] ?? '', title: j['title'] ?? '', courtName: j['courtName'] ?? '',
       district: j['district'] ?? '', courtId: j['courtId'] ?? '', lawyerName: j['lawyerName'] ?? '',
       lawyerPhone: j['lawyerPhone'] ?? '', next: j['next'] ?? '', stage: j['stage'] ?? '', notes: j['notes'] ?? '',
-      invitedAt: j['invitedAt'] ?? '',
+      invitedAt: j['invitedAt'] ?? '', caseKind: j['caseKind'] ?? '', province: j['province'] ?? '',
       history: [for (final h in (j['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]);
 }
 

@@ -39,7 +39,7 @@ String courtText(CaseRec c) {
 }
 
 String caseNoText(CaseRec c) =>
-    [if (c.caseCategory.isNotEmpty) c.caseCategory, c.caseNo.isEmpty ? '—' : c.caseNo, if (c.caseYear.isNotEmpty) c.caseYear]
+    [if (c.caseCategory.isNotEmpty) c.caseCategory, c.caseNo.isEmpty || c.caseNo.startsWith('?') ? '—' : c.caseNo, if (c.caseYear.isNotEmpty) c.caseYear]
         .join(' / ');
 
 String statusText(String s) {
