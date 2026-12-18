@@ -1,9 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
 import 'store.dart';
@@ -170,31 +169,88 @@ class _RosterImportPageState extends State<RosterImportPage> {
     if (mounted) setState(() => running = false);
   }
 
-  /// Reads the Punjab case management page and its own scripts into one text file to send to the app team,
-  /// so the team can see how the court list (judge, designation, station) is loaded.
+  /// Short report of how the Punjab case management site is built (its forms, lists and the addresses its scripts
+  /// call), shown on screen to copy or screenshot for the app team. Nothing to save or send as a file.
+  String report = '';
+
   Future<void> _dumpPage() async {
-    setState(() => running = true);
+    setState(() {
+      running = true;
+      report = '';
+    });
     try {
       const base = 'https://dsj.punjab.gov.pk/';
       final out = StringBuffer();
-      final home = await http.get(Uri.parse(base), headers: {'User-Agent': 'Mozilla/5.0'}).timeout(const Duration(seconds: 30));
-      out.writeln('=== $base ${home.statusCode}');
-      out.writeln(home.body);
-      final srcs = RegExp(r'''<script[^>]+src=["']([^"']+)["']''', caseSensitive: false)
-          .allMatches(home.body)
-          .map((m) => Uri.parse(base).resolve(m.group(1)!).toString())
-          .where((u) => u.startsWith(base) && !RegExp(r'jquery|bootstrap|\.min\.js|select2|datepicker|moment', caseSensitive: false).hasMatch(u))
+      final seen = <String>{};
+      final junk = RegExp(r'jquery|bootstrap|\.min\.js|select2|datepicker|moment|\.(png|jpe?g|gif|svg|ico|pdf|css|woff2?)(\?|$)', caseSensitive: false);
+      List<String> links(String html, String from, String pattern) => RegExp(pattern, caseSensitive: false)
+          .allMatches(html)
+          .map((m) => Uri.parse(from).resolve(m.group(1)!.replaceAll('&amp;', '&')).toString())
+          .where((u) => u.startsWith(base) && !junk.hasMatch(u))
           .toSet()
-          .take(25);
-      for (final u in srcs) {
-        final r = await _get(u);
-        out.writeln('\n=== $u');
-        out.writeln(r ?? '(not loaded)');
+          .toList();
+      const scriptSrc = r'''<script[^>]+src=["']([^"'#]+)["']''';
+      const anchor = r'''<(?:a|iframe|frame)[^>]+(?:href|src)=["']([^"'#]+)["']''';
+      String short(String x, [int n = 160]) => x.length > n ? '${x.substring(0, n)}…' : x;
+
+      // addresses that scripts call: ajax urls, web methods, api paths
+      void calls(String code) {
+        final hits = <String>{};
+        for (final m in RegExp(r'''(?:url\s*[:=]\s*|\$\.(?:get|post|getJSON|ajax)\(\s*|fetch\(\s*)["'`]([^"'`]{3,140})["'`]''', caseSensitive: false).allMatches(code)) {
+          hits.add(m.group(1)!);
+        }
+        for (final m in RegExp(r'''["'`]([^"'`\s]{0,80}(?:\.asmx|\.ashx|\.aspx/|/api/|Get[A-Z][A-Za-z]+|Handler)[^"'`\s]{0,80})["'`]''').allMatches(code)) {
+          hits.add(m.group(1)!);
+        }
+        for (final h in hits.take(25)) {
+          out.writeln('  CALL $h');
+        }
       }
-      final bytes = utf8.encode(out.toString());
-      _say('✓ ${t('فائل تیار', 'File ready')}: ${(bytes.length / 1024).round()} KB');
-      await SharePlus.instance.share(ShareParams(
-          files: [XFile.fromData(bytes, mimeType: 'text/plain', name: 'dsj-punjab-page.txt')], text: 'dsj.punjab.gov.pk page code'));
+
+      void describe(String url, String html) {
+        out.writeln('PAGE $url (${(html.length / 1024).round()} KB)');
+        for (final f in RegExp(r'<form[^>]*>', caseSensitive: false).allMatches(html).take(3)) {
+          out.writeln('  FORM ${short(f.group(0)!)}');
+        }
+        if (html.contains('__VIEWSTATE')) out.writeln('  ASP.NET WebForms (__VIEWSTATE)');
+        for (final sel in RegExp(r'<select([^>]*)>(.*?)</select>', dotAll: true, caseSensitive: false).allMatches(html).take(12)) {
+          final opts = RegExp(r'''<option[^>]*?(?:value=["']([^"']*)["'])?[^>]*>(.*?)</option>''', dotAll: true, caseSensitive: false)
+              .allMatches(sel.group(2)!)
+              .map((o) => '${o.group(1) ?? ''}=${_text(o.group(2)!)}')
+              .toList();
+          out.writeln('  SELECT ${short(sel.group(1)!.trim(), 200)} [${opts.length}] ${short(opts.take(4).join(' | '), 200)}');
+        }
+        for (final inp in RegExp(r'''<input[^>]*name=["']([^"']+)["'][^>]*>''', caseSensitive: false).allMatches(html).take(20)) {
+          if (!inp.group(1)!.startsWith('__')) out.writeln('  INPUT ${short(inp.group(0)!, 140)}');
+        }
+        final inline = RegExp(r'<script(?![^>]*src)[^>]*>(.*?)</script>', dotAll: true, caseSensitive: false).allMatches(html).map((m) => m.group(1)!).join('\n');
+        calls(inline);
+      }
+
+      final pages = <String>[base];
+      for (var n = 0; n < pages.length && n < 12; n++) {
+        if (!seen.add(pages[n])) continue;
+        _say('… ${pages[n]}');
+        final html = await _get(pages[n]);
+        if (html == null) {
+          out.writeln('PAGE ${pages[n]} (not loaded)');
+          continue;
+        }
+        describe(pages[n], html);
+        for (final src in links(html, pages[n], scriptSrc).take(12)) {
+          if (!seen.add(src)) continue;
+          final code = await _get(src);
+          out.writeln('  SCRIPT $src ${code == null ? '(not loaded)' : '(${(code.length / 1024).round()} KB)'}');
+          if (code != null) calls(code);
+        }
+        for (final l in links(html, pages[n], anchor)) {
+          if (RegExp(r'case|cause|court|search|cms|judge|status', caseSensitive: false).hasMatch(l) && !pages.contains(l) && pages.length < 12) {
+            pages.add(l);
+          }
+        }
+      }
+      setState(() => report = out.toString());
+      _say('✓ ${t('رپورٹ تیار ہے، نیچے دیکھیں', 'Report ready, see below')}');
     } catch (e) {
       _say('✗ $e');
     } finally {
@@ -253,10 +309,29 @@ class _RosterImportPageState extends State<RosterImportPage> {
             OutlinedButton.icon(
               onPressed: running ? null : _dumpPage,
               icon: const Icon(Icons.code),
-              label: Text(t('Punjab کیس مینجمنٹ صفحے کا کوڈ ٹیم کو بھیجیں', 'Send the Punjab case management page code to the team')),
+              label: Text(t('Punjab کیس مینجمنٹ صفحے کی رپورٹ بنائیں', 'Make a report of the Punjab case management page')),
             ),
-            Text(t('یہ فائل بنا کر شیئر کا مینو کھولے گا۔ فائل محفوظ کریں یا سیدھا Claude کو بھیج دیں۔', 'This makes a file and opens the share menu. Save it or send it straight to Claude.'),
+            Text(t('یہ صفحہ پڑھ کر نیچے ایک چھوٹی رپورٹ دکھائے گا۔ "کاپی" دبا کر Claude کی چیٹ میں پیسٹ کر دیں، یا سکرین شاٹ بھیج دیں۔', 'This reads the page and shows a short report below. Press Copy and paste it in the Claude chat, or send screenshots.'),
                 style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+            if (report.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: report));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t('رپورٹ کاپی ہو گئی، اب Claude کی چیٹ میں پیسٹ کریں', 'Report copied; paste it in the Claude chat'))));
+                  }
+                },
+                icon: const Icon(Icons.copy),
+                label: Text(t('رپورٹ کاپی کریں', 'Copy report')),
+              ),
+              Container(
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.all(8),
+                color: Colors.grey.shade100,
+                child: SelectableText(report, textDirection: TextDirection.ltr, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
+              ),
+            ],
           ],
           if (!running && failed.isNotEmpty) ...[
             const SizedBox(height: 8),
