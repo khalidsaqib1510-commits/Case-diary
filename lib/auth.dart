@@ -113,7 +113,7 @@ class _LoginScreenState extends State<LoginScreen> {
   void _afterLogin() {
     if (!mounted) return;
     Navigator.popUntil(context, (r) => r.isFirst);
-    if (serverMode && RegExp(r'^\d{6}$').hasMatch(otp.text.trim())) {
+    if (Store.I.usesOldPin) {
       Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordPage(fromPin: true)));
     }
   }
@@ -148,6 +148,10 @@ class _LoginScreenState extends State<LoginScreen> {
           PasswordField(controller: otp, label: t('پاس ورڈ (پرانے اکاؤنٹ میں 6 ہندسوں کا PIN)', 'Password (old accounts: the 6 digit PIN)')),
           const CaptchaBox(),
           FilledButton(onPressed: _send, child: Text(t('لاگ ان کریں', 'Sign in'))),
+          TextButton(
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ForgotPasswordPage())),
+            child: Text(t('پاس ورڈ بھول گئے؟', 'Forgot password?')),
+          ),
           const SizedBox(height: 8),
           const GoogleButton(),
           const SizedBox(height: 16),
@@ -761,6 +765,63 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
           PasswordField(controller: p2, label: t('پاس ورڈ دوبارہ لکھیں', 'Repeat the password')),
           FilledButton(onPressed: busy ? null : _save, child: Text(t('محفوظ کریں', 'Save'))),
           if (widget.fromPin) TextButton(onPressed: () => Navigator.pop(context), child: Text(t('بعد میں', 'Later'))),
+        ]),
+      );
+}
+
+
+/// Forgot password, for accounts that sign in with mobile number or ID card. The app team checks the person and
+/// gives a one-time temporary password by phone.
+class ForgotPasswordPage extends StatefulWidget {
+  const ForgotPasswordPage({super.key});
+  @override
+  State<ForgotPasswordPage> createState() => _ForgotPasswordPageState();
+}
+
+class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
+  final phone = TextEditingController(), cnic = TextEditingController(), contact = TextEditingController(), note = TextEditingController();
+  bool busy = false, sent = false;
+
+  Future<void> _send() async {
+    setState(() => busy = true);
+    try {
+      await Store.I.resetRequest(phone.text, cnic.text, contact.text, note.text);
+      if (mounted) setState(() => sent = true);
+    } on AuthError catch (e) {
+      if (mounted) toast(context, t(e.ur, e.en));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('پاس ورڈ بھول گئے', 'Forgot password'))),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          if (sent)
+            Card(
+              color: Colors.green.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(t(
+                    'آپ کی درخواست ٹیم کو مل گئی ہے۔ ٹیم آپ کے رجسٹرڈ نمبر پر رابطہ کر کے تصدیق کرے گی اور ایک عارضی پاس ورڈ بتائے گی۔ اس سے لاگ ان کر کے فوراً اپنا نیا پاس ورڈ بنا لیں۔ ٹیم کبھی آپ سے آپ کا پاس ورڈ نہیں پوچھے گی۔',
+                    'Your request reached the team. The team will contact you on your registered number to confirm it is you and tell you a temporary password. Sign in with it and set your own new password right away. The team will never ask you for your password.')),
+              ),
+            )
+          else ...[
+            Text(t(
+                'اگر آپ Gmail سے لاگ ان کرتے ہیں تو پاس ورڈ کی ضرورت نہیں، لاگ ان صفحے پر Gmail والا بٹن دبائیں۔ موبائل نمبر یا شناختی کارڈ والے اکاؤنٹ کے لیے یہ فارم بھریں۔',
+                'If you sign in with Gmail you need no password: press the Gmail button on the sign-in page. For an account with mobile number or ID card, fill in this form.')),
+            const SizedBox(height: 12),
+            TextField(controller: phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr,
+                decoration: InputDecoration(labelText: t('اکاؤنٹ والا موبائل نمبر', 'Mobile number of the account'), hintText: phoneHint())),
+            TextField(controller: cnic, textDirection: TextDirection.ltr,
+                decoration: InputDecoration(labelText: t('${activeCountry.idUr} نمبر', '${activeCountry.idEn} number'), hintText: idHint())),
+            TextField(controller: contact, decoration: InputDecoration(labelText: t('رابطے کا دوسرا نمبر یا ای میل (اختیاری)', 'Other contact number or email (optional)'))),
+            TextField(controller: note, maxLines: 3, decoration: InputDecoration(labelText: t('کچھ کہنا ہو تو (اختیاری)', 'Anything to add (optional)'))),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: busy ? null : _send, child: Text(t('ٹیم کو درخواست بھیجیں', 'Send request to the team'))),
+          ],
         ]),
       );
 }

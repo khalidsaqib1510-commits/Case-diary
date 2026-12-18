@@ -716,6 +716,32 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// Forgot password: a request to the app team (works signed out; always answers "received").
+  Future<void> resetRequest(String phone, String cnic, String contact, String note) async {
+    final p = cleanPhone(phone), c = cleanCnic(cnic);
+    if (p.isEmpty) throw AuthError('درست موبائل نمبر لکھیں', 'Enter a valid mobile number');
+    if (c.isEmpty) throw AuthError('درست شناختی کارڈ نمبر لکھیں', 'Enter a valid ID card number');
+    try {
+      await _db.rpc('reset_request', params: {'p_phone': p, 'p_cnic': c, 'p_contact': contact.trim(), 'p_note': note.trim()});
+    } on PostgrestException catch (e) {
+      if (e.message.contains('too many')) throw AuthError('آج بہت درخواستیں ہو چکیں، کل دوبارہ کوشش کریں', 'Too many requests today, try tomorrow');
+      throw AuthError('درخواست نہیں گئی: ${e.message}', 'Request not sent: ${e.message}');
+    } catch (e) {
+      throw _netError(e);
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> resetRequests() async => List<Map<String, dynamic>>.from(await _db.rpc('reset_requests') as List);
+  Future<void> resetReject(String id) => _db.rpc('reset_decide', params: {'p_id': id, 'p_status': 'rejected'});
+
+  /// Team: gives a one-time temporary password; returns it to tell the person by phone.
+  Future<String> teamReset(String id) async {
+    final r = await _db.functions.invoke('team-reset', body: {'id': id});
+    final d = r.data;
+    if (d is Map && d['password'] != null) return '${d['password']}';
+    throw AuthError('نہیں ہو سکا: ${d is Map ? d['error'] : d}', 'Could not do it: ${d is Map ? d['error'] : d}');
+  }
+
   /// Still signing in with an old 6 digit PIN (not Gmail, password never changed).
   bool get usesOldPin =>
       serverMode && _db.auth.currentUser != null && !isGoogleUser && _db.auth.currentUser?.userMetadata?['pw'] != true;
@@ -779,7 +805,7 @@ class Store extends ChangeNotifier {
         if (google) {
           uid = _db.auth.currentUser!.id;
         } else try {
-          final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take());
+          final res = await _db.auth.signUp(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take(), data: {'pw': true});
           if (res.session == null) {
             throw AuthError('server پر Confirm email بند کرنا باقی ہے', 'Confirm email must be turned off on the server');
           }

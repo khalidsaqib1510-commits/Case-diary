@@ -102,6 +102,8 @@ class _AdminMenu extends StatelessWidget {
             item(Icons.manage_search, t('ہر اکاؤنٹ تلاش کریں', 'Search every account'), () => const AllAccountsPage()),
           if (serverMode && s.can('courts')) item(Icons.gavel, t('عدالتیں', 'Courts'), () => const AdminCourts()),
           if (serverMode && (s.can('lawyers') || s.can('public')))
+            item(Icons.lock_reset, t('پاس ورڈ بھولنے کی درخواستیں', 'Forgot password requests'), () => const ResetRequestsPage()),
+          if (serverMode && (s.can('lawyers') || s.can('public')))
             item(Icons.smart_toy_outlined, t('مشکوک اکاؤنٹ (بوٹ)', 'Suspicious accounts (bots)'), () => const SuspiciousPage()),
           if (serverMode && s.can('courts')) item(Icons.groups_outlined, t('ججوں کی سرکاری فہرستیں', 'Official judge lists'), () => const RosterImportPage()),
           if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
@@ -869,6 +871,97 @@ class _SuspiciousPageState extends State<SuspiciousPage> {
                           tooltip: t('بند کریں', 'Block'),
                           icon: const Icon(Icons.block, color: Colors.red),
                           onPressed: () => _act(() => Store.I.setAccountStatus('${r['id']}', 'blocked', note: 'bot'))),
+                    ]),
+                  ),
+                ),
+            ]);
+          },
+        ),
+      );
+}
+
+
+/// Forgot-password requests. The team calls the account's registered number, checks the person (ID card photos
+/// if any), then gives a one-time temporary password, or rejects the request.
+class ResetRequestsPage extends StatefulWidget {
+  const ResetRequestsPage({super.key});
+  @override
+  State<ResetRequestsPage> createState() => _ResetRequestsPageState();
+}
+
+class _ResetRequestsPageState extends State<ResetRequestsPage> {
+  late Future<List<Map<String, dynamic>>> list = Store.I.resetRequests();
+  void _reload() => setState(() => list = Store.I.resetRequests());
+
+  Future<void> _give(Map<String, dynamic> r) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dc) => AlertDialog(
+        title: Text(t('عارضی پاس ورڈ دیں؟', 'Give a temporary password?')),
+        content: Text(t(
+            'کیا آپ نے اکاؤنٹ کے رجسٹرڈ نمبر ${r['phone']} پر کال کر کے تسلی کر لی ہے کہ یہی شخص ہے؟ عارضی پاس ورڈ صرف اسی نمبر پر کال میں بتائیں۔',
+            'Have you called the registered number ${r['phone']} and made sure it is the same person? Tell the temporary password only on a call to that number.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dc, false), child: Text(t('واپس', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(dc, true), child: Text(t('ہاں، دیں', 'Yes, give'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final pw = await Store.I.teamReset('${r['id']}');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dc) => AlertDialog(
+          title: Text(t('عارضی پاس ورڈ', 'Temporary password')),
+          content: SelectableText(pw, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 24, fontFamily: 'monospace')),
+          actions: [FilledButton(onPressed: () => Navigator.pop(dc), child: Text(t('ٹھیک ہے', 'OK')))],
+        ),
+      );
+    } on AuthError catch (e) {
+      if (mounted) toast(context, t(e.ur, e.en));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+    _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('پاس ورڈ بھولنے کی درخواستیں', 'Forgot password requests'))),
+        body: FutureBuilder<List<Map<String, dynamic>>>(
+          future: list,
+          builder: (context, snap) {
+            if (snap.hasError) return Center(child: Text('${snap.error}'));
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final rows = snap.data!;
+            if (rows.isEmpty) return Center(child: Text(t('کوئی درخواست نہیں', 'No requests')));
+            return ListView(padding: const EdgeInsets.all(12), children: [
+              for (final r in rows)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${r['phone']}  ·  ${r['cnic']}', textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('${r['user_id'] == null ? t('اس نمبر اور شناختی کارڈ کا کوئی اکاؤنٹ نہیں ملا', 'No account matches this number and ID card') : '${r['name']} (${r['role']})'}'
+                          '${r['has_id_photos'] == true ? t('  ·  شناختی کارڈ کی تصویریں موجود ہیں', '  ·  ID card photos on file') : ''}'),
+                      if ('${r['contact']}'.isNotEmpty) Text('${t('دوسرا رابطہ', 'Other contact')}: ${r['contact']}'),
+                      if ('${r['note']}'.isNotEmpty) Text('${r['note']}'),
+                      Text('${r['created_at']}'.split('.').first.replaceAll('T', ' '), style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
+                      Row(children: [
+                        if (r['user_id'] != null)
+                          TextButton.icon(onPressed: () => openUri('tel:${r['phone']}'), icon: const Icon(Icons.call), label: Text(t('کال', 'Call'))),
+                        const Spacer(),
+                        TextButton(
+                            onPressed: () async {
+                              await Store.I.resetReject('${r['id']}');
+                              _reload();
+                            },
+                            child: Text(t('رد کریں', 'Reject'))),
+                        if (r['user_id'] != null)
+                          FilledButton(onPressed: () => _give(r), child: Text(t('عارضی پاس ورڈ', 'Temporary password'))),
+                      ]),
                     ]),
                   ),
                 ),
