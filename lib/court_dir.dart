@@ -178,8 +178,9 @@ Future<bool> editCourtDialog(BuildContext context, Map<String, dynamic>? court) 
 
 /// The court's own judge keeps the public judge name right after a transfer.
 class JudgeNameTile extends StatefulWidget {
-  const JudgeNameTile({super.key, required this.court});
+  const JudgeNameTile({super.key, required this.court, this.judge = false});
   final Map<String, dynamic> court;
+  final bool judge;
   @override
   State<JudgeNameTile> createState() => _JudgeNameTileState();
 }
@@ -202,8 +203,13 @@ class _JudgeNameTileState extends State<JudgeNameTile> {
     );
     if (ok != true) return;
     try {
-      await Store.I.courtSetJudgeName(widget.court['id'], c.text.trim());
-      setState(() => name = c.text.trim());
+      final r = await Store.I.courtSetJudgeName(widget.court['id'], c.text.trim());
+      if (r == 'changed') {
+        setState(() => name = c.text.trim());
+      } else if (mounted) {
+        toast(context, t('تجویز ایپ ٹیم کو بھیج دی گئی۔ منظوری کے بعد نام بدل جائے گا، یا جج صاحب خود بدل سکتے ہیں۔',
+            'Sent to the app team. The name changes once they approve, or the judge can change it.'));
+      }
     } catch (e) {
       if (mounted) toast(context, '$e');
     }
@@ -214,7 +220,10 @@ class _JudgeNameTileState extends State<JudgeNameTile> {
         child: ListTile(
           leading: const Icon(Icons.badge_outlined),
           title: Text(t('فہرست میں جج کا نام', 'Judge name on the list')),
-          subtitle: Text(name.isEmpty ? t('ابھی خالی ہے: تبادلے کے بعد یہاں اپڈیٹ کریں', 'Empty: update it here after a transfer') : name),
+          subtitle: Text([
+            name.isEmpty ? t('ابھی خالی ہے: تبادلے کے بعد یہاں اپڈیٹ کریں', 'Empty: update it here after a transfer') : name,
+            if (!widget.judge) t('آپ کی تبدیلی ایپ ٹیم کی منظوری کے بعد لگے گی', 'Your change applies after the app team approves'),
+          ].join('\n')),
           trailing: const Icon(Icons.edit),
           onTap: _edit,
         ),

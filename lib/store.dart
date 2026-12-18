@@ -456,8 +456,12 @@ class Store extends ChangeNotifier {
         'p_serves': c['serves'] ?? <String>[], 'p_judge': c['judge_name'] ?? '', 'p_hidden': c['hidden'] == true,
       }) as String;
 
-  Future<void> courtSetJudgeName(String courtId, String name) =>
-      _db.rpc('court_set_judge_name', params: {'p_court': courtId, 'p_name': name});
+  /// Returns 'changed' (judge or team) or 'proposed' (reader, ahlmad, staff: waits for the team).
+  Future<String> courtSetJudgeName(String courtId, String name) async =>
+      '${await _db.rpc('court_set_judge_name', params: {'p_court': courtId, 'p_name': name})}';
+
+  Future<void> courtDecideJudgeName(String courtId, bool ok) =>
+      _db.rpc('court_decide_judge_name', params: {'p_court': courtId, 'p_ok': ok});
 
   Future<String> createCourt(String name, String district, String province, String? barId) async =>
       await _db.rpc('create_court', params: {'p_name': name, 'p_district': district, 'p_province': province, 'p_bar': barId}) as String;

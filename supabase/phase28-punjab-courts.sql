@@ -38,21 +38,50 @@ as $$ declare c uuid := p_id; begin
   return c;
 end $$;
 
--- the court's own approved judge (or the team) updates the judge name after a transfer
-create or replace function public.court_set_judge_name(p_court uuid, p_name text) returns void
+alter table public.courts add column if not exists judge_proposed text not null default '';
+alter table public.courts add column if not exists judge_proposed_by uuid references public.profiles(id) on delete set null;
+alter table public.courts add column if not exists judge_proposed_at timestamptz;
+
+do $$ begin
+  if exists(select 1 from pg_proc where proname = 'court_set_judge_name' and prorettype = 'void'::regtype) then
+    drop function public.court_set_judge_name(uuid, text);
+  end if;
+end $$;
+
+-- Judge name after a transfer: the court's own judge or the app team change it at once.
+-- The court's reader, ahlmad or staff can only propose it; it applies when the team approves (or the judge changes it).
+create or replace function public.court_set_judge_name(p_court uuid, p_name text) returns text
 language plpgsql volatile security definer set search_path = public
 as $$ begin
-  if not (public.has_perm('courts') or exists(select 1 from court_members where court_id = p_court and user_id = auth.uid()
-          and post = 'judge' and status = 'approved')) then
-    raise exception 'only this court''s judge or the app team can change the judge name';
+  if public.has_perm('courts') or exists(select 1 from court_members where court_id = p_court and user_id = auth.uid()
+          and post = 'judge' and status = 'approved') then
+    update courts set judge_name = trim(coalesce(p_name, '')), judge_updated_at = now(),
+      judge_proposed = '', judge_proposed_by = null, judge_proposed_at = null where id = p_court;
+    return 'changed';
   end if;
-  update courts set judge_name = trim(coalesce(p_name, '')), judge_updated_at = now() where id = p_court;
+  if exists(select 1 from court_members where court_id = p_court and user_id = auth.uid() and status = 'approved') then
+    update courts set judge_proposed = trim(coalesce(p_name, '')), judge_proposed_by = auth.uid(), judge_proposed_at = now()
+    where id = p_court;
+    return 'proposed';
+  end if;
+  raise exception 'only this court''s people or the app team can change the judge name';
+end $$;
+
+create or replace function public.court_decide_judge_name(p_court uuid, p_ok boolean) returns void
+language plpgsql volatile security definer set search_path = public
+as $$ begin
+  if not public.has_perm('courts') then raise exception 'only the app team can approve this'; end if;
+  update courts set
+    judge_name = case when p_ok then judge_proposed else judge_name end,
+    judge_updated_at = case when p_ok then now() else judge_updated_at end,
+    judge_proposed = '', judge_proposed_by = null, judge_proposed_at = null
+  where id = p_court and judge_proposed <> '';
 end $$;
 
 revoke all on function public.court_save(uuid, text, text, text, text, text, text, text[], text, boolean) from public, anon;
-revoke all on function public.court_set_judge_name(uuid, text) from public, anon;
+revoke all on function public.court_set_judge_name(uuid, text), public.court_decide_judge_name(uuid, boolean) from public, anon;
 grant execute on function public.court_save(uuid, text, text, text, text, text, text, text[], text, boolean) to authenticated, service_role;
-grant execute on function public.court_set_judge_name(uuid, text) to authenticated, service_role;
+grant execute on function public.court_set_judge_name(uuid, text), public.court_decide_judge_name(uuid, boolean) to authenticated, service_role;
 
 -- 645 Punjab courts (made by tool/punjab_courts.py)
 insert into public.courts (name, district, tehsil, level, kind, serves, province, country, preloaded)

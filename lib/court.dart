@@ -770,7 +770,7 @@ class _CourtSettingsState extends State<_CourtSettings> {
           isThreeLine: true,
         ),
       ),
-      if (judge && widget.member['status'] == 'approved') JudgeNameTile(court: widget.court),
+      if (widget.member['status'] == 'approved') JudgeNameTile(court: widget.court, judge: judge),
       if (judge)
         Card(
           child: ListTile(
@@ -879,6 +879,33 @@ class _AdminCourtsState extends State<AdminCourts> {
                 decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('عدالت، ضلع، تحصیل یا جج تلاش کریں', 'Search court, district, tehsil or judge'))),
             Text(t('کل ${all.length} عدالتیں', '${all.length} courts')),
             Text(t(courtListNote[0], courtListNote[1]), style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+            for (final c in all.where((c) => '${c['judge_proposed'] ?? ''}' != ''))
+              Card(
+                color: Colors.amber.shade50,
+                child: ListTile(
+                  leading: const Icon(Icons.swap_horiz),
+                  title: Text(courtLabel(c)),
+                  subtitle: Text(t('جج کا نیا نام تجویز: ${c['judge_proposed']}\nپہلے: ${c['judge_name'] ?? ''}',
+                      'New judge name proposed: ${c['judge_proposed']}\nBefore: ${c['judge_name'] ?? ''}')),
+                  isThreeLine: true,
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                        tooltip: t('منظور', 'Approve'),
+                        icon: const Icon(Icons.check, color: Colors.green),
+                        onPressed: () async {
+                          await Store.I.courtDecideJudgeName(c['id'], true);
+                          _reload();
+                        }),
+                    IconButton(
+                        tooltip: t('رد', 'Reject'),
+                        icon: const Icon(Icons.close, color: Colors.red),
+                        onPressed: () async {
+                          await Store.I.courtDecideJudgeName(c['id'], false);
+                          _reload();
+                        }),
+                  ]),
+                ),
+              ),
             for (final c in list)
               ListTile(
                 title: Text(courtLabel(c), style: TextStyle(color: c['hidden'] == true ? Colors.grey : null)),
