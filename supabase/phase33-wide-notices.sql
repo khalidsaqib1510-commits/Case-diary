@@ -1,9 +1,10 @@
--- Phase 33: app-team notices to a whole country or one province (e.g. a public holiday that closes all courts).
+-- Phase 33: app-team notices narrowed to a country and/or one province or state (e.g. a public holiday that closes
+-- all courts there). Any audience (everyone, lawyers, public, a city, a court...) can be narrowed this way.
 -- Same-day notices for one bar (president / GS: strike, bar message) and one court (court account: court off,
 -- judge on leave) already exist; this adds the two wider audiences for the app team's announcement page.
 -- Run after phase32-judge-rosters.sql. Safe to run more than once.
 
-create or replace function public.audience_phones(aud jsonb) returns table(phone text)
+create or replace function public.audience_phones_base(aud jsonb) returns table(phone text)
 language sql stable security definer set search_path = public
 as $$
   with a as (select coalesce(aud->>'to', '') as t, coalesce(aud->>'value', '') as v, coalesce(aud->>'date', '') as d,
@@ -37,6 +38,29 @@ as $$
   )
   select distinct phone from p where phone ~ '^03[0-9]{9}$'
 $$;
+revoke execute on function public.audience_phones_base(jsonb) from public, anon, authenticated;
+
+-- is this phone's person (an account, or a client named on a case) in that country / province or state?
+create or replace function public.phone_in_region(p_phone text, p_country text, p_province text) returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select (coalesce(p_country, '') = '' or exists(select 1 from profiles pr where pr.phone = p_phone and pr.country = upper(p_country))
+            or exists(select 1 from cases c join profiles l on l.id = c.lawyer_id where c.client_phone = p_phone and l.country = upper(p_country)))
+     and (coalesce(p_province, '') = ''
+            or exists(select 1 from cases c where c.client_phone = p_phone and not c.closed and lower(c.province) = lower(p_province))
+            or exists(select 1 from profiles pr where pr.phone = p_phone and (
+                 exists(select 1 from bars b where b.id = pr.bar_id and lower(b.province) = lower(p_province))
+              or exists(select 1 from cases c where (c.lawyer_id = pr.id or (pr.cnic <> '' and pr.cnic = any(c.allowed_cnics)))
+                          and not c.closed and lower(c.province) = lower(p_province)))))
+$$;
+revoke execute on function public.phone_in_region(text, text, text) from public, anon, authenticated;
+
+create or replace function public.audience_phones(aud jsonb) returns table(phone text)
+language sql stable security definer set search_path = public
+as $$
+  select b.phone from public.audience_phones_base(aud) b
+   where public.phone_in_region(b.phone, coalesce(aud->>'country', ''), coalesce(aud->>'province', ''))
+$$;
 revoke execute on function public.audience_phones(jsonb) from public, anon, authenticated;
 
 -- notices a person should see; a country notice also reaches people whose phone is from another country
@@ -47,7 +71,8 @@ as $$
   select n.id, n.kind, n.day, n.message, coalesce(ct.name, br.name_ur, 'Case Diary'), n.created_at
     from notices n left join courts ct on ct.id = n.court_id left join bars br on br.id = n.bar_id, me
     where n.created_at > now() - interval '30 days' and (
-      (n.audience is not null and n.audience->>'to' = 'country' and me.country = upper(n.audience->>'value'))
+      (n.audience is not null and n.audience->>'to' = 'all' and coalesce(n.audience->>'province', '') = ''
+         and me.country = upper(coalesce(n.audience->>'country', '-')))
       or (n.audience is not null and exists(select 1 from public.audience_phones(n.audience) a where a.phone = me.phone))
       or (n.bar_id is not null and n.bar_id = me.bar_id)
       or (n.court_id is not null and n.kind <> 'bar_notice' and n.court_id in (select c.court_id from cases c

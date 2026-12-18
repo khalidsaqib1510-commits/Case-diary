@@ -560,8 +560,17 @@ class _BroadcastPageState extends State<BroadcastPage> {
   bool app = true, sms = false, call = false, busy = false;
   late Future<List<Map<String, dynamic>>> past = Store.I.listBroadcasts();
 
-  Map<String, dynamic> get audience =>
-      {'to': to, 'value': to == 'country' ? Store.I.country : value.text.trim(), 'ids': picked.toList()};
+  /// where: '' everywhere, 'country' the admin's current country, 'province' one province / state of it
+  String where = '';
+  String region = '';
+
+  Map<String, dynamic> get audience => {
+        'to': to,
+        'value': value.text.trim(),
+        'ids': picked.toList(),
+        if (where.isNotEmpty) 'country': Store.I.country,
+        if (where == 'province') 'province': region,
+      };
 
   static const audiences = {
     'all': ['سب', 'Everyone'],
@@ -570,13 +579,12 @@ class _BroadcastPageState extends State<BroadcastPage> {
     'city': ['کسی شہر کے لوگ', 'People in a city'],
     'court': ['کسی عدالت کے وکلاء اور کلائنٹس', 'Lawyers and clients of a court'],
     'users': ['خاص افراد', 'Chosen people'],
-    'country': ['پورا ملک (جیسے ملک بھر میں چھٹی)', 'Whole country (e.g. nationwide holiday)'],
-    'province': ['ایک صوبہ (جیسے صوبے میں چھٹی)', 'One province (e.g. provincial holiday)'],
   };
 
   Future<void> send() async {
     if (msg.text.trim().length < 2) return toast(context, t('پیغام لکھیں', 'Write the message'));
     if (!app && !sms && !call) return toast(context, t('ایپ، SMS یا کال میں سے کم از کم ایک چنیں', 'Choose app, SMS or call'));
+    if (where == 'province' && region.isEmpty) return toast(context, t('${regionWord(activeCountry).$1} چنیں', 'Choose the ${regionWord(activeCountry).$2}'));
     setState(() => busy = true);
     try {
       final n = await Store.I.audienceCount(audience);
@@ -625,21 +633,34 @@ class _BroadcastPageState extends State<BroadcastPage> {
               decoration: InputDecoration(
                   labelText: to == 'city' ? t('شہر کا نام', 'City') : t('عدالت یا ضلع کا نام', 'Court or district name'))),
         ],
-        if (to == 'country') ...[
-          const SizedBox(height: 8),
-          Text(t('ملک: ${countryName(activeCountry)}۔ دوسرے ملک کے لیے پہلے اپنی سیٹنگ میں ملک بدلیں۔',
-              'Country: ${countryName(activeCountry)}. For another country, change your country in settings first.'),
-              style: TextStyle(color: Colors.grey.shade700)),
-        ],
-        if (to == 'province') ...[
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: where,
+          decoration: InputDecoration(labelText: t('کہاں', 'Where')),
+          items: [
+            DropdownMenuItem(value: '', child: Text(t('ہر جگہ', 'Everywhere'))),
+            DropdownMenuItem(value: 'country', child: Text(t('صرف ${activeCountry.nameUr}', 'Only ${activeCountry.nameEn}'))),
+            if (activeCountry.provinces.isNotEmpty)
+              DropdownMenuItem(
+                  value: 'province', child: Text(t('${activeCountry.nameUr} کا ایک ${regionWord(activeCountry).$1}', 'One ${regionWord(activeCountry).$2} of ${activeCountry.nameEn}'))),
+          ],
+          onChanged: (v) => setState(() => where = v ?? ''),
+        ),
+        if (where == 'province') ...[
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            initialValue: activeCountry.provinces.containsKey(value.text) ? value.text : null,
-            decoration: InputDecoration(labelText: t('صوبہ', 'Province')),
+            initialValue: activeCountry.provinces.containsKey(region) ? region : null,
+            decoration: InputDecoration(labelText: t(regionWord(activeCountry).$1, regionWord(activeCountry).$2)),
             items: [for (final p in activeCountry.provinces.keys) DropdownMenuItem(value: p, child: Text(p))],
-            onChanged: (v) => setState(() => value.text = v ?? ''),
+            onChanged: (v) => setState(() => region = v ?? ''),
           ),
         ],
+        if (where.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(t('دوسرے ملک کے لیے پہلے اپنی سیٹنگ میں ملک بدلیں۔', 'For another country, change your country in settings first.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ),
         if (to == 'users') ...[
           const SizedBox(height: 8),
           Text(t('${picked.length} افراد چنے گئے', '${picked.length} chosen'), style: TextStyle(color: Colors.grey.shade700)),

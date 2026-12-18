@@ -274,3 +274,11 @@ const nepalProvinces = <String, List<String>>{
   'np_6': ['کرنالی', 'Karnali'],
   'np_7': ['سدور پشچم', 'Sudurpashchim'],
 };
+
+/// The country's own word for its first-level regions (Urdu, English): province, state, division...
+(String, String) regionWord(CountryConfig c) => switch (c.code) {
+      'IN' || 'MY' || 'US' => ('ریاست', 'state'),
+      'BD' => ('ڈویژن', 'division'),
+      'AE' => ('امارت', 'emirate'),
+      _ => ('صوبہ', 'province'),
+    };
