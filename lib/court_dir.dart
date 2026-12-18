@@ -7,6 +7,8 @@ import 'store.dart';
 /// (outstation court or branch) lists that tehsil in `serves`, so it shows under the tehsil too.
 
 const courtKindNames = <String, List<String>>{
+  'sc': ['سپریم کورٹ', 'Supreme Court'],
+  'fsc': ['وفاقی شرعی عدالت', 'Federal Shariat Court'],
   'hc': ['ہائی کورٹ', 'High Court'],
   'sessions': ['ڈسٹرکٹ اینڈ سیشن جج', 'District & Sessions Judge'],
   'addl_sessions': ['ایڈیشنل سیشن جج', 'Additional Sessions Judge'],
@@ -19,6 +21,8 @@ const courtKindNames = <String, List<String>>{
   'banking': ['بینکنگ کورٹ', 'Banking Court'],
   'anticorruption': ['اسپیشل جج اینٹی کرپشن', 'Special Judge Anti-Corruption'],
   'consumer': ['صارف عدالت', 'Consumer Court'],
+  'accountability': ['احتساب عدالت', 'Accountability Court'],
+  'central': ['اسپیشل جج سینٹرل', 'Special Judge Central'],
   'other': ['دیگر عدالت', 'Other court'],
 };
 
@@ -42,7 +46,7 @@ String courtPlace(Map c) {
 String courtLabel(Map c) {
   final k = '${c['kind'] ?? ''}';
   if (c['preloaded'] != true || !courtKindNames.containsKey(k)) return '${c['name']}';
-  if (k == 'hc') return '${c['name']}';
+  if (k == 'hc' || k == 'sc' || k == 'fsc') return '${c['name']}';
   return '${_n(courtKindNames, k)} · ${courtPlace(c)}';
 }
 
