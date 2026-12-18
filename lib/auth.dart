@@ -307,7 +307,7 @@ class _SignupScreenState extends State<SignupScreen> {
             ),
         ],
         if (widget.role == Role.admin) field(code, t('ٹیم کوڈ', 'Team code'), ltr: true, kb: TextInputType.number),
-        Text(t('ایک شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔', 'Only one account per CNIC.'),
+        Text(t('ایک شناختی کارڈ پر صرف ایک اکاؤنٹ بن سکتا ہے۔', 'Only one account per ID card.'),
             style: TextStyle(color: Colors.grey.shade700)),
         if (widget.role == Role.lawyer)
           Text(t('آپ کا نام آپ کی بار کے صدر کی فہرست میں نظر آئے گا۔', 'Your name will appear in your bar president\'s list.'),
@@ -454,10 +454,10 @@ class TermsScreen extends StatelessWidget {
     final items = Store.I.en
         ? const [
             ('Use of the app', 'Case Diary is a record keeping and reminder tool. Court records remain the official source; always confirm dates with the court.'),
-            ('Your data', 'Your name, mobile number, CNIC, city, profession and case records are stored securely on our server and are used only to run the app. They are never sold.'),
+            ('Your data', 'Your name, mobile number, national ID card number, city, profession and case records are stored securely on our server and are used only to run the app. They are never sold.'),
             ('Who can see your data', 'The app team (administrator) can see account details and case records to run, check and support the service, and keeps reports of reminder calls and SMS. Nobody else can.'),
             ('Clients', 'A lawyer may only enter a client\'s details with that client\'s consent. A client sees a case only when its lawyer allows it.'),
-            ('One account per CNIC', 'Each CNIC can have only one account. Accounts with false details will be closed.'),
+            ('One account per ID card', 'Each national ID card can have only one account. Accounts with false details will be closed.'),
             ('Reminder calls and SMS', 'By signing up you agree that the app may call and send SMS reminders to the numbers you provide, before each hearing.'),
             ('Paid plans', 'Paid features and their prices are shown in the app before you pay.'),
             ('Lawyer public page', 'A lawyer\'s photo, name, bar, city, fields, courts, bio and pinned message form a public page that can appear on Google and in Facebook/WhatsApp previews. The mobile number shows only if the lawyer allows it. A lawyer can turn the page off any time in "My public profile".'),

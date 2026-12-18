@@ -8,6 +8,7 @@ import 'demo.dart';
 import 'identity.dart';
 import 'community.dart';
 import 'messages.dart';
+import 'status.dart';
 import 'models.dart';
 import 'store.dart';
 import 'team.dart';
@@ -130,7 +131,7 @@ class _Lawyers extends StatelessWidget {
           title: Text(u.name),
           subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${u.city}\n${t('لائسنس', 'Licence')} ${u.license}  ${u.barCouncil}  ·  ${t('مقدمات', 'Cases')} $n'),
           isThreeLine: true,
-          onTap: serverMode ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => IdDocsPage(userId: u.id))) : null,
+          onTap: serverMode ? () => openPersonForTeam(context, u.id, lawyer: true) : null,
           trailing: u.approved
               ? TextButton(onPressed: () => Store.I.setApproved(u.id, false), child: Text(t('روکیں', 'Suspend')))
               : FilledButton(onPressed: () => Store.I.setApproved(u.id, true), child: Text(t('منظور', 'Approve'))),
@@ -164,7 +165,7 @@ class _People extends StatelessWidget {
               title: Text(u.name),
               subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${[u.city, u.profession].where((x) => x.isNotEmpty).join('، ')}'
                   '  ·  ${t('مقدمات', 'Cases')} ${Store.I.follows.where((f) => f.clientId == u.id).length}'),
-              onTap: serverMode ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => IdDocsPage(userId: u.id))) : null,
+              onTap: serverMode ? () => openPersonForTeam(context, u.id, lawyer: false) : null,
             ),
           ),
       ]);
@@ -681,3 +682,30 @@ class _BroadcastPageState extends State<BroadcastPage> {
     );
   }
 }
+
+
+/// The team taps a person: their profile with photo and status, or their ID card copies.
+void openPersonForTeam(BuildContext context, String id, {required bool lawyer}) => showModalBottomSheet(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: Text(t('پروفائل، تصویر اور سٹیٹس', 'Profile, photo and status')),
+            onTap: () {
+              Navigator.pop(c);
+              Navigator.push(context, MaterialPageRoute(
+                  builder: (_) => PersonPage(userId: id)));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.badge_outlined),
+            title: Text(t('شناختی کارڈ کی تصویریں', 'ID card photos')),
+            onTap: () {
+              Navigator.pop(c);
+              Navigator.push(context, MaterialPageRoute(builder: (_) => IdDocsPage(userId: id)));
+            },
+          ),
+        ]),
+      ),
+    );

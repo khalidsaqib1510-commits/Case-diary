@@ -337,7 +337,7 @@ class PersonPage extends StatelessWidget {
               if ((p['address'] ?? '').toString().isNotEmpty) ListTile(leading: const Icon(Icons.place_outlined), title: Text(p['address'])),
               if ((p['phone'] ?? '').toString().isNotEmpty)
                 ListTile(leading: const Icon(Icons.call), title: Text(p['phone']), onTap: () => callNumber(p['phone'])),
-              if (p['role'] == Role.client.name || p['role'] == 'client') StatusBox(userId: userId),
+              StatusBox(userId: userId),
             ]);
           },
         ),

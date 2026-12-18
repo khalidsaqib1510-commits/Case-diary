@@ -55,10 +55,16 @@ class CommunityPage extends StatelessWidget {
         child: Scaffold(
           appBar: AppBar(
             title: Text(t('وکلاء اور قانونی سوال جواب', 'Lawyers and legal Q&A')),
-            bottom: TabBar(tabs: [
-              Tab(icon: const Icon(Icons.person_search_outlined), text: t('وکلاء تلاش کریں', 'Find a lawyer')),
-              Tab(icon: const Icon(Icons.article_outlined), text: t('پوسٹیں اور سوال', 'Posts and questions')),
-            ]),
+            bottom: TabBar(
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white70,
+              indicatorColor: Colors.white,
+              indicatorWeight: 3,
+              tabs: [
+                Tab(text: t('وکلاء تلاش کریں', 'Find a lawyer')),
+                Tab(text: t('پوسٹیں اور سوال', 'Posts and questions')),
+              ],
+            ),
           ),
           body: const TabBarView(children: [DirectoryTab(), PostsTab()]),
         ),
