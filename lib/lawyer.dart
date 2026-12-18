@@ -54,7 +54,9 @@ class _LawyerHomeState extends State<LawyerHome> {
           ),
         const LangButton(),
       ]),
-      body: pages[tab],
+      body: Store.I.me?.reviewState == 'explain'
+          ? Column(children: [const ExplainBanner(), Expanded(child: pages[tab])])
+          : pages[tab],
       floatingActionButton: tab < 2
           ? FloatingActionButton.extended(
               onPressed: () => openCaseForm(context, null),

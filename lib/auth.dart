@@ -460,8 +460,8 @@ class _PendingApprovalState extends State<PendingApproval> {
   Widget build(BuildContext context) {
     final rejected = me.reviewState == 'rejected';
     final why = switch (me.reviewReason) {
-      'duplicate' => t('اس لائسنس نمبر پر پہلے سے ایک وکیل کا اکاؤنٹ موجود ہے۔ دوسرا اکاؤنٹ ٹیم کی جانچ کے بعد کھلے گا۔ ٹیم آپ سے رابطہ کر کے معلوم کرے گی کہ یہ آپ ہی کا دوسرا اکاؤنٹ ہے یا کوئی غلطی ہے۔',
-          'An account already exists on this licence number. A second account opens only after the team checks it and contacts you.'),
+      'duplicate' => t('اس لائسنس نمبر پر پہلے سے ایک اکاؤنٹ موجود ہے۔ اگر یہ لائسنس آپ کا ہے تو نیچے شکایت میں پوری تفصیل لکھ کر بھیجیں: کب اور کس بار کونسل سے لائسنس ملا، اور رابطے کا نمبر۔ ٹیم پہلے اکاؤنٹ والے سے وضاحت لے گی، بار کونسل سے رابطہ کرے گی اور پھر فیصلہ کرے گی۔ تب تک یہ اکاؤنٹ زیر غور رہے گا۔',
+          'An account already exists on this licence number. If the licence is yours, send a complaint below with full details: when and from which Bar Council you got it, and a contact number. The team will ask the other account holder to explain, contact the Bar Council, and then decide. Until then this account stays under review.'),
       'no_licence' || 'licence_problem' => t('آپ نے بتایا کہ لائسنس نمبر نہیں ہے یا کام نہیں کر رہا۔ ٹیم آپ سے رابطہ کرے گی اور آپ کی بار کونسل سے خود معلوم کرے گی۔',
           'You told us you have no licence number or it does not work. The team will contact you and check with your Bar Council.'),
       _ => t('ایپ ٹیم آپ کا بار لائسنس ${me.license} جانچ کر منظوری دے گی۔', 'The app team will check your bar licence ${me.license} and approve your account.'),
@@ -496,7 +496,9 @@ class _PendingApprovalState extends State<PendingApproval> {
             Text(t('کسی دوسرے وکیل کا لائسنس نمبر نہ لکھیں، شکایت ملنے پر کاروائی ہو گی۔', 'Do not use another lawyer\'s licence number: complaints lead to action.'),
                 style: TextStyle(color: Colors.red.shade800, fontSize: 12)),
             const SizedBox(height: 8),
-            FilledButton(onPressed: busy ? null : _send, child: Text(t('ٹیم کو بھیجیں', 'Send to the team'))),
+            FilledButton(
+                onPressed: busy ? null : _send,
+                child: Text(me.reviewReason == 'duplicate' ? t('شکایت ٹیم کو بھیجیں', 'Send complaint to the team') : t('ٹیم کو بھیجیں', 'Send to the team'))),
             TextButton(onPressed: () => Store.I.refresh(), child: Text(t('دوبارہ دیکھیں', 'Check again'))),
           ],
           const SizedBox(height: 16),

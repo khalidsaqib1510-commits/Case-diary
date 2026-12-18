@@ -1359,6 +1359,15 @@ class Store extends ChangeNotifier {
     await refresh();
   }
 
+  /// Team only: every lawyer account on a licence number.
+  Future<List<Map<String, dynamic>>> lawyersByLicence(String licence) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('lawyers_by_licence', params: {'p_license': licence}) as List);
+
+  Future<void> lawyerExplain(String note, String contact) async {
+    await _db.rpc('lawyer_explain', params: {'p_note': note, 'p_contact': contact});
+    await refresh();
+  }
+
   Future<void> becomeClerk(bool on) async {
     await _db.rpc('become_clerk', params: {'p_on': on});
     await refresh();
