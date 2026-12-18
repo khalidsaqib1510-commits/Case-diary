@@ -101,6 +101,8 @@ class _AdminMenu extends StatelessWidget {
           if (serverMode && (s.can('search') || s.can('lawyers') || s.can('public')))
             item(Icons.manage_search, t('ہر اکاؤنٹ تلاش کریں', 'Search every account'), () => const AllAccountsPage()),
           if (serverMode && s.can('courts')) item(Icons.gavel, t('عدالتیں', 'Courts'), () => const AdminCourts()),
+          if (serverMode && (s.can('lawyers') || s.can('public')))
+            item(Icons.smart_toy_outlined, t('مشکوک اکاؤنٹ (بوٹ)', 'Suspicious accounts (bots)'), () => const SuspiciousPage()),
           if (serverMode && s.can('courts')) item(Icons.groups_outlined, t('ججوں کی سرکاری فہرستیں', 'Official judge lists'), () => const RosterImportPage()),
           if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
           if (serverMode && (s.can('bars') || s.can('posts')))
@@ -812,4 +814,66 @@ class _AllAccountsPageState extends State<AllAccountsPage> {
       ]),
     );
   }
+}
+
+
+/// Accounts flagged because many were made from one internet address within an hour. The team checks and either
+/// clears the flag or blocks the account.
+class SuspiciousPage extends StatefulWidget {
+  const SuspiciousPage({super.key});
+  @override
+  State<SuspiciousPage> createState() => _SuspiciousPageState();
+}
+
+class _SuspiciousPageState extends State<SuspiciousPage> {
+  late Future<List<Map<String, dynamic>>> list = Store.I.suspiciousAccounts();
+  void _reload() => setState(() => list = Store.I.suspiciousAccounts());
+
+  Future<void> _act(Future<void> Function() f) async {
+    try {
+      await f();
+      _reload();
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('مشکوک اکاؤنٹ', 'Suspicious accounts'))),
+        body: FutureBuilder<List<Map<String, dynamic>>>(
+          future: list,
+          builder: (context, snap) {
+            if (snap.hasError) return Center(child: Text('${snap.error}'));
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final rows = snap.data!;
+            return ListView(padding: const EdgeInsets.all(12), children: [
+              Text(t(
+                  'ایک ہی انٹرنیٹ پتے سے ایک گھنٹے میں 10 سے زیادہ اکاؤنٹ بنیں تو یہاں آتے ہیں۔ موبائل نیٹ ورک پر بہت لوگوں کا پتہ ایک ہوتا ہے، اس لیے دیکھ کر فیصلہ کریں: ٹھیک ہو تو "ٹھیک ہے"، بوٹ لگے تو "بند کریں"۔',
+                  'Accounts land here when more than 10 are made from one internet address within an hour. Mobile networks share addresses, so check first: "OK" if genuine, "Block" if it looks like a bot.')),
+              const SizedBox(height: 8),
+              if (rows.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(t('کوئی مشکوک اکاؤنٹ نہیں', 'No suspicious accounts')))),
+              for (final r in rows)
+                Card(
+                  child: ListTile(
+                    title: Text('${r['name']}  ·  ${r['role']}'),
+                    subtitle: Text('${r['phone']}  ·  ${r['city']}  ·  ${'${r['created_at']}'.split('.').first.replaceAll('T', ' ')}\n'
+                        '${t('پتہ', 'Address')}: ${r['signup_ip']} (${r['same_address']})  ·  ${r['status']}'),
+                    isThreeLine: true,
+                    trailing: Wrap(spacing: 4, children: [
+                      IconButton(
+                          tooltip: t('ٹھیک ہے', 'OK'),
+                          icon: const Icon(Icons.check, color: Colors.green),
+                          onPressed: () => _act(() => Store.I.botFlagClear('${r['id']}'))),
+                      IconButton(
+                          tooltip: t('بند کریں', 'Block'),
+                          icon: const Icon(Icons.block, color: Colors.red),
+                          onPressed: () => _act(() => Store.I.setAccountStatus('${r['id']}', 'blocked', note: 'bot'))),
+                    ]),
+                  ),
+                ),
+            ]);
+          },
+        ),
+      );
 }

@@ -415,6 +415,10 @@ class Store extends ChangeNotifier {
   Future<List<Map<String, dynamic>>> openReports() async => List<Map<String, dynamic>>.from(
       await _db.from('account_reports').select().eq('status', 'open').order('created_at'));
 
+  Future<List<Map<String, dynamic>>> suspiciousAccounts() async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('suspicious_accounts') as List);
+  Future<void> botFlagClear(String id) => _db.rpc('bot_flag_clear', params: {'p_id': id});
+
   Future<void> setAccountStatus(String userId, String status, {int days = 0, String note = ''}) async {
     await _db.rpc('set_account_status', params: {'p_user': userId, 'p_status': status, 'p_days': days, 'p_note': note});
     await refresh();
