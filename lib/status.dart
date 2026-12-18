@@ -2,8 +2,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
+import 'countries.dart';
 import 'community.dart';
-import 'models.dart';
 import 'share_card.dart';
 import 'store.dart';
 
@@ -242,7 +242,11 @@ class MyPersonPage extends StatefulWidget {
 
 class _MyPersonPageState extends State<MyPersonPage> {
   final address = TextEditingController();
+  final bio = TextEditingController();
+  final email = TextEditingController();
   bool showAddress = false, showPhone = false, loading = true, busy = false;
+  bool isPublic = false, pubPhone = false, pubEmail = false, pubAddress = false, pubPhoto = true, pubStatus = true;
+  bool hasPublic = true; // phase24 run on the server
   String? error;
 
   @override
@@ -257,6 +261,15 @@ class _MyPersonPageState extends State<MyPersonPage> {
       address.text = p['address'] ?? '';
       showAddress = p['show_address'] ?? false;
       showPhone = p['show_phone'] ?? false;
+      hasPublic = p.containsKey('public_profile');
+      isPublic = p['public_profile'] ?? false;
+      bio.text = p['bio_public'] ?? '';
+      email.text = p['contact_email'] ?? '';
+      pubPhone = p['pub_phone'] ?? false;
+      pubEmail = p['pub_email'] ?? false;
+      pubAddress = p['pub_address'] ?? false;
+      pubPhoto = p['pub_photo'] ?? true;
+      pubStatus = p['pub_status'] ?? true;
     } catch (e) {
       error = _err(e);
     }
@@ -267,6 +280,11 @@ class _MyPersonPageState extends State<MyPersonPage> {
     setState(() => busy = true);
     try {
       await Store.I.saveMyContact(address.text.trim(), showAddress, showPhone);
+      if (hasPublic) {
+        await Store.I.savePublicProfile(
+            public: isPublic, bio: bio.text.trim(), email: email.text.trim(), phone: pubPhone, showEmail: pubEmail,
+            address: pubAddress, photo: pubPhoto, status: pubStatus);
+      }
       if (mounted) toast(context, t('محفوظ ہو گیا', 'Saved'));
     } catch (e) {
       if (mounted) toast(context, _err(e));
@@ -300,8 +318,35 @@ class _MyPersonPageState extends State<MyPersonPage> {
                   title: Text(t('میرا نمبر میرے وکیل کو دکھائیں', 'Show my number to my lawyers')),
                   onChanged: (v) => setState(() => showPhone = v),
                 ),
-                Text(t('آپ کا پروفائل اور اسٹیٹس صرف وہ وکیل دیکھ سکتے ہیں جن سے آپ جڑے ہیں، عام لوگ نہیں۔', 'Only lawyers you are connected with see your profile and status, not the general public.'),
-                    style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+                if (hasPublic) ...[
+                  const Divider(height: 28),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: isPublic,
+                    title: Text(t('میرا پروفائل عوامی ہو', 'Make my profile public'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text(t('آن کریں تو "لوگ" کی تلاش میں سب کو نظر آئیں گے۔ شناختی کارڈ اور لاگ ان کی تفصیل کبھی عوامی نہیں ہوتی۔',
+                        'When on, everyone can find you in the "People" search. Your ID card and login details are never public.')),
+                    onChanged: (v) => setState(() => isPublic = v),
+                  ),
+                  if (isPublic) ...[
+                    TextField(controller: bio, maxLength: 500, maxLines: 3, decoration: InputDecoration(labelText: t('اپنا تعارف', 'About me'))),
+                    TextField(controller: email, keyboardType: TextInputType.emailAddress, textDirection: TextDirection.ltr,
+                        decoration: InputDecoration(labelText: t('رابطے کی ای میل', 'Contact email'))),
+                    Text(t('سب لوگوں کو کیا دکھے:', 'What everyone can see:'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    CheckboxListTile(contentPadding: EdgeInsets.zero, value: pubPhoto, title: Text(t('تصویر', 'Photo')),
+                        onChanged: (v) => setState(() => pubPhoto = v ?? true)),
+                    CheckboxListTile(contentPadding: EdgeInsets.zero, value: pubStatus, title: Text(t('سٹیٹس', 'Status')),
+                        onChanged: (v) => setState(() => pubStatus = v ?? true)),
+                    CheckboxListTile(contentPadding: EdgeInsets.zero, value: pubPhone, title: Text(t('موبائل نمبر', 'Mobile number')),
+                        onChanged: (v) => setState(() => pubPhone = v ?? false)),
+                    CheckboxListTile(contentPadding: EdgeInsets.zero, value: pubEmail, title: Text(t('ای میل', 'Email')),
+                        onChanged: (v) => setState(() => pubEmail = v ?? false)),
+                    CheckboxListTile(contentPadding: EdgeInsets.zero, value: pubAddress, title: Text(t('پتہ', 'Address')),
+                        onChanged: (v) => setState(() => pubAddress = v ?? false)),
+                  ],
+                ] else
+                  Text(t('آپ کا پروفائل اور اسٹیٹس صرف وہ وکیل دیکھ سکتے ہیں جن سے آپ جڑے ہیں، عام لوگ نہیں۔', 'Only lawyers you are connected with see your profile and status, not the general public.'),
+                      style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
                 const SizedBox(height: 8),
                 FilledButton(onPressed: busy ? null : save, child: Text(t('محفوظ کریں', 'Save'))),
                 const SizedBox(height: 8),
@@ -334,12 +379,116 @@ class PersonPage extends StatelessWidget {
               const SizedBox(height: 8),
               Center(child: Text(p['name'] ?? '', style: Theme.of(context).textTheme.titleLarge)),
               if ((p['city'] ?? '').toString().isNotEmpty) Center(child: Text(p['city'])),
+              if ((p['bio'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(p['bio'])),
+              if ((p['email'] ?? '').toString().isNotEmpty)
+                ListTile(leading: const Icon(Icons.email_outlined), title: Text(p['email']), onTap: () => openUri('mailto:${p['email']}')),
               if ((p['address'] ?? '').toString().isNotEmpty) ListTile(leading: const Icon(Icons.place_outlined), title: Text(p['address'])),
               if ((p['phone'] ?? '').toString().isNotEmpty)
                 ListTile(leading: const Icon(Icons.call), title: Text(p['phone']), onTap: () => callNumber(p['phone'])),
-              StatusBox(userId: userId),
+              if (p['show_status'] != false) StatusBox(userId: userId),
             ]);
           },
         ),
       );
+}
+
+
+/// Search everyone (public, court staff) who chose to make their profile public.
+class PeopleTab extends StatefulWidget {
+  const PeopleTab({super.key});
+  @override
+  State<PeopleTab> createState() => _PeopleTabState();
+}
+
+class _PeopleTabState extends State<PeopleTab> {
+  final q = TextEditingController();
+  final city = TextEditingController();
+  String land = Store.I.country, role = '';
+  late Future<List<Map<String, dynamic>>> rows = Store.I.peopleSearch(countryCode: land);
+
+  void search() => setState(() => rows = Store.I.peopleSearch(q: q.text.trim(), countryCode: land, city: city.text.trim(), role: role));
+
+  @override
+  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
+        TextField(
+          controller: q,
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام یا تعارف', 'Name or about')),
+          onSubmitted: (_) => search(),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: land,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: t('ملک', 'Country')),
+              items: [
+                DropdownMenuItem(value: '', child: Text(t('سب ملک', 'All countries'))),
+                for (final c in sortedCountries()) DropdownMenuItem(value: c.code, child: Text(countryName(c), overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) {
+                land = v ?? '';
+                search();
+              },
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              initialValue: role,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: t('قسم', 'Type')),
+              items: [
+                DropdownMenuItem(value: '', child: Text(t('سب', 'All'))),
+                DropdownMenuItem(value: 'client', child: Text(t('عوام', 'Public'))),
+                DropdownMenuItem(value: 'court', child: Text(t('عدالتی عملہ', 'Court staff'))),
+              ],
+              onChanged: (v) {
+                role = v ?? '';
+                search();
+              },
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: city,
+              decoration: InputDecoration(labelText: t('شہر', 'City')),
+              onSubmitted: (_) => search(),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filled(onPressed: search, icon: const Icon(Icons.search)),
+        ]),
+        const SizedBox(height: 8),
+        FutureBuilder<List<Map<String, dynamic>>>(
+          future: rows,
+          builder: (context, snap) {
+            if (snap.hasError) return Empty(_err(snap.error!));
+            if (!snap.hasData) return const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()));
+            final list = snap.data!;
+            if (list.isEmpty) {
+              return Empty(t('کوئی نہیں ملا۔ صرف وہ لوگ دکھتے ہیں جنہوں نے اپنا پروفائل عوامی کیا ہو۔',
+                  'Nobody found. Only people who made their profile public show here.'));
+            }
+            return Column(children: [
+              for (final p in list)
+                Card(
+                  child: ListTile(
+                    leading: Avatar(path: p['photo'] ?? '', name: p['name'] ?? ''),
+                    title: Text(p['name'] ?? ''),
+                    subtitle: Text([
+                      p['role'] == 'court' ? t('عدالتی عملہ', 'Court staff') : t('عوام', 'Public'),
+                      if ((p['city'] ?? '').toString().isNotEmpty) p['city'],
+                      if ((p['bio'] ?? '').toString().isNotEmpty) p['bio'],
+                    ].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(userId: p['id']))),
+                  ),
+                ),
+            ]);
+          },
+        ),
+      ]);
 }

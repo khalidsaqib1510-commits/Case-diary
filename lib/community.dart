@@ -51,7 +51,7 @@ class CommunityPage extends StatelessWidget {
   const CommunityPage({super.key});
   @override
   Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
+        length: 3,
         child: Scaffold(
           appBar: AppBar(
             title: Text(t('وکلاء اور قانونی سوال جواب', 'Lawyers and legal Q&A')),
@@ -63,10 +63,11 @@ class CommunityPage extends StatelessWidget {
               tabs: [
                 Tab(text: t('وکلاء تلاش کریں', 'Find a lawyer')),
                 Tab(text: t('پوسٹیں اور سوال', 'Posts and questions')),
+                Tab(text: t('لوگ', 'People')),
               ],
             ),
           ),
-          body: const TabBarView(children: [DirectoryTab(), PostsTab()]),
+          body: const TabBarView(children: [DirectoryTab(), PostsTab(), PeopleTab()]),
         ),
       );
 }

@@ -943,11 +943,27 @@ class Store extends ChangeNotifier {
 
   // ---------------- directory, results, posts ----------------
 
-  Future<Map<String, dynamic>> myPublicProfile() async => Map<String, dynamic>.from(await _db
-      .from('profiles')
-      .select('bio,fields,practice_since,listed,show_phone,city,pinned,courts,photo_path,web_listed,office_address,office_photos,address,show_address')
-      .eq('id', currentId!)
-      .single());
+  Future<Map<String, dynamic>> myPublicProfile() async {
+    const base = 'bio,fields,practice_since,listed,show_phone,city,pinned,courts,photo_path,web_listed,office_address,office_photos,address,show_address';
+    try {
+      return Map<String, dynamic>.from(await _db.from('profiles')
+          .select('$base,public_profile,bio_public,contact_email,pub_phone,pub_email,pub_address,pub_photo,pub_status')
+          .eq('id', currentId!).single());
+    } on PostgrestException {
+      return Map<String, dynamic>.from(await _db.from('profiles').select(base).eq('id', currentId!).single()); // before phase24
+    }
+  }
+
+  Future<void> savePublicProfile({required bool public, required String bio, required String email, required bool phone,
+          required bool showEmail, required bool address, required bool photo, required bool status}) =>
+      _db.rpc('save_public_profile', params: {
+        'p_public': public, 'p_bio': bio, 'p_email': email, 'p_pub_phone': phone, 'p_pub_email': showEmail,
+        'p_pub_address': address, 'p_pub_photo': photo, 'p_pub_status': status,
+      });
+
+  Future<List<Map<String, dynamic>>> peopleSearch({String q = '', String countryCode = '', String city = '', String role = ''}) async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('people_search',
+          params: {'p_q': q, 'p_country': countryCode, 'p_city': city, 'p_role': role}) as List);
 
   Future<void> saveMyProfile({required String bio, required List<String> fields, int? since, required bool listed,
           required bool showPhone, required String city, String pinned = '', List<String> courts = const [], bool web = false}) =>
