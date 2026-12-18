@@ -95,6 +95,8 @@ class _AdminMenu extends StatelessWidget {
           if (serverMode && s.isOwner)
             item(Icons.school_outlined, t('AI Team Service اکاؤنٹس (نمونہ اکاؤنٹ کھولیں)', 'AI Team Service accounts (open demo accounts)'),
                 () => const DemoAccountsPage()),
+          if (serverMode && (s.can('search') || s.can('lawyers') || s.can('public')))
+            item(Icons.manage_search, t('ہر اکاؤنٹ تلاش کریں', 'Search every account'), () => const AllAccountsPage()),
           if (serverMode && s.can('courts')) item(Icons.gavel, t('عدالتیں', 'Courts'), () => const AdminCourts()),
           if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
           if (serverMode && (s.can('bars') || s.can('posts')))
@@ -709,3 +711,60 @@ void openPersonForTeam(BuildContext context, String id, {required bool lawyer}) 
         ]),
       ),
     );
+
+
+/// The team searches every account (lawyer, public, court, bar office-bearers), public or not.
+class AllAccountsPage extends StatefulWidget {
+  const AllAccountsPage({super.key});
+  @override
+  State<AllAccountsPage> createState() => _AllAccountsPageState();
+}
+
+class _AllAccountsPageState extends State<AllAccountsPage> {
+  String q = '', role = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final words = q.toLowerCase();
+    final list = Store.I.users.where((u) {
+      if (u.role == Role.admin) return false;
+      if (role.isNotEmpty && u.role.name != role) return false;
+      if (words.isEmpty) return true;
+      return '${u.name} ${u.phone} ${u.cnic} ${u.city} ${u.barCouncil} ${u.license}'.toLowerCase().contains(words);
+    }).toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    String roleName(Role r) => switch (r) {
+          Role.lawyer => t('وکیل', 'Lawyer'),
+          Role.client => t('عوام', 'Public'),
+          Role.court => t('عدالت', 'Court'),
+          Role.admin => t('ٹیم', 'Team'),
+        };
+    return Scaffold(
+      appBar: AppBar(title: Text(t('ہر اکاؤنٹ تلاش کریں', 'Search every account'))),
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        TextField(
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
+              hintText: t('نام، موبائل، شناختی کارڈ، شہر، بار یا لائسنس', 'Name, mobile, ID card, city, bar or licence')),
+          onChanged: (v) => setState(() => q = v.trim()),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, children: [
+          for (final (k, l) in [('', t('سب', 'All')), ('lawyer', t('وکیل', 'Lawyer')), ('client', t('عوام', 'Public')), ('court', t('عدالت', 'Court'))])
+            ChoiceChip(label: Text(l), selected: role == k, onSelected: (_) => setState(() => role = k)),
+        ]),
+        const SizedBox(height: 8),
+        Text(t('${list.length} اکاؤنٹ', '${list.length} accounts'), style: TextStyle(color: Colors.grey.shade700)),
+        for (final u in list.take(300))
+          Card(
+            child: ListTile(
+              title: Text(u.name),
+              subtitle: Text('${roleName(u.role)}  ·  ${u.phone}  ·  ${showCnic(u.cnic)}'
+                  '${u.city.isEmpty ? '' : '  ·  ${u.city}'}${u.barCouncil.isEmpty ? '' : '\n${u.barCouncil}'}'
+                  '${u.status == 'active' ? '' : '  ·  ${u.status}'}'),
+              onTap: () => openPersonForTeam(context, u.id, lawyer: u.role == Role.lawyer),
+            ),
+          ),
+      ]),
+    );
+  }
+}
