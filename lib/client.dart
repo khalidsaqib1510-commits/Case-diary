@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'shared_case.dart';
 import 'common.dart';
 import 'community.dart';
 import 'court.dart';
@@ -170,10 +171,12 @@ class OwnCasePage extends StatelessWidget {
             ),
           ]),
           body: ListView(padding: const EdgeInsets.all(12), children: [
+            OfficialBox(kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  row(t('آپ کی طرف', 'Your side'), caseSides[f.side] == null ? '' : t(caseSides[f.side]![0], caseSides[f.side]![1])),
                   row(t('کیس نمبر', 'Case No.'), '${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}'),
                   row(t('عدالت', 'Court'), '${courtName(f.courtType)} ${f.courtName} ${f.district}'),
                   row(t('قسم', 'Type'), f.caseKind.isEmpty ? '' : fieldName(f.caseKind)),
@@ -308,6 +311,7 @@ class _FollowFormState extends State<FollowForm> {
   late String province = e?.province ?? '';
   late String kind = e?.caseKind ?? '';
   late final nature = TextEditingController(text: e?.caseNature ?? '');
+  late String side = e?.side ?? '';
   late final no = TextEditingController(text: e?.shownNo ?? '');
   late final year = TextEditingController(text: e?.caseYear ?? '');
   late final title = TextEditingController(text: e?.title ?? '');
@@ -412,7 +416,7 @@ class _FollowFormState extends State<FollowForm> {
       caseNature: nature.text.trim(),
       province: province,
       history: e?.history,
-    );
+    )..side = side;
   }
 
   Future<void> addPaper(ImageSource src) async {
@@ -461,6 +465,7 @@ class _FollowFormState extends State<FollowForm> {
           ..notes = d.notes
           ..caseKind = d.caseKind
           ..caseNature = d.caseNature
+          ..side = d.side
           ..province = d.province;
         await Store.I.saveFollowDetails(e!);
       }
@@ -616,6 +621,8 @@ class _FollowFormState extends State<FollowForm> {
         ),
         const SizedBox(height: 12),
         CaseNatureField(controller: nature, field: kind),
+        const SizedBox(height: 12),
+        SideField(value: side, onChanged: (v) => setState(() => side = v)),
         const SizedBox(height: 12),
         if (e == null) ...[
           Row(children: [

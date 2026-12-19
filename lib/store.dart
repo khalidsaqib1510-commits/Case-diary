@@ -76,7 +76,12 @@ Map<String, dynamic> _caseToRow(CaseRec c) => {
       if (c.courtId.isNotEmpty) 'court_id': c.courtId else 'court_id': null,
     };
 
-CaseRec _caseFromRow(Map<String, dynamic> r) => CaseRec.fromJson({
+CaseRec _caseFromRow(Map<String, dynamic> r) => _caseFromRow0(r)
+  ..officialCaseId = '${r['official_case_id'] ?? ''}'
+  ..side = '${r['our_side'] ?? ''}'
+  ..sharedOff = r['official_unlinked'] == true;
+
+CaseRec _caseFromRow0(Map<String, dynamic> r) => CaseRec.fromJson({
       'id': r['id'], 'lawyerId': r['lawyer_id'], 'title': r['title'], 'caseNo': r['case_no'], 'caseYear': r['case_year'],
       'caseCategory': r['case_category'], 'courtType': r['court_type'], 'province': r['province'], 'district': r['district'],
       'courtName': r['court_name'], 'partyA': r['party_a'], 'partyB': r['party_b'], 'firNo': r['fir_no'], 'firYear': r['fir_year'],
@@ -215,10 +220,14 @@ class Store extends ChangeNotifier {
             next: r['next_date'] ?? '', stage: r['stage'] ?? '', notes: r['notes'] ?? '',
             invitedAt: (r['invited_at'] ?? '').toString(),
             caseKind: r['case_kind'] ?? '', province: r['province'] ?? '', caseNature: r['case_nature'] ?? '',
-            history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]))
+            history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))])
+          ..officialCaseId = '${r['official_case_id'] ?? ''}'
+          ..side = '${r['party_side'] ?? ''}'
+          ..sharedOff = r['official_unlinked'] == true)
         .toList();
     await loadMyTeam();
     await loadMyPhoto();
+    await loadOfficials();
     await loadShares();
     await loadThreads();
     final role = me!.role;
@@ -1506,7 +1515,13 @@ class Store extends ChangeNotifier {
 
   Future<void> saveCase(CaseRec c) async {
     if (serverMode) {
-      await _db.from('cases').upsert(_caseToRow(c));
+      try {
+        await _db.from('cases').upsert({..._caseToRow(c), if (_shared) 'our_side': c.side});
+      } catch (e) {
+        if (!_shared || !'$e'.contains('our_side')) rethrow;
+        _shared = false;
+        await _db.from('cases').upsert(_caseToRow(c));
+      }
       return refresh();
     }
     if (!cases.contains(c)) cases.add(c);
@@ -1572,11 +1587,33 @@ class Store extends ChangeNotifier {
 
   bool _followKind = true; // false until phase27 has added case_kind / province
   bool _followNature = true; // false until phase39 has added case_nature
+  bool _shared = true; // false until phase40 has added the shared official records
+
+  /// Shared official records of my cases (phase40), by id.
+  Map<String, Map<String, dynamic>> officials = {};
+
+  Future<void> loadOfficials() async {
+    if (!_shared) return;
+    try {
+      final r = await _db.rpc('my_official_cases') as List;
+      officials = {for (final o in r) '${o['id']}': Map<String, dynamic>.from(o)};
+    } catch (e) {
+      officials = {};
+      if ('$e'.contains('my_official_cases') || '$e'.contains('PGRST202')) _shared = false;
+    }
+  }
+
+  /// Take a case off the shared record (my own copy stays), or join it again.
+  Future<void> setShared(String kind, String id, bool joined) async {
+    await _db.rpc('unlink_case', params: {'p_kind': kind, 'p_id': id, 'p_unlink': !joined});
+    await refresh();
+  }
 
   Map<String, dynamic> _followDetails(Follow f) => {
         if (_followKind) 'case_kind': f.caseKind,
         if (_followKind) 'province': f.province,
         if (_followKind && _followNature) 'case_nature': f.caseNature,
+        if (_followKind && _followNature && _shared) 'party_side': f.side,
         'title': f.title.trim(), 'court_name': f.courtName.trim(), 'district': f.district.trim(),
         'court_id': f.courtId.isEmpty ? null : f.courtId, 'lawyer_name': f.lawyerName.trim(),
         'lawyer_phone': f.lawyerPhone.trim().isEmpty ? '' : cleanPhone(f.lawyerPhone), 'next_date': f.next, 'stage': f.stage.trim(),
@@ -1593,6 +1630,10 @@ class Store extends ChangeNotifier {
         } catch (e) {
           if (_followNature && '$e'.contains('case_nature')) {
             _followNature = false;
+            return await saveFollowDetails(f);
+          }
+          if (_shared && '$e'.contains('party_side')) {
+            _shared = false;
             return await saveFollowDetails(f);
           }
           if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
@@ -1674,6 +1715,8 @@ class Store extends ChangeNotifier {
             } catch (e) {
               if (_followNature && '$e'.contains('case_nature')) {
                 _followNature = false;
+              } else if (_shared && '$e'.contains('party_side')) {
+                _shared = false;
               } else {
                 if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
                 _followKind = false;

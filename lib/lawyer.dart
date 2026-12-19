@@ -5,6 +5,7 @@ import 'bar.dart';
 import 'court.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'shared_case.dart';
 import 'common.dart';
 import 'community.dart';
 import 'messages.dart';
@@ -309,11 +310,13 @@ class CaseDetail extends StatelessWidget {
             ],
           ),
           body: ListView(padding: const EdgeInsets.all(12), children: [
+            OfficialBox(kind: 'case', rowId: c.id, officialId: c.officialCaseId, myNext: c.next, off: c.sharedOff, canChange: isOwner),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   row(t('کیس نمبر', 'Case No.'), caseNoText(c)),
+                  row(t('ہمارا کلائنٹ', 'Our client\'s side'), caseSides[c.side] == null ? '' : t(caseSides[c.side]![0], caseSides[c.side]![1])),
                   row(t('فریقین', 'Parties'), [c.partyA, c.partyB].where((e) => e.isNotEmpty).join(t(' بنام ', ' vs '))),
                   row(t('عدالت', 'Court'), courtText(c)),
                   row(t('صوبہ', 'Province'), provinces[c.province]?[Store.I.en ? 1 : 0] ?? ''),
@@ -519,6 +522,7 @@ class _CaseFormState extends State<CaseForm> {
   late CaseRec c;
   final ctl = <String, TextEditingController>{};
   bool allowClient = false;
+  late String side = c.side;
 
   static const textFields = [
     'title', 'partyA', 'partyB', 'district', 'courtName', 'caseCategory', 'caseNo', 'caseYear',
@@ -656,6 +660,7 @@ class _CaseFormState extends State<CaseForm> {
       ..district = f('district').text.trim()
       ..courtName = f('courtName').text.trim()
       ..caseCategory = f('caseCategory').text.trim()
+      ..side = side
       ..caseYear = f('caseYear').text.trim()
       ..firNo = f('firNo').text.trim()
       ..firYear = f('firYear').text.trim()
@@ -766,6 +771,7 @@ class _CaseFormState extends State<CaseForm> {
           ),
         section(t('مقدمہ', 'Case')),
         Padding(padding: const EdgeInsets.only(bottom: 12), child: CaseNatureField(controller: f('caseCategory'))),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: SideField(lawyer: true, value: side, onChanged: (v) => setState(() => side = v))),
         pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),
         tf('partyA', t('مدعی / درخواست گزار', 'Plaintiff / petitioner')),
         tf('partyB', t('مدعا علیہ / مسئول علیہ', 'Defendant / respondent')),

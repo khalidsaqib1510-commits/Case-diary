@@ -125,6 +125,9 @@ class CaseRec {
   List<Hearing> history;
   List<String> allowedCnics; // clients the lawyer allowed to view this case
   String created;
+  String officialCaseId = ''; // the shared official record of this case (phase40), '' when not linked
+  String side = ''; // which side our client is on: plaintiff, defendant, other
+  bool sharedOff = false; // the lawyer took this case off the shared record
 
   CaseRec({
     required this.id,
@@ -197,6 +200,9 @@ class Follow {
   String title, courtName, district, courtId, lawyerName, lawyerPhone, next, stage, notes, invitedAt;
   String caseKind, province; // case type (civil, criminal, ... or '' = not known) and province / state
   String caseNature; // the shape of the case, e.g. specific performance suit, execution (family court)
+  String officialCaseId = ''; // the shared official record of this case (phase40), '' when not linked
+  String side = ''; // which side I am on: plaintiff, defendant, other
+  bool sharedOff = false; // I took this case off the shared record
   List<Hearing> history;
   Follow({
     required this.id,
