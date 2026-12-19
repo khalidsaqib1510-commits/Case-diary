@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'auth.dart';
 import 'clerk.dart';
+import 'case_types.dart';
 import 'common.dart';
 import 'community.dart';
 import 'court.dart';
@@ -176,6 +177,7 @@ class OwnCasePage extends StatelessWidget {
                   row(t('کیس نمبر', 'Case No.'), '${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}'),
                   row(t('عدالت', 'Court'), '${courtName(f.courtType)} ${f.courtName} ${f.district}'),
                   row(t('قسم', 'Type'), f.caseKind.isEmpty ? '' : fieldName(f.caseKind)),
+                  row(t('کیس کی شکل', 'Nature of case'), f.caseNature),
                   row(t('صوبہ', 'Province'), provinces[f.province]?[Store.I.en ? 1 : 0] ?? ''),
                   row(t('وکیل', 'Lawyer'), '${f.lawyerName} ${f.lawyerPhone}'),
                   row(t('مرحلہ', 'Stage'), f.stage),
@@ -305,6 +307,7 @@ class _FollowFormState extends State<FollowForm> {
       : (e!.courtId.isNotEmpty ? 'app:${e!.courtId}' : (e!.courtType.isEmpty ? '' : 'type:${e!.courtType}'));
   late String province = e?.province ?? '';
   late String kind = e?.caseKind ?? '';
+  late final nature = TextEditingController(text: e?.caseNature ?? '');
   late final no = TextEditingController(text: e?.shownNo ?? '');
   late final year = TextEditingController(text: e?.caseYear ?? '');
   late final title = TextEditingController(text: e?.title ?? '');
@@ -345,7 +348,8 @@ class _FollowFormState extends State<FollowForm> {
   (List<Map<String, dynamic>>, List<Map<String, dynamic>>) officialHere() {
     final d = district.text.trim().toLowerCase();
     if (d.isEmpty) return (<Map<String, dynamic>>[], <Map<String, dynamic>>[]);
-    final all = official.where((c) => '${c['district']}'.toLowerCase() == d).toList();
+    final fam = districtFamily(d);
+    final all = official.where((c) => fam.contains('${c['district']}'.toLowerCase())).toList();
     if (tehsil.isEmpty) return (<Map<String, dynamic>>[], all);
     final te = tehsil.toLowerCase().replaceAll(' ', '');
     bool at(Map<String, dynamic> c) => '${c['station']}'.toLowerCase().replaceAll(' ', '').contains(te);
@@ -381,7 +385,9 @@ class _FollowFormState extends State<FollowForm> {
   Follow _details(String caseNo) {
     final ttl = title.text.trim().isNotEmpty
         ? title.text.trim()
-        : (kind.isNotEmpty ? '${fieldName(kind)} ${t('مقدمہ', 'case')}' : t('میرا مقدمہ', 'My case'));
+        : nature.text.trim().isNotEmpty
+            ? nature.text.trim()
+            : (kind.isNotEmpty ? '${fieldName(kind)} ${t('مقدمہ', 'case')}' : t('میرا مقدمہ', 'My case'));
     final picked = appCourts.where((c) => c['id'] == courtId).firstOrNull;
     return Follow(
       id: e?.id ?? '',
@@ -403,6 +409,7 @@ class _FollowFormState extends State<FollowForm> {
       stage: e?.stage ?? '',
       notes: notes.text,
       caseKind: kind,
+      caseNature: nature.text.trim(),
       province: province,
       history: e?.history,
     );
@@ -453,6 +460,7 @@ class _FollowFormState extends State<FollowForm> {
           ..next = d.next
           ..notes = d.notes
           ..caseKind = d.caseKind
+          ..caseNature = d.caseNature
           ..province = d.province;
         await Store.I.saveFollowDetails(e!);
       }
@@ -606,6 +614,8 @@ class _FollowFormState extends State<FollowForm> {
           ],
           onChanged: (v) => setState(() => kind = v ?? ''),
         ),
+        const SizedBox(height: 12),
+        CaseNatureField(controller: nature, field: kind),
         const SizedBox(height: 12),
         if (e == null) ...[
           Row(children: [

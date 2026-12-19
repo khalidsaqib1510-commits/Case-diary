@@ -214,7 +214,7 @@ class Store extends ChangeNotifier {
             courtId: r['court_id'] ?? '', lawyerName: r['lawyer_name'] ?? '', lawyerPhone: r['lawyer_phone'] ?? '',
             next: r['next_date'] ?? '', stage: r['stage'] ?? '', notes: r['notes'] ?? '',
             invitedAt: (r['invited_at'] ?? '').toString(),
-            caseKind: r['case_kind'] ?? '', province: r['province'] ?? '',
+            caseKind: r['case_kind'] ?? '', province: r['province'] ?? '', caseNature: r['case_nature'] ?? '',
             history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]))
         .toList();
     await loadMyTeam();
@@ -1571,10 +1571,12 @@ class Store extends ChangeNotifier {
   List<Follow> myFollows() => follows.where((f) => f.clientId == currentId).toList();
 
   bool _followKind = true; // false until phase27 has added case_kind / province
+  bool _followNature = true; // false until phase39 has added case_nature
 
   Map<String, dynamic> _followDetails(Follow f) => {
         if (_followKind) 'case_kind': f.caseKind,
         if (_followKind) 'province': f.province,
+        if (_followKind && _followNature) 'case_nature': f.caseNature,
         'title': f.title.trim(), 'court_name': f.courtName.trim(), 'district': f.district.trim(),
         'court_id': f.courtId.isEmpty ? null : f.courtId, 'lawyer_name': f.lawyerName.trim(),
         'lawyer_phone': f.lawyerPhone.trim().isEmpty ? '' : cleanPhone(f.lawyerPhone), 'next_date': f.next, 'stage': f.stage.trim(),
@@ -1589,6 +1591,10 @@ class Store extends ChangeNotifier {
         try {
           await _db.from('follows').update(_followDetails(f)).eq('id', f.id);
         } catch (e) {
+          if (_followNature && '$e'.contains('case_nature')) {
+            _followNature = false;
+            return await saveFollowDetails(f);
+          }
           if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
           _followKind = false;
           await _db.from('follows').update(_followDetails(f)).eq('id', f.id);
@@ -1666,8 +1672,12 @@ class Store extends ChangeNotifier {
             try {
               await _db.from('follows').insert({...row, ..._followDetails(details)});
             } catch (e) {
-              if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
-              _followKind = false;
+              if (_followNature && '$e'.contains('case_nature')) {
+                _followNature = false;
+              } else {
+                if (!_followKind || !'$e'.contains('case_kind') && !'$e'.contains('province')) rethrow;
+                _followKind = false;
+              }
               await _db.from('follows').insert({...row, ..._followDetails(details)});
             }
             return await refresh();

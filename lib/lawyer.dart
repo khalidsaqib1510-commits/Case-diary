@@ -4,6 +4,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'court.dart';
 import 'clerk.dart';
+import 'case_types.dart';
 import 'common.dart';
 import 'community.dart';
 import 'messages.dart';
@@ -764,7 +765,7 @@ class _CaseFormState extends State<CaseForm> {
             ),
           ),
         section(t('مقدمہ', 'Case')),
-        tf('caseCategory', t('کیس کی قسم', 'Case type'), hint: t('مثلاً دعویٰ، رٹ پٹیشن، ضمانت، فیملی', 'e.g. Civil Suit, Writ Petition, Bail, Family')),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: CaseNatureField(controller: f('caseCategory'))),
         pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),
         tf('partyA', t('مدعی / درخواست گزار', 'Plaintiff / petitioner')),
         tf('partyB', t('مدعا علیہ / مسئول علیہ', 'Defendant / respondent')),

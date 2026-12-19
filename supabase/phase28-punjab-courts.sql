@@ -83,7 +83,7 @@ revoke all on function public.court_set_judge_name(uuid, text), public.court_dec
 grant execute on function public.court_save(uuid, text, text, text, text, text, text, text[], text, boolean) to authenticated, service_role;
 grant execute on function public.court_set_judge_name(uuid, text), public.court_decide_judge_name(uuid, boolean) to authenticated, service_role;
 
--- 645 Punjab courts (made by tool/punjab_courts.py)
+-- 659 Punjab courts (made by tool/punjab_courts.py)
 insert into public.courts (name, district, tehsil, level, kind, serves, province, country, preloaded)
 select v.name, v.district, v.tehsil, v.level, v.kind, v.serves, 'Punjab', 'PK', true
 from (values
@@ -437,6 +437,16 @@ from (values
 ('Family & Guardian Courts, Raiwind', 'Lahore', 'Raiwind', 'tehsil', 'family', array[]::text[]),
 ('Civil Judge / Judicial Magistrate Courts, Shalimar', 'Lahore', 'Shalimar', 'tehsil', 'civil', array[]::text[]),
 ('Family & Guardian Courts, Shalimar', 'Lahore', 'Shalimar', 'tehsil', 'family', array[]::text[]),
+('Civil Judge / Judicial Magistrate Courts, Allama Iqbal Town', 'Lahore', 'Allama Iqbal Town', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Allama Iqbal Town', 'Lahore', 'Allama Iqbal Town', 'tehsil', 'family', array[]::text[]),
+('Civil Judge / Judicial Magistrate Courts, Nishtar', 'Lahore', 'Nishtar', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Nishtar', 'Lahore', 'Nishtar', 'tehsil', 'family', array[]::text[]),
+('Civil Judge / Judicial Magistrate Courts, Saddar (Lahore)', 'Lahore', 'Saddar (Lahore)', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Saddar (Lahore)', 'Lahore', 'Saddar (Lahore)', 'tehsil', 'family', array[]::text[]),
+('Civil Judge / Judicial Magistrate Courts, Wagah', 'Lahore', 'Wagah', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Wagah', 'Lahore', 'Wagah', 'tehsil', 'family', array[]::text[]),
+('Civil Judge / Judicial Magistrate Courts, Ravi', 'Lahore', 'Ravi', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Ravi', 'Lahore', 'Ravi', 'tehsil', 'family', array[]::text[]),
 ('Anti-Terrorism Court, Lahore', 'Lahore', 'Lahore City', 'special', 'atc', array[]::text[]),
 ('Banking Court, Lahore', 'Lahore', 'Lahore City', 'special', 'banking', array[]::text[]),
 ('Special Judge Anti-Corruption, Lahore', 'Lahore', 'Lahore City', 'special', 'anticorruption', array[]::text[]),
@@ -534,6 +544,8 @@ from (values
 ('Civil Judge / Judicial Magistrate Courts, Mailsi', 'Vehari', 'Mailsi', 'tehsil', 'civil', array[]::text[]),
 ('Family & Guardian Courts, Mailsi', 'Vehari', 'Mailsi', 'tehsil', 'family', array[]::text[]),
 ('Additional Sessions Judge, Mailsi', 'Vehari', 'Mailsi', 'district', 'addl_sessions', array['Mailsi']::text[]),
+('Civil Judge / Judicial Magistrate Courts, Jallah Jeem', 'Vehari', 'Jallah Jeem', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Jallah Jeem', 'Vehari', 'Jallah Jeem', 'tehsil', 'family', array[]::text[]),
 ('District & Sessions Judge, Attock', 'Attock', 'Attock', 'district', 'sessions', array[]::text[]),
 ('Additional District & Sessions Judges, Attock', 'Attock', 'Attock', 'district', 'addl_sessions', array[]::text[]),
 ('Senior Civil Judge (Civil Division), Attock', 'Attock', 'Attock', 'district', 'scj_civil', array[]::text[]),
@@ -626,6 +638,8 @@ from (values
 ('Family & Guardian Courts, Talagang', 'Talagang', 'Talagang', 'tehsil', 'family', array[]::text[]),
 ('Civil Judge / Judicial Magistrate Courts, Lawa', 'Talagang', 'Lawa', 'tehsil', 'civil', array[]::text[]),
 ('Family & Guardian Courts, Lawa', 'Talagang', 'Lawa', 'tehsil', 'family', array[]::text[]),
+('Civil Judge / Judicial Magistrate Courts, Multan Khurd', 'Talagang', 'Multan Khurd', 'tehsil', 'civil', array[]::text[]),
+('Family & Guardian Courts, Multan Khurd', 'Talagang', 'Multan Khurd', 'tehsil', 'family', array[]::text[]),
 ('District & Sessions Judge, Okara', 'Okara', 'Okara', 'district', 'sessions', array[]::text[]),
 ('Additional District & Sessions Judges, Okara', 'Okara', 'Okara', 'district', 'addl_sessions', array[]::text[]),
 ('Senior Civil Judge (Civil Division), Okara', 'Okara', 'Okara', 'district', 'scj_civil', array[]::text[]),

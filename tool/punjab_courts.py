@@ -28,19 +28,19 @@ Gujranwala|Gujranwala|Gujranwala City|Gujranwala City, Gujranwala Saddar, Kamoke
 Gujranwala|Narowal|Narowal|Narowal, Shakargarh, Zafarwal
 Gujranwala|Sialkot|Sialkot|Sialkot, Pasrur, Daska, Sambrial
 Lahore|Kasur|Kasur|Kasur, Chunian, Kot Radha Kishan, Pattoki
-Lahore|Lahore|Lahore City|Lahore City, Lahore Cantt, Model Town, Raiwind, Shalimar
+Lahore|Lahore|Lahore City|Lahore City, Lahore Cantt, Model Town, Raiwind, Shalimar, Allama Iqbal Town, Nishtar, Saddar (Lahore), Wagah, Ravi
 Lahore|Nankana Sahib|Nankana Sahib|Nankana Sahib, Sangla Hill, Shah Kot
 Lahore|Sheikhupura|Sheikhupura|Sheikhupura, Muridke, Ferozewala, Safdarabad, Sharak Pur
 Multan|Khanewal|Khanewal|Khanewal, Jahanian, Kabirwala, Mian Channu
 Multan|Lodhran|Lodhran|Lodhran, Dunyapur, Kahror Pacca
 Multan|Multan|Multan City|Multan City, Multan Saddar, Jalalpur Pirwala, Shujabad
-Multan|Vehari|Vehari|Vehari, Burewala, Mailsi
+Multan|Vehari|Vehari|Vehari, Burewala, Mailsi, Jallah Jeem
 Rawalpindi|Attock|Attock|Attock, Fateh Jang, Hassan Abdal, Hazro, Jand, Pindi Gheb
 Rawalpindi|Chakwal|Chakwal|Chakwal, Choa Saidan Shah, Kallar Kahar
 Rawalpindi|Jhelum|Jhelum|Jhelum, Dina, Pind Dadan Khan, Sohawa
 Rawalpindi|Rawalpindi|Rawalpindi|Rawalpindi, Gujar Khan, Kahuta, Kallar Syedan, Taxila, Daultala
 Rawalpindi|Murree|Murree|Murree, Kotli Sattian
-Rawalpindi|Talagang|Talagang|Talagang, Lawa
+Rawalpindi|Talagang|Talagang|Talagang, Lawa, Multan Khurd
 Sahiwal|Okara|Okara|Okara, Depalpur, Renala Khurd
 Sahiwal|Pakpattan|Pakpattan|Pakpattan, Arifwala
 Sahiwal|Sahiwal|Sahiwal|Sahiwal, Chichawatni
@@ -136,6 +136,11 @@ where c.tehsil = '' and not c.preloaded and exists (select 1 from public.courts 
 notify pgrst, 'reload schema';
 """
     pathlib.Path(__file__).parents[1].joinpath('supabase/phase28-punjab-courts.sql').write_text(sql)
+    # phase39 adds what is new since phase28 (same rows; existing courts are skipped by name)
+    body = sql.split('-- ' + str(len(rs)) + ' Punjab courts', 1)[1]
+    head39 = pathlib.Path(__file__).with_name('phase39_head.sql').read_text()
+    pathlib.Path(__file__).parents[1].joinpath('supabase/phase39-tehsils-case-types.sql').write_text(
+        head39 + '\n-- ' + str(len(rs)) + ' Punjab courts' + body)
     print(len(rs), 'courts')
 
 

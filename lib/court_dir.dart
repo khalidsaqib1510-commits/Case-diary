@@ -64,11 +64,28 @@ bool courtSitsIn(Map c, String tehsil) {
       '${c['district'] ?? ''}'.toLowerCase() == w && '${c['tehsil'] ?? ''}'.isEmpty;
 }
 
-List<String> tehsilsOf(List<Map<String, dynamic>> courts, String district) {
+/// Districts made out of an older district in recent years. People still look for their tehsil under the old
+/// district, so the old district shows these tehsils and courts too (and the new district has its own name).
+const newDistrictParent = {
+  'Jampur': 'Rajanpur',
+  'Kot Addu': 'Muzaffargarh',
+  'Murree': 'Rawalpindi',
+  'Talagang': 'Chakwal',
+  'Taunsa': 'Dera Ghazi Khan',
+  'Wazirabad': 'Gujranwala',
+};
+
+/// The district itself and the newer districts carved out of it (lower case).
+Set<String> districtFamily(String district) {
   final d = district.trim().toLowerCase();
+  return {d, for (final e in newDistrictParent.entries) if (e.value.toLowerCase() == d) e.key.toLowerCase()};
+}
+
+List<String> tehsilsOf(List<Map<String, dynamic>> courts, String district) {
+  final fam = districtFamily(district);
   final out = <String>{};
   for (final c in courts) {
-    if ('${c['district'] ?? ''}'.toLowerCase() != d) continue;
+    if (!fam.contains('${c['district'] ?? ''}'.toLowerCase())) continue;
     final te = '${c['tehsil'] ?? ''}'.trim();
     if (te.isNotEmpty) out.add(te);
     for (final s in (c['serves'] as List?) ?? const []) {
@@ -85,9 +102,19 @@ int _rank(Map c) => switch ('${c['level']}') { 'tehsil' => 0, 'district' => 1, '
 (List<Map<String, dynamic>>, List<Map<String, dynamic>>) courtsFor(
     List<Map<String, dynamic>> courts, String district, String tehsil) {
   final d = district.trim().toLowerCase();
-  final inDistrict = d.isEmpty
+  final fam = districtFamily(district);
+  var inDistrict = d.isEmpty
       ? courts
       : courts.where((c) => '${c['district'] ?? ''}'.toLowerCase() == d || '${c['district'] ?? ''}'.toLowerCase().contains(d)).toList();
+  if (fam.length > 1 && tehsil.trim().isNotEmpty) {
+    // a tehsil of a newer district picked under the old one: that new district's courts, then the old district's
+    final te = tehsil.trim().toLowerCase();
+    final child = courts.where((c) => fam.contains('${c['district'] ?? ''}'.toLowerCase()) && '${c['district']}'.toLowerCase() != d &&
+        ('${c['tehsil'] ?? ''}'.toLowerCase() == te)).map((c) => '${c['district']}'.toLowerCase()).toSet();
+    if (child.isNotEmpty) {
+      inDistrict = courts.where((c) => child.contains('${c['district'] ?? ''}'.toLowerCase()) || '${c['district'] ?? ''}'.toLowerCase() == d).toList();
+    }
+  }
   int cmp(Map a, Map b) {
     final r = _rank(a).compareTo(_rank(b));
     return r != 0 ? r : courtLabel(a).compareTo(courtLabel(b));
