@@ -95,8 +95,8 @@ class _AdminMenu extends StatelessWidget {
             subtitle: Text('build-${appBuild.isEmpty ? '?' : appBuild}'),
           ),
           const Divider(),
-          if (serverMode && s.isOwner)
-            item(Icons.school_outlined, t('AI Team Service اکاؤنٹس (نمونہ اکاؤنٹ کھولیں)', 'AI Team Service accounts (open demo accounts)'),
+          if (serverMode && s.can('ai'))
+            item(Icons.smart_toy_outlined, t('AI Team Service اکاؤنٹس (الگ فولڈر)', 'AI Team Service accounts (separate folder)'),
                 () => const DemoAccountsPage()),
           if (serverMode && (s.can('search') || s.can('lawyers') || s.can('public')))
             item(Icons.manage_search, t('ہر اکاؤنٹ تلاش کریں', 'Search every account'), () => const AllAccountsPage()),

@@ -182,7 +182,13 @@ class Store extends ChangeNotifier {
     }
     loading = true;
     final profs = await _db.from('profiles').select();
-    users = (profs as List).map((r) => _userFromRow(Map<String, dynamic>.from(r))).toList();
+    // AI Team Service accounts stay out of the real lists and counts; they have their own page.
+    // Inside an AI account the other AI accounts are its world, so they stay.
+    final meDemo = (profs as List).any((r) => r['id'] == uid && r['is_demo'] == true);
+    users = profs
+        .where((r) => meDemo || r['is_demo'] != true || r['id'] == uid)
+        .map((r) => _userFromRow(Map<String, dynamic>.from(r)))
+        .toList();
     currentId = users.any((u) => u.id == uid) ? uid : null;
     final mine = (profs as List).where((r) => r['id'] == uid).firstOrNull;
     if (mine != null && mine['remind_days'] is int) remindDays = mine['remind_days'];
@@ -1207,55 +1213,34 @@ class Store extends ChangeNotifier {
   /// The owner opened a demo account and can come back without the PIN.
   bool get canReturnToAdmin => (_p.getString('admin_return') ?? '').isNotEmpty;
 
-  static const demoPlan = [
-    ('lawyer', Role.lawyer, 'اے آئی وکیل رہبر', '03990000001', '9999999999901'),
-    ('lawyer2', Role.lawyer, 'اے آئی وکیلہ (فوجداری)', '03990000002', '9999999999902'),
-    ('client', Role.client, 'اے آئی عوامی رہبر', '03990000003', '9999999999903'),
-    ('judge', Role.court, 'اے آئی جج', '03990000004', '9999999999904'),
-    ('president', Role.lawyer, 'اے آئی بار صدر', '03990000005', '9999999999905'),
-  ];
-
   Future<List<Map<String, dynamic>>> demoList() async => List<Map<String, dynamic>>.from(await _db.rpc('demo_list') as List);
 
   Future<void> seedDemo() => _db.rpc('seed_demo');
 
   /// Makes the missing demo accounts (each with its own random PIN), comes back to the owner's
   /// session, marks them as demo and fills them with example data.
-  Future<void> createDemoAccounts() async {
-    final adminToken = _db.auth.currentSession?.refreshToken;
-    if (adminToken == null || !isOwner) throw AuthError('صرف مالک', 'Owner only');
-    final have = {for (final d in await demoList()) d['label']};
-    final made = <(String, String, String, String)>[]; // label, uid, phone, pin
-    final rnd = Random.secure();
-    try {
-      for (final (label, role, name, phone, cnic) in demoPlan) {
-        if (have.contains(label)) continue;
-        final pin = List.generate(6, (_) => rnd.nextInt(10)).join();
-        final res = await _db.auth.signUp(email: _loginEmail(phone), password: pin);
-        final uid = res.user?.id;
-        if (uid == null || res.session == null) continue;
-        await _db.from('profiles').insert({
-          'id': uid, 'role': role.name, 'name': name, 'phone': phone, 'cnic': cnic, 'city': 'تربیتی شہر',
-          'terms_accepted_at': DateTime.now().toUtc().toIso8601String(),
-        });
-        made.add((label, uid, phone, pin));
-      }
-    } finally {
-      await _db.auth.setSession(adminToken);
-    }
-    for (final (label, uid, phone, pin) in made) {
-      await _db.rpc('register_demo', params: {'p_user': uid, 'p_label': label, 'p_phone': phone, 'p_pin': pin});
-    }
-    await seedDemo();
-    await refresh();
+  /// The owner makes a new AI Team Service account (server function ai-account: no ID card, licence or captcha).
+  Future<void> aiMake({required String name, required String cls, required String sub, required String voice}) async {
+    final r = await _db.functions.invoke('ai-account', body: {'action': 'make', 'name': name, 'class': cls, 'sub': sub, 'voice': voice});
+    final d = r.data;
+    if (d is Map && d['error'] != null) throw AuthError('${d['error']}', '${d['error']}');
   }
 
-  /// The owner opens a demo account; their own session is kept on this phone to come back.
+  /// The owner changes an AI persona, or locks / unlocks it.
+  Future<void> aiEdit(String id, {String? name, String? sub, String? voice, bool? locked}) =>
+      _db.rpc('ai_account_edit', params: {'p_user': id, 'p_name': name, 'p_sub': sub, 'p_voice': voice, 'p_locked': locked});
+
+  /// The owner, or a team member with the 'ai' permission, opens an AI account; their own sign-in is kept on
+  /// this phone to come back.
   Future<void> openDemo(Map<String, dynamic> d) async {
+    final r = await _db.functions.invoke('ai-account', body: {'action': 'open', 'id': d['user_id']});
+    final data = r.data;
+    final hash = data is Map ? '${data['token_hash'] ?? ''}' : '';
+    if (hash.isEmpty) throw AuthError('کھول نہیں سکے', data is Map ? '${data['error'] ?? 'Could not open'}' : 'Could not open');
     final token = _db.auth.currentSession?.refreshToken;
-    if (token != null && isOwner) await _p.setString('admin_return', token);
+    if (token != null && !isDemo) await _p.setString('admin_return', token);
     personalView = false;
-    await _db.auth.signInWithPassword(email: _loginEmail(d['phone']), password: d['pin']);
+    await _db.auth.verifyOTP(type: OtpType.magiclink, tokenHash: hash);
     await refresh();
   }
 
@@ -1404,7 +1389,7 @@ class Store extends ChangeNotifier {
   bool get isTeam => isOwner || teamPerms.isNotEmpty;
   bool can(String perm) => isOwner || teamPerms.contains(perm);
 
-  static const allPerms = ['lawyers', 'public', 'search', 'report', 'bars', 'courts', 'broadcast', 'posts'];
+  static const allPerms = ['lawyers', 'public', 'search', 'report', 'bars', 'courts', 'broadcast', 'posts', 'ai'];
 
   Future<void> loadMyTeam() async {
     teamPerms = {};

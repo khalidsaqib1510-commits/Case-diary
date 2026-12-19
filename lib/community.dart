@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'common.dart';
 import 'countries.dart';
@@ -43,6 +44,10 @@ String _missing(Object e) {
   }
   return m;
 }
+
+/// Video links (YouTube, Facebook, TikTok, Instagram) written in a post, for a "Watch video" button.
+final _videoLink = RegExp(r'https://(www\.|m\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|instagram\.com)/\S+');
+List<String> videoLinks(String body) => _videoLink.allMatches(body).map((m) => m[0]!).take(3).toList();
 
 String _date(String iso) => showDate(iso.split('T').first);
 
@@ -869,7 +874,8 @@ class PostForm extends StatefulWidget {
 }
 
 class _PostFormState extends State<PostForm> {
-  late String kind = Store.I.me?.role == Role.lawyer ? 'article' : 'question';
+  late String kind = Store.I.me?.role == Role.lawyer || Store.I.isDemo ? 'article' : 'question';
+  final video = TextEditingController();
   String field = 'civil';
   final title = TextEditingController();
   final body = TextEditingController();
@@ -881,7 +887,11 @@ class _PostFormState extends State<PostForm> {
     }
     setState(() => busy = true);
     try {
-      await Store.I.addPost(kind, field, title.text, body.text);
+      final v = video.text.trim();
+      if (v.isNotEmpty && videoLinks(v).isEmpty) {
+        throw t('ویڈیو لنک YouTube، Facebook، TikTok یا Instagram کا https لنک ہو', 'The video link must be an https YouTube, Facebook, TikTok or Instagram link');
+      }
+      await Store.I.addPost(kind, field, title.text, v.isEmpty ? body.text : '${body.text.trim()}\n\n🎬 $v');
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) toast(context, _missing(e));
@@ -892,7 +902,7 @@ class _PostFormState extends State<PostForm> {
 
   @override
   Widget build(BuildContext context) {
-    final lawyer = Store.I.me?.role == Role.lawyer;
+    final lawyer = Store.I.me?.role == Role.lawyer || Store.I.isDemo;
     return Scaffold(
       appBar: AppBar(title: Text(kind == 'article' ? t('نئی تحریر', 'New article') : t('نیا سوال', 'New question'))),
       body: ListView(padding: const EdgeInsets.all(16), children: [
@@ -915,6 +925,13 @@ class _PostFormState extends State<PostForm> {
         const SizedBox(height: 12),
         TextField(controller: title, maxLength: 200, decoration: InputDecoration(labelText: t('عنوان', 'Title'))),
         TextField(controller: body, maxLines: 10, maxLength: 8000, decoration: InputDecoration(labelText: t('تحریر', 'Text'))),
+        if (Store.I.isDemo)
+          TextField(
+            controller: video,
+            keyboardType: TextInputType.url,
+            decoration: InputDecoration(
+                labelText: t('ویڈیو لنک (YouTube، Facebook، TikTok)', 'Video link (YouTube, Facebook, TikTok)'), prefixIcon: const Icon(Icons.smart_display)),
+          ),
         Text(
             t('کسی کا نام، شناختی کارڈ، فون نمبر یا خفیہ مقدمے کی تفصیل نہ لکھیں۔ قواعد کے خلاف تحریر ایپ ٹیم ہٹا سکتی ہے۔',
                 'Do not write anyone\'s name, CNIC, phone or confidential case details. The app team can remove posts that break the rules.'),
@@ -1059,6 +1076,15 @@ class _PostPageState extends State<PostPage> {
                       style: TextStyle(color: Colors.grey.shade700)),
                   const SizedBox(height: 12),
                   SelectableText(p['body'] ?? ''),
+                  for (final v in videoLinks('${p['body'] ?? ''}'))
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => launchUrl(Uri.parse(v), mode: LaunchMode.externalApplication),
+                        icon: const Icon(Icons.smart_display),
+                        label: Text(t('ویڈیو دیکھیں', 'Watch video')),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Row(children: [
                     IconButton(

@@ -13,6 +13,7 @@ const permNames = {
   'courts': ['عدالتیں اور ججوں کی تصدیق', 'Courts and judge verification'],
   'broadcast': ['اعلان بھیجنا', 'Send announcements'],
   'posts': ['پوسٹوں اور سوالات کی نگرانی', 'Moderate posts and questions'],
+  'ai': ['AI Team Service اکاؤنٹس کھولنا، مواد لگانا اور ہٹانا', 'Open AI Team Service accounts, add and delete content'],
 };
 
 /// Ready-made sets of permissions.
