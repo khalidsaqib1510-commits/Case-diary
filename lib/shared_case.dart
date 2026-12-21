@@ -31,10 +31,19 @@ class SideField extends StatelessWidget {
 /// The case's shared official record: one hearing date for everyone who has the case, from the official source.
 class OfficialBox extends StatelessWidget {
   const OfficialBox({super.key, required this.kind, required this.rowId, required this.officialId, required this.myNext,
-      required this.off, this.canChange = true});
+      required this.off, this.canChange = true, this.onCheck});
   final String kind; // 'case' or 'follow'
   final String rowId, officialId, myNext;
   final bool off, canChange;
+  final VoidCallback? onCheck; // "Check online" on the official site
+
+  Widget _checkButton() => onCheck == null
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: FilledButton.tonalIcon(
+              onPressed: onCheck, icon: const Icon(Icons.travel_explore), label: Text(t('آن لائن چیک کریں (پنجاب)', 'Check online (Punjab)'))),
+        );
 
   Future<void> _set(BuildContext context, bool join) async {
     try {
@@ -60,10 +69,13 @@ class OfficialBox extends StatelessWidget {
     if (officialId.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _checkButton(),
+          Text(
             t('عدالت اور کیس نمبر لکھیں تو یہ کیس اپنے مشترکہ سرکاری ریکارڈ سے جڑ جائے گا، اور اس کیس کے سب لوگوں کو ایک ہی درست تاریخ ملے گی۔',
                 'Add the court and case number and this case joins its shared official record: one correct date for everyone in the case.'),
             style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+        ]),
       );
     }
     final o = Store.I.officials[officialId];
@@ -97,6 +109,7 @@ class OfficialBox extends StatelessWidget {
               color: Colors.amber.shade100,
               child: Text(t('آپ کی لکھی ہوئی تاریخ (${showDate(myNext)}) سرکاری تاریخ سے مختلف ہے۔', 'Your own date (${showDate(myNext)}) differs from the official date.')),
             ),
+          _checkButton(),
           const SizedBox(height: 4),
           Text(t('اس کیس کے سب وکیلوں اور فریقوں کے لیے یہ ایک ہی ریکارڈ ہے۔ کوئی دوسرے کا نام یا نمبر نہیں دیکھ سکتا۔',
                   'One record for all lawyers and parties of this case. Nobody sees anyone else\'s name or number.'),

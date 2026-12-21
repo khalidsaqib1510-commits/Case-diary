@@ -1603,6 +1603,24 @@ class Store extends ChangeNotifier {
     }
   }
 
+  /// A date and proceedings read from the official page and confirmed by the person (phase41).
+  Future<String> caseFromPortal(String kind, String rowId,
+      {required String caseNo, required String next, required String stage, required String proc, required String judge,
+      required String portalId, required String raw}) async {
+    final r = await _db.rpc('case_from_portal', params: {
+      'p_kind': kind, 'p_row': rowId, 'p_case_no': caseNo, 'p_next': next, 'p_stage': stage, 'p_proc': proc,
+      'p_judge': judge, 'p_portal_id': portalId, 'p_raw': raw,
+    });
+    await refresh();
+    return '$r';
+  }
+
+  Future<List<Map<String, dynamic>>> officialConflicts() async =>
+      List<Map<String, dynamic>>.from(await _db.rpc('official_conflicts') as List);
+
+  Future<void> officialSet(String id, String next, {String stage = '', String proc = ''}) =>
+      _db.rpc('official_case_update', params: {'p_id': id, 'p_next': next, 'p_stage': stage, 'p_proc': proc, 'p_judge': ''});
+
   /// Take a case off the shared record (my own copy stays), or join it again.
   Future<void> setShared(String kind, String id, bool joined) async {
     await _db.rpc('unlink_case', params: {'p_kind': kind, 'p_id': id, 'p_unlink': !joined});

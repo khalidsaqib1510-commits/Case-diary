@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'online_case.dart';
 import 'shared_case.dart';
 import 'common.dart';
 import 'community.dart';
@@ -171,7 +172,14 @@ class OwnCasePage extends StatelessWidget {
             ),
           ]),
           body: ListView(padding: const EdgeInsets.all(12), children: [
-            OfficialBox(kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff),
+            OfficialBox(
+              kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff,
+              onCheck: onlineCheckOn
+                  ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
+                      q: OnlineCaseQuery(kind: 'follow', rowId: f.id, district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
+                          title: f.title, nature: f.caseNature, judge: f.courtName))))
+                  : null,
+            ),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),

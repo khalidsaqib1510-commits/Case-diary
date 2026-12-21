@@ -1,0 +1,31 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:case_diary/online_case.dart';
+
+void main() {
+  test('dates', () {
+    expect(datesIn('Next 05-01-2027 and 2/3/2027 and 7-Feb-2027'), ['2027-01-05', '2027-03-02', '2027-02-07']);
+  });
+  test('table rows', () {
+    final page = {
+      'tables': [
+        [
+          ['Sr', 'Case No', 'Case Title', 'Next Date', 'Purpose'],
+          ['1', '1234/2025', 'Ahmad vs Aslam', '05-01-2027', 'Evidence'],
+          ['2', '99/2024', 'Zahid vs Town', '06-01-2027', 'Arguments'],
+        ]
+      ]
+    };
+    final h = readHits(page);
+    rank(h, OnlineCaseQuery(kind: 'case', rowId: 'x', caseNo: '99', caseYear: '2024', title: 'zahid'));
+    expect(h.first.caseNo, '99/2024');
+    expect(h.first.next, '2027-01-06');
+    expect(h.first.stage, 'Arguments');
+  });
+  test('detail table', () {
+    final h = readHits({'tables': [
+      [['Case No', '1234/2025'], ['Title', 'A vs B'], ['Next Hearing Date', '10/02/2027'], ['Last Proceeding', 'Witness absent']]
+    ]});
+    expect(h.single.next, '2027-02-10');
+    expect(h.single.proc, 'Witness absent');
+  });
+}

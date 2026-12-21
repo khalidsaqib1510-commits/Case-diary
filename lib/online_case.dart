@@ -1,0 +1,417 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:webview_flutter/webview_flutter.dart';
+
+import 'common.dart';
+import 'court_dir.dart';
+import 'store.dart';
+
+/// "Check online": the Punjab case management site opens inside the app. The person solves the site's own math
+/// question and presses its Search button themselves; the app only fills in the district and number, then reads
+/// the result page and shows the rows that look like this case. After the person confirms one, its date and
+/// proceedings go to their case and to the shared official record (phase41). Nothing is solved automatically.
+const dsjHome = 'https://dsj.punjab.gov.pk/';
+
+/// District names on the case management site that differ from the app's (lower case, letters only).
+const _dsjAliases = <String, List<String>>{
+  'Dera Ghazi Khan': ['dgkhan', 'deraghazikhan'],
+  'Mandi Bahauddin': ['mbdin', 'mandibahauddin'],
+  'Rahim Yar Khan': ['rykhan', 'rahimyarkhan'],
+  'Toba Tek Singh': ['ttsingh', 'tobateksingh'],
+};
+
+class OnlineCaseQuery {
+  OnlineCaseQuery({required this.kind, required this.rowId, this.district = '', this.caseNo = '', this.caseYear = '',
+      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = ''});
+  final String kind, rowId, district, caseNo, caseYear, firNo, firYear, title, nature, judge;
+}
+
+/// One row of the result page, read into the fields the app needs.
+class PortalHit {
+  PortalHit(this.cells, this.raw);
+  final Map<String, String> cells; // column title (or key) -> value
+  final String raw;
+  String caseNo = '', title = '', next = '', stage = '', proc = '', judge = '';
+  int score = 0;
+}
+
+String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9\u0600-\u06ff]'), '');
+
+const _months = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6, 'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12};
+
+/// Every date written in a text, as YYYY-MM-DD (DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY, 02-Jan-2027, 2027-01-02).
+List<String> datesIn(String s) {
+  final out = <String>[];
+  String two(int n) => n.toString().padLeft(2, '0');
+  void add(int y, int m, int d) {
+    if (y < 100) y += 2000;
+    if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1990 || y > 2100) return;
+    out.add('$y-${two(m)}-${two(d)}');
+  }
+
+  for (final m in RegExp(r'\b(\d{4})-(\d{1,2})-(\d{1,2})\b').allMatches(s)) {
+    add(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+  }
+  for (final m in RegExp(r'\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b').allMatches(s)) {
+    add(int.parse(m[3]!), int.parse(m[2]!), int.parse(m[1]!));
+  }
+  for (final m in RegExp(r'\b(\d{1,2})[-\s/]([A-Za-z]{3})[A-Za-z]*[-\s/,]+(\d{4})\b').allMatches(s)) {
+    final mo = _months[m[2]!.toLowerCase()];
+    if (mo != null) add(int.parse(m[3]!), mo, int.parse(m[1]!));
+  }
+  return out;
+}
+
+String _pick(Map<String, String> cells, List<String> keys) {
+  for (final e in cells.entries) {
+    final k = e.key.toLowerCase();
+    if (keys.any(k.contains) && e.value.trim().isNotEmpty) return e.value.trim();
+  }
+  return '';
+}
+
+void _fill(PortalHit h) {
+  final c = h.cells;
+  h.caseNo = _pick(c, ['case no', 'case number', 'case #', 'case_no', 'caseno', 'case']);
+  h.title = _pick(c, ['title', 'parties', 'party']);
+  h.stage = _pick(c, ['purpose', 'stage', 'status', 'nature']);
+  h.proc = _pick(c, ['proceeding', 'order', 'remarks', 'short order', 'last']);
+  h.judge = _pick(c, ['judge', 'presiding', 'court']);
+  final nextText = _pick(c, ['next date', 'next hearing', 'next', 'date of hearing', 'hearing date', 'adjourn']);
+  final today = DateTime.now().toIso8601String().substring(0, 10);
+  final d = datesIn(nextText);
+  if (d.isNotEmpty) {
+    h.next = d.first;
+  } else {
+    final all = datesIn(h.raw)..sort();
+    h.next = all.where((x) => x.compareTo(today) >= 0).firstOrNull ?? '';
+  }
+}
+
+/// Reads the tables of a result page into hits. A two-column table is one case's details (key: value).
+List<PortalHit> readHits(Map<String, dynamic> page) {
+  final hits = <PortalHit>[];
+  for (final t in (page['tables'] as List? ?? const [])) {
+    final rows = [for (final r in (t as List)) [for (final c in (r as List)) '$c'.replaceAll(RegExp(r'\s+'), ' ').trim()]];
+    if (rows.isEmpty) continue;
+    if (rows.every((r) => r.length == 2) && rows.length >= 3) {
+      final cells = {for (final r in rows) r[0]: r[1]};
+      hits.add(PortalHit(cells, rows.map((r) => '${r[0]}: ${r[1]}').join('\n'))..let(_fill));
+      continue;
+    }
+    final head = rows.first;
+    for (final r in rows.skip(1)) {
+      if (r.every((x) => x.isEmpty)) continue;
+      final cells = {for (var i = 0; i < r.length; i++) (i < head.length && head[i].isNotEmpty ? head[i] : 'col${i + 1}'): r[i]};
+      hits.add(PortalHit(cells, [for (final e in cells.entries) '${e.key}: ${e.value}'].join('\n'))..let(_fill));
+    }
+  }
+  if (hits.isEmpty) {
+    final text = '${page['text'] ?? ''}';
+    if (datesIn(text).isNotEmpty) {
+      final cells = <String, String>{};
+      for (final line in text.split('\n')) {
+        final i = line.indexOf(':');
+        if (i > 0 && i < 40) cells[line.substring(0, i).trim()] = line.substring(i + 1).trim();
+      }
+      hits.add(PortalHit(cells, text.length > 1500 ? text.substring(0, 1500) : text)..let(_fill));
+    }
+  }
+  return hits;
+}
+
+extension<T> on T {
+  T let(void Function(T) f) {
+    f(this);
+    return this;
+  }
+}
+
+void rank(List<PortalHit> hits, OnlineCaseQuery q) {
+  final no = _norm(q.caseNo);
+  final words = [
+    for (final w in '${q.title} ${q.nature} ${q.judge}'.toLowerCase().split(RegExp(r'[\s,./()-]+')))
+      if (w.length >= 3 && !{'the', 'and', 'vs', 'versus', 'بنام'}.contains(w)) w
+  ];
+  for (final h in hits) {
+    final raw = h.raw.toLowerCase();
+    var s = 0;
+    if (no.isNotEmpty && _norm(h.caseNo.isEmpty ? h.raw : h.caseNo).contains(no)) s += 6;
+    if (q.caseYear.isNotEmpty && raw.contains(q.caseYear)) s += 2;
+    if (q.firNo.isNotEmpty && _norm(h.raw).contains(_norm(q.firNo))) s += 3;
+    for (final w in words) {
+      if (raw.contains(w)) s += 1;
+    }
+    if (h.next.isNotEmpty) s += 1;
+    h.score = s;
+  }
+  hits.sort((a, b) => b.score.compareTo(a.score));
+}
+
+class OnlineCasePage extends StatefulWidget {
+  const OnlineCasePage({super.key, required this.q});
+  final OnlineCaseQuery q;
+  @override
+  State<OnlineCasePage> createState() => _OnlineCasePageState();
+}
+
+class _OnlineCasePageState extends State<OnlineCasePage> {
+  late final WebViewController web;
+  List<PortalHit> hits = [];
+  String pageUrl = '', pageText = '';
+  bool loading = true;
+
+  List<String> get _names {
+    var d = widget.q.district.trim();
+    d = newDistrictParent[d] ?? d; // the site lists the newer districts under the older one
+    return {_norm(d).replaceAll(RegExp(r'[0-9]'), ''), ...?_dsjAliases[d]}.toList();
+  }
+
+  String get _prefill {
+    final q = widget.q;
+    String js(String s) => jsonEncode(s);
+    return '''(function(){
+  var names = ${jsonEncode(_names)};
+  var s = document.getElementById('district_id');
+  if (s) { for (var i = 0; i < s.options.length; i++) {
+    var o = s.options[i].text.toLowerCase().replace(/[^a-z]/g, '');
+    if (o && names.indexOf(o) >= 0) { s.selectedIndex = i; s.dispatchEvent(new Event('change', {bubbles: true}));
+      if (window.jQuery) { try { jQuery(s).trigger('change'); } catch (e) {} } break; } } }
+  function setv(n, v) { var e = document.getElementsByName(n)[0] || document.getElementById(n);
+    if (e && v) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }
+  setv('case_no', ${js(q.caseNo.startsWith('?') ? '' : q.caseNo)}); setv('fir_no', ${js(q.firNo)}); setv('fir_year', ${js(q.firYear)});
+  var c = document.getElementsByName('confirmCaptcha')[0];
+  if (c) { c.scrollIntoView({block: 'center'}); }
+})();''';
+  }
+
+  static const _read = '''(function(){
+  var out = {url: location.href, text: (document.body ? document.body.innerText : '').slice(0, 20000), tables: []};
+  document.querySelectorAll('table').forEach(function(t){ var rows = [];
+    t.querySelectorAll('tr').forEach(function(tr){ var cells = [];
+      tr.querySelectorAll('th,td').forEach(function(c){ cells.push((c.innerText || '').trim()); });
+      if (cells.length) rows.push(cells); });
+    if (rows.length) out.tables.push(rows.slice(0, 200)); });
+  App.postMessage(JSON.stringify(out));
+})();''';
+
+  @override
+  void initState() {
+    super.initState();
+    web = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel('App', onMessageReceived: (m) => _got(m.message))
+      ..setNavigationDelegate(NavigationDelegate(
+        onPageStarted: (_) => mounted ? setState(() => loading = true) : null,
+        onPageFinished: (url) async {
+          if (!mounted) return;
+          setState(() => loading = false);
+          final home = Uri.parse(url).path.replaceAll('/', '').isEmpty;
+          try {
+            await web.runJavaScript(home ? _prefill : _read);
+          } catch (_) {}
+        },
+        // stay on the official site
+        onNavigationRequest: (r) => r.url.startsWith(dsjHome) ? NavigationDecision.navigate : NavigationDecision.prevent,
+      ))
+      ..loadRequest(Uri.parse(dsjHome));
+  }
+
+  void _got(String msg) {
+    try {
+      final page = Map<String, dynamic>.from(jsonDecode(msg));
+      final h = readHits(page);
+      rank(h, widget.q);
+      setState(() {
+        hits = h;
+        pageUrl = '${page['url'] ?? ''}';
+        pageText = '${page['text'] ?? ''}';
+      });
+    } catch (_) {}
+  }
+
+  Future<void> use(PortalHit h) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(t('کیا یہی آپ کا کیس ہے؟', 'Is this your case?')),
+        content: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(h.raw, style: const TextStyle(fontSize: 12)),
+            const Divider(),
+            Text('${t('اگلی تاریخ', 'Next date')}: ${h.next.isEmpty ? t('نہیں ملی', 'not found') : '${dayName(h.next)} ${showDate(h.next)}'}',
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (h.stage.isNotEmpty) Text('${t('مرحلہ', 'Stage')}: ${h.stage}'),
+            if (h.proc.isNotEmpty) Text('${t('کاروائی', 'Proceedings')}: ${h.proc}'),
+            if (h.judge.isNotEmpty) Text('${t('جج / عدالت', 'Judge / court')}: ${h.judge}'),
+            const SizedBox(height: 8),
+            Text(
+                t('ہاں دبانے پر یہ تاریخ اور کاروائی آپ کے کیس میں لگ جائے گی، اور اگر کیس مشترکہ سرکاری ریکارڈ سے جڑا ہے تو سب جڑے لوگوں کو بھی پہنچے گی۔',
+                    'Yes puts this date and proceedings on your case and, when it is linked, on the shared official record for everyone.'),
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('نہیں', 'No'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('ہاں، یہی میرا کیس ہے', 'Yes, this is my case'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      final r = await Store.I.caseFromPortal(widget.q.kind, widget.q.rowId,
+          caseNo: h.caseNo.isEmpty ? h.raw : h.caseNo, next: h.next, stage: h.stage, proc: h.proc, judge: h.judge,
+          portalId: pageUrl, raw: h.raw);
+      if (!mounted) return;
+      toast(
+          context,
+          switch (r) {
+            'shared' => t('آپ کا کیس اور مشترکہ سرکاری ریکارڈ دونوں اپڈیٹ ہو گئے', 'Your case and the shared official record are updated'),
+            'conflict' => t('آپ کا کیس اپڈیٹ ہو گیا۔ مشترکہ ریکارڈ میں کچھ دیر پہلے دوسری تاریخ آئی تھی، اس لیے ٹیم دیکھے گی۔',
+                'Your case is updated. The shared record got a different date a little earlier, so the team will check.'),
+            _ => t('آپ کا کیس اپڈیٹ ہو گیا', 'Your case is updated'),
+          });
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      final m = '$e';
+      toast(
+          context,
+          m.contains('does not match')
+              ? t('سرکاری صفحے پر کیس نمبر آپ کے کیس سے نہیں ملتا', 'The case number on the official page does not match your case')
+              : m.contains('daily online check limit')
+                  ? t('آج کی آن لائن چیک کی حد پوری ہو گئی', 'Today\'s online check limit is reached')
+                  : m.contains('case_from_portal') || m.contains('PGRST202')
+                      ? t('server پر phase41-online-check.sql چلانا باقی ہے', 'Run phase41-online-check.sql on the server first')
+                      : m);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('آن لائن چیک (پنجاب کیس مینجمنٹ)', 'Check online (Punjab case management)')), actions: [
+          IconButton(tooltip: t('دوبارہ', 'Reload'), icon: const Icon(Icons.refresh), onPressed: () => web.loadRequest(Uri.parse(dsjHome))),
+        ]),
+        body: Column(children: [
+          Container(
+            width: double.infinity,
+            color: Colors.amber.shade100,
+            padding: const EdgeInsets.all(8),
+            child: Text(
+                t('ضلع اور کیس نمبر ایپ نے بھر دیے ہیں۔ نیچے صفحے میں حساب والا سوال خود حل کریں اور Search دبائیں۔ نتیجہ آتے ہی ایپ آپ کا کیس نیچے دکھائے گی۔',
+                    'The app filled in the district and case number. Solve the math question on the page yourself and press Search. The app shows your case below when the result comes.'),
+                style: const TextStyle(fontSize: 13)),
+          ),
+          if (loading) const LinearProgressIndicator(),
+          Expanded(child: WebViewWidget(controller: web)),
+          if (hits.isNotEmpty || pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty)
+            Container(
+              constraints: const BoxConstraints(maxHeight: 260),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black26)]),
+              child: ListView(padding: const EdgeInsets.all(8), shrinkWrap: true, children: [
+                Row(children: [
+                  Expanded(
+                      child: Text(hits.isEmpty ? t('اس صفحے پر کوئی کیس نہیں پڑھا جا سکا', 'No case could be read on this page') : t('ملتے جلتے کیس (${hits.length})', 'Possible matches (${hits.length})'),
+                          style: const TextStyle(fontWeight: FontWeight.bold))),
+                  TextButton.icon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: '$pageUrl\n\n$pageText'));
+                      if (context.mounted) toast(context, t('صفحے کی عبارت کاپی ہو گئی، ٹیم کو بھیج سکتے ہیں', 'Page text copied, you can send it to the team'));
+                    },
+                    icon: const Icon(Icons.copy, size: 16),
+                    label: Text(t('ٹیم کے لیے کاپی', 'Copy for team')),
+                  ),
+                ]),
+                for (final h in hits.take(10))
+                  Card(
+                    child: ListTile(
+                      dense: true,
+                      title: Text(h.title.isNotEmpty ? h.title : h.raw.split('\n').take(2).join('  '), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      subtitle: Text([
+                        if (h.caseNo.isNotEmpty) h.caseNo,
+                        if (h.next.isNotEmpty) '${t('اگلی تاریخ', 'Next')}: ${showDate(h.next)}',
+                        if (h.stage.isNotEmpty) h.stage,
+                      ].join('  ·  ')),
+                      trailing: FilledButton.tonal(onPressed: () => use(h), child: Text(t('یہی ہے', 'This one'))),
+                    ),
+                  ),
+                if (hits.isEmpty)
+                  Text(t('اگر نتیجہ کسی کیس کے لنک میں ہے تو صفحے میں اس پر دبائیں، ایپ اگلا صفحہ بھی پڑھے گی۔',
+                      'If the result is behind a link, tap it on the page; the app reads the next page too.'),
+                      style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+              ]),
+            ),
+        ]),
+      );
+}
+
+/// Whether "Check online" can be offered here (Android app; Punjab district courts only for now).
+bool get onlineCheckOn => !kIsWeb && serverMode;
+
+/// Team page: shared records where online checks by different people disagree. The team picks the right date.
+class OfficialConflictsPage extends StatefulWidget {
+  const OfficialConflictsPage({super.key});
+  @override
+  State<OfficialConflictsPage> createState() => _OfficialConflictsPageState();
+}
+
+class _OfficialConflictsPageState extends State<OfficialConflictsPage> {
+  late Future<List<Map<String, dynamic>>> rows = Store.I.officialConflicts();
+
+  Future<void> set(String id, String next, String stage, String proc) async {
+    try {
+      await Store.I.officialSet(id, next, stage: stage, proc: proc);
+      if (mounted) toast(context, t('تاریخ لگ گئی', 'Date set'));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+    setState(() => rows = Store.I.officialConflicts());
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('آن لائن چیک میں اختلاف', 'Online check conflicts'))),
+        body: FutureBuilder<List<Map<String, dynamic>>>(
+          future: rows,
+          builder: (context, snap) {
+            if (snap.hasError) {
+              final m = '${snap.error}';
+              return Empty(m.contains('official_conflicts') || m.contains('PGRST202')
+                  ? t('server پر phase41-online-check.sql چلانا باقی ہے', 'Run phase41-online-check.sql on the server first')
+                  : m);
+            }
+            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            final list = snap.data!;
+            if (list.isEmpty) return Empty(t('کوئی اختلاف نہیں۔', 'No conflicts.'));
+            return ListView(padding: const EdgeInsets.all(12), children: [
+              Text(t('ان کیسوں میں دو لوگوں کے آن لائن چیک نے مختلف تاریخ بتائی۔ سرکاری سائٹ پر خود دیکھ کر درست تاریخ چنیں۔',
+                  'Two people\'s online checks gave different dates for these cases. Look on the official site and pick the right one.')),
+              for (final o in list)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${o['title']}  ·  ${o['case_no']}/${o['case_year']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('${o['court_name']} ${o['district']}'),
+                      Text('${t('ابھی کی مشترکہ تاریخ', 'Shared date now')}: ${showDate('${o['next_date']}')}'),
+                      for (final c in (o['checks'] as List? ?? const []))
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('${showDate('${c['next']}')}  ${c['stage'] ?? ''}'),
+                          subtitle: Text('${c['raw'] ?? ''}', maxLines: 3, overflow: TextOverflow.ellipsis),
+                          trailing: TextButton(
+                              onPressed: '${c['next']}'.isEmpty ? null : () => set('${o['id']}', '${c['next']}', '${c['stage'] ?? ''}', '${c['proc'] ?? ''}'),
+                              child: Text(t('یہ درست ہے', 'This is right'))),
+                        ),
+                    ]),
+                  ),
+                ),
+            ]);
+          },
+        ),
+      );
+}
