@@ -177,7 +177,8 @@ class OwnCasePage extends StatelessWidget {
               onCheck: onlineCheckOn
                   ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
                       q: OnlineCaseQuery(kind: 'follow', rowId: f.id, district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
-                          title: f.title, nature: f.caseNature, judge: f.courtName))))
+                          title: f.title, nature: f.caseNature, judge: f.courtName,
+                          portalUrl: '${Store.I.officials[f.officialCaseId]?['portal_id'] ?? ''}'))))
                   : null,
             ),
             Card(

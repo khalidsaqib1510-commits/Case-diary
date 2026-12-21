@@ -143,6 +143,20 @@ as $$ select o.id, o.title, o.court_name, o.district, o.case_no, o.case_year, o.
   from official_cases o where o.flag = 'conflict' and (public.has_perm('courts') or public.has_perm('search'))
   order by o.checked_at desc nulls last limit 200 $$;
 
+-- the shared record also tells the app the last official page address, to try it first next time
+drop function if exists public.my_official_cases();
+create or replace function public.my_official_cases() returns table(id uuid, next_date text, stage text, last_proc text,
+  judge text, history jsonb, case_nature text, updated_by_kind text, updated_at timestamptz, portal_id text)
+language sql stable security definer set search_path = public
+as $$ select o.id, o.next_date, o.stage, o.last_proc, o.judge, o.history, o.case_nature, o.updated_by_kind, o.updated_at, o.portal_id
+  from official_cases o
+  where o.id in (
+    select official_case_id from cases where official_case_id is not null
+      and (lawyer_id = auth.uid() or lawyer_id = public.clerk_lawyer() or public.my_cnic() = any(allowed_cnics) or public.has_case_share(id, false))
+    union select official_case_id from follows where official_case_id is not null and client_id = auth.uid()) $$;
+revoke all on function public.my_official_cases() from public, anon;
+grant execute on function public.my_official_cases() to authenticated, service_role;
+
 -- 5. Access ------------------------------------------------------------------------------------------------------
 revoke all on function public.official_apply(uuid, text, text, text, text, text, text) from public, anon, authenticated;
 revoke all on function public.case_from_portal(text, uuid, text, text, text, text, text, text, text),

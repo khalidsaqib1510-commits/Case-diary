@@ -25,8 +25,9 @@ const _dsjAliases = <String, List<String>>{
 
 class OnlineCaseQuery {
   OnlineCaseQuery({required this.kind, required this.rowId, this.district = '', this.caseNo = '', this.caseYear = '',
-      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = ''});
+      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = '', this.portalUrl = ''});
   final String kind, rowId, district, caseNo, caseYear, firNo, firYear, title, nature, judge;
+  final String portalUrl; // the official page this case was found on last time: tried first
 }
 
 /// One row of the result page, read into the fields the app needs.
@@ -217,7 +218,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
         // stay on the official site
         onNavigationRequest: (r) => r.url.startsWith(dsjHome) ? NavigationDecision.navigate : NavigationDecision.prevent,
       ))
-      ..loadRequest(Uri.parse(dsjHome));
+      ..loadRequest(Uri.parse(widget.q.portalUrl.startsWith(dsjHome) ? widget.q.portalUrl : dsjHome));
   }
 
   void _got(String msg) {

@@ -317,7 +317,8 @@ class CaseDetail extends StatelessWidget {
                   ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
                       q: OnlineCaseQuery(kind: 'case', rowId: c.id, district: c.district, caseNo: c.caseNo, caseYear: c.caseYear,
                           firNo: c.firNo, firYear: c.firYear, title: [c.title, c.partyA, c.partyB].join(' '), nature: c.caseCategory,
-                          judge: c.courtName))))
+                          judge: c.courtName,
+                          portalUrl: c.portalId.isNotEmpty ? c.portalId : '${Store.I.officials[c.officialCaseId]?['portal_id'] ?? ''}'))))
                   : null,
             ),
             Card(
