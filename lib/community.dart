@@ -49,6 +49,21 @@ String _missing(Object e) {
 final _videoLink = RegExp(r'https://(www\.|m\.)?(youtube\.com|youtu\.be|facebook\.com|fb\.watch|tiktok\.com|instagram\.com)/\S+');
 List<String> videoLinks(String body) => _videoLink.allMatches(body).map((m) => m[0]!).take(3).toList();
 
+/// Short notice wherever a public user contacts a lawyer: dealings and money are their own responsibility.
+class DealingsNotice extends StatelessWidget {
+  const DealingsNotice({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(color: Colors.amber.shade100, borderRadius: BorderRadius.circular(8)),
+        child: Text(
+            t('وکیل سے فیس یا پیسوں کا ہر لین دین آپ کی اپنی ذمہ داری ہے، ایپ اس کی کوئی گارنٹی نہیں دیتی۔ پیسے دینے سے پہلے وکیل کی خود جانچ کریں اور رسید لیں۔',
+                'Any fee or money you give a lawyer is your own responsibility; the app gives no guarantee for it. Check the lawyer yourself before paying and get a receipt.'),
+            style: const TextStyle(fontSize: 12)),
+      );
+}
+
 String _date(String iso) => showDate(iso.split('T').first);
 
 /// The community hub: lawyer directory and legal posts / questions.
@@ -376,6 +391,7 @@ class LawyerProfilePage extends StatelessWidget {
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(t('آپ کا نام، نمبر اور شناختی کارڈ وکیل کو جائے گا۔ چاہیں تو اپنا ایک مقدمہ بھی ساتھ بھیجیں، وکیل ایک بٹن سے اسے اپنی ڈائری میں لے سکے گا۔',
                     'Your name, number and CNIC go to the lawyer. You can also send one of your cases; the lawyer can add it to their diary with one tap.')),
+                const DealingsNotice(),
                 const SizedBox(height: 8),
                 RadioGroup<String>(
                   groupValue: chosen,
@@ -495,6 +511,7 @@ class LawyerProfilePage extends StatelessWidget {
           Text(' ${t('ہارے', 'Lost')} ${l['lost']}'),
         ]),
         const SizedBox(height: 12),
+        if (!mine && Store.I.me?.role == Role.client) const DealingsNotice(),
         if (!mine)
           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
             if ((l['code'] ?? '').toString().isNotEmpty && Store.I.me?.role != Role.court)
