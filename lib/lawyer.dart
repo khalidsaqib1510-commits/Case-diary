@@ -5,6 +5,7 @@ import 'bar.dart';
 import 'court.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'cause_list.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
 import 'common.dart';
@@ -557,6 +558,31 @@ class _CaseFormState extends State<CaseForm> {
 
   TextEditingController f(String k) => ctl[k]!;
   String linkedCourt = '';
+  Map<String, dynamic>? official; // the court picked from the official list (has the site's court id)
+
+  /// The case number is usually not on the file: find it on the court's cause list of one day the case was fixed.
+  Future<void> _findNumber() async {
+    var court = official;
+    if (court == null && f('courtName').text.trim().isNotEmpty) {
+      final all = await Store.I.officialCourts();
+      court = all.where((x) => '${x['label']}' == f('courtName').text.trim()).firstOrNull;
+    }
+    if (!mounted) return;
+    if (court == null || '${court['ext_id'] ?? ''}'.isEmpty) {
+      return toast(context, t('پہلے اوپر "سرکاری فہرست سے عدالت اور جج چنیں" سے عدالت چنیں', 'First pick the court with "Pick court and judge from the official list" above'));
+    }
+    final picked = await pickCauseListDate(context, c.next);
+    if (picked == null || !mounted) return;
+    final r = await Navigator.push<CauseListPick>(context, MaterialPageRoute(builder: (_) => CauseListPage(
+        q: CauseListQuery(district: '${court!['district'] ?? f('district').text}', courtExtId: '${court['ext_id']}', courtLabel: '${court['label']}',
+            date: picked, partyA: f('partyA').text, partyB: f('partyB').text, nature: f('caseCategory').text, firNo: f('firNo').text))));
+    if (r == null || !mounted) return;
+    setState(() {
+      f('caseNo').text = r.caseNo;
+      if (r.year.isNotEmpty) f('caseYear').text = r.year;
+    });
+    toast(context, t('کیس نمبر لگ گیا، اب محفوظ کریں', 'Case number filled in, now save'));
+  }
 
   /// Fills the court name from the official court list (Punjab case management: judge, designation, place).
   Future<void> _pickOfficial() async {
@@ -604,6 +630,7 @@ class _CaseFormState extends State<CaseForm> {
     );
     if (picked == null) return;
     setState(() {
+      official = picked;
       f('courtName').text = '${picked['label']}';
       if (f('district').text.trim().isEmpty) f('district').text = '${picked['district']}';
     });
@@ -811,6 +838,18 @@ class _CaseFormState extends State<CaseForm> {
         Padding(padding: const EdgeInsets.only(bottom: 12), child: CaseNatureField(controller: f('caseCategory'))),
         Padding(padding: const EdgeInsets.only(bottom: 12), child: SideField(lawyer: true, value: side, onChanged: (v) => setState(() => side = v))),
         pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),
+        if (serverMode && onlineCheckOn && c.province.toLowerCase() == 'punjab')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.manage_search),
+              label: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(t('کیس نمبر معلوم نہیں؟ عدالت کی کاز لسٹ سے ڈھونڈیں', 'No case number? Find it on the court\'s cause list')),
+              ),
+              onPressed: _findNumber,
+            ),
+          ),
         tf('partyA', t('مدعی / درخواست گزار', 'Plaintiff / petitioner')),
         tf('partyB', t('مدعا علیہ / مسئول علیہ', 'Defendant / respondent')),
         tf('title', t('عنوان (خالی ہو تو فریقین سے بن جائے گا)', 'Title (built from parties if empty)')),

@@ -416,3 +416,10 @@ class _OfficialConflictsPageState extends State<OfficialConflictsPage> {
         ),
       );
 }
+
+/// How a district may be written on the case management site (lower case, letters only).
+List<String> dsjDistrictNames(String district) {
+  var d = district.trim();
+  d = newDistrictParent[d] ?? d;
+  return {_norm(d).replaceAll(RegExp(r'[0-9]'), ''), ...?_dsjAliases[d]}.toList();
+}

@@ -1,3 +1,4 @@
+import 'package:case_diary/cause_list.dart';
 import 'package:case_diary/places.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,5 +16,10 @@ void main() {
     expect(allWords('دعویٰ تعمیل معاہدہ مخصوص Specific performance suit', 'معاہدہ تعمیل'), isTrue);
     expect(wordsFound('اجرا ڈگری Execution of decree', 'ڈگری تعمیل معاہدہ'), 1);
     expect(enDigits('۱۲۳/۲۰۲۵'), '123/2025');
+  });
+  test('case number and year from a cause list row', () {
+    expect(splitCaseNo('Civil Suit 1234/2025'), ('1234', '2025'));
+    expect(splitCaseNo('567 of 2024'), ('567', '2024'));
+    expect(splitCaseNo('Sr 12'), ('12', ''));
   });
 }

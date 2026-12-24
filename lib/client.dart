@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'cause_list.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
 import 'common.dart';
@@ -442,6 +443,25 @@ class _FollowFormState extends State<FollowForm> {
     }
   }
 
+  /// The case number is usually not on the file: find it on the court's cause list of one day the case was fixed.
+  Future<void> _findNumber() async {
+    final court = courtPick.startsWith('off:') ? official.where((c) => c['id'] == courtPick.substring(4)).firstOrNull : null;
+    if (court == null || '${court['ext_id'] ?? ''}'.isEmpty) {
+      return toast(context, t('پہلے عدالت سرکاری فہرست والی عدالتوں میں سے چنیں', 'First choose the court from the official court list'));
+    }
+    final picked = await pickCauseListDate(context, next);
+    if (picked == null || !mounted) return;
+    final r = await Navigator.push<CauseListPick>(context, MaterialPageRoute(builder: (_) => CauseListPage(
+        q: CauseListQuery(district: '${court['district'] ?? district.text}', courtExtId: '${court['ext_id']}', courtLabel: '${court['label']}',
+            date: picked, partyA: title.text, nature: nature.text))));
+    if (r == null || !mounted) return;
+    setState(() {
+      no.text = r.caseNo;
+      if (r.year.isNotEmpty) year.text = r.year;
+    });
+    toast(context, t('کیس نمبر لگ گیا، اب محفوظ کریں', 'Case number filled in, now save'));
+  }
+
   Future<void> _save({bool online = false}) async {
     if (online && (no.text.trim().isEmpty || district.text.trim().isEmpty)) {
       return toast(context, t('آن لائن تلاش کے لیے ضلع اور کیس نمبر لکھیں۔ پنجاب کی سرکاری ویب سائٹ کیس نمبر کے بغیر نہیں ڈھونڈتی۔',
@@ -668,6 +688,16 @@ class _FollowFormState extends State<FollowForm> {
             ),
           ]),
           hint(t('معلوم نہیں تو خالی چھوڑ دیں۔', 'Leave empty if you do not know.')),
+          if (serverMode && onlineCheckOn && province == 'punjab')
+            OutlinedButton.icon(
+              icon: const Icon(Icons.manage_search),
+              label: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(t('کیس نمبر معلوم نہیں؟ عدالت کی کاز لسٹ سے ڈھونڈیں', 'No case number? Find it on the court\'s cause list')),
+              ),
+              onPressed: _findNumber,
+            ),
+          const SizedBox(height: 8),
         ],
         TextField(controller: title, decoration: InputDecoration(labelText: t('مقدمے کا نام (مثلاً احمد بنام سرکار)', 'Case name (e.g. Ahmed vs State)'))),
         hint(t('پورا نام نہیں آتا تو جو یاد ہو لکھ دیں، یا خالی چھوڑ دیں۔', 'Write whatever you remember, or leave it empty.')),
