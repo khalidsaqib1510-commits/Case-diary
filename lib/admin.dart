@@ -14,6 +14,7 @@ import 'status.dart';
 import 'models.dart';
 import 'online_case.dart';
 import 'roster_import.dart';
+import 'places.dart';
 import 'store.dart';
 import 'team.dart';
 
@@ -180,7 +181,7 @@ class _People extends StatelessWidget {
           Card(
             child: ListTile(
               title: Text(u.name),
-              subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${[u.city, u.profession].where((x) => x.isNotEmpty).join('، ')}'
+              subtitle: Text('${u.phone}  ·  ${showCnic(u.cnic)}  ·  ${[u.city, u.profession].where((x) => x.isNotEmpty).join(t('، ', ', '))}'
                   '  ·  ${t('مقدمات', 'Cases')} ${Store.I.follows.where((f) => f.clientId == u.id).length}'),
               onTap: serverMode ? () => openPersonForTeam(context, u.id, lawyer: false) : null,
             ),
@@ -227,7 +228,11 @@ class _ReportState extends State<_Report> {
   Widget build(BuildContext context) {
     final s = Store.I;
     final td = today();
-    final upcoming = s.cases.where((c) => !c.closed && c.next.isNotEmpty && c.next.compareTo(td) >= 0 && c.next.compareTo(addDays(td, 2)) <= 0).length;
+    bool soon(String d) => d.isNotEmpty && d.compareTo(td) >= 0 && d.compareTo(addDays(td, 2)) <= 0;
+    // cases public accounts added or follow (real accounts only, not AI Team Service)
+    final realClients = {for (final u in s.clients) u.id};
+    final publicCases = s.follows.where((f) => realClients.contains(f.clientId)).toList();
+    final upcoming = s.cases.where((c) => !c.closed && soon(c.next)).length + publicCases.where((f) => soon(f.next)).length;
 
     // every public number the app knows: public accounts and client numbers in cases
     final numbers = <String>{
@@ -248,8 +253,10 @@ class _ReportState extends State<_Report> {
         _head(t('خلاصہ', 'Overview')),
         _stat(t('وکلاء', 'Lawyers'), s.lawyers.length),
         _stat(t('عوام / کلائنٹس', 'Public / clients'), s.clients.length),
-        _stat(t('کل مقدمات', 'Total cases'), s.cases.length),
-        _stat(t('زیر سماعت مقدمات', 'Pending cases'), s.cases.where((c) => !c.closed).length),
+        _stat(t('کل مقدمات', 'Total cases'), s.cases.length + publicCases.length),
+        _stat(t('وکلاء کے مقدمات', 'Lawyers\' cases'), s.cases.length),
+        _stat(t('عوام کے اپنے ڈالے مقدمات', 'Cases added by the public'), publicCases.length),
+        _stat(t('زیر سماعت مقدمات (وکلاء)', 'Pending cases (lawyers)'), s.cases.where((c) => !c.closed).length),
         _stat(t('اگلے دو دن کی پیشیاں', 'Hearings in the next 2 days'), upcoming),
         _head(t('عوامی نمبر نیٹ ورک کے حساب سے (${numbers.length})', 'Public numbers by network (${numbers.length})')),
         for (final e in byNet.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
@@ -309,7 +316,7 @@ class _SearchState extends State<_Search> {
   String q = '';
   String what = 'cases';
 
-  bool hit(List<String> fields) => q.isEmpty || fields.any((f) => f.toLowerCase().contains(q));
+  bool hit(List<String> fields) => anyHit(fields, q);
 
   @override
   Widget build(BuildContext context) {
@@ -660,8 +667,11 @@ class _BroadcastPageState extends State<BroadcastPage> {
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             initialValue: activeCountry.provinces.containsKey(region) ? region : null,
-            decoration: InputDecoration(labelText: t(regionWord(activeCountry).$1, regionWord(activeCountry).$2)),
-            items: [for (final p in activeCountry.provinces.keys) DropdownMenuItem(value: p, child: Text(p))],
+            decoration: InputDecoration(labelText: t(regionWord(activeCountry).$1, _cap(regionWord(activeCountry).$2))),
+            items: [
+              for (final p in activeCountry.provinces.entries)
+                DropdownMenuItem(value: p.key, child: Text(t(p.value.isNotEmpty ? p.value[0] : p.key, p.value.length > 1 ? p.value[1] : p.key)))
+            ],
             onChanged: (v) => setState(() => region = v ?? ''),
           ),
         ],
@@ -784,7 +794,7 @@ class _AllAccountsPageState extends State<AllAccountsPage> {
       if (u.role == Role.admin) return false;
       if (role.isNotEmpty && u.role.name != role) return false;
       if (words.isEmpty) return true;
-      return '${u.name} ${u.phone} ${u.cnic} ${u.city} ${u.barCouncil} ${u.license}'.toLowerCase().contains(words);
+      return anyHit([u.name, u.phone, u.cnic, u.city, u.barCouncil, u.license], words);
     }).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     String roleName(Role r) => switch (r) {
@@ -976,3 +986,4 @@ class _ResetRequestsPageState extends State<ResetRequestsPage> {
         ),
       );
 }
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);

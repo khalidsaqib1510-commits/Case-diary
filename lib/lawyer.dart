@@ -14,6 +14,7 @@ import 'models.dart';
 import 'reminder_queue.dart';
 import 'scan.dart';
 import 'share.dart';
+import 'places.dart';
 import 'store.dart';
 
 class LawyerHome extends StatefulWidget {
@@ -620,7 +621,7 @@ class _CaseFormState extends State<CaseForm> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
-          final list = all.where((x) => q.isEmpty || '${x['name']} ${x['district']}'.toLowerCase().contains(q)).take(100).toList();
+          final list = all.where((x) => anyHit(['${x['name']}', '${x['district']}'], q)).take(100).toList();
           return AlertDialog(
             title: Text(t('عدالت چنیں', 'Choose court')),
             content: SizedBox(

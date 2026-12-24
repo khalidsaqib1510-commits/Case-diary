@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,7 +84,7 @@ class CommunityPage extends StatelessWidget {
               indicatorWeight: 3,
               tabs: [
                 Tab(text: t('وکلاء تلاش کریں', 'Find a lawyer')),
-                Tab(text: t('پوسٹیں اور سوال', 'Posts and questions')),
+                Tab(text: t('پوسٹیں اور سوال', 'Q&A')),
                 Tab(text: t('لوگ', 'People')),
               ],
             ),
@@ -116,8 +118,22 @@ class _DirectoryTabState extends State<DirectoryTab> {
     Store.I.allBars().then((_) => mounted ? setState(() => bars = Store.I.barsOf(land)) : null).catchError((_) => null);
   }
 
+  Timer? _typing;
+
   void search() => setState(() => rows = Store.I.directory(
       q: q.text.trim(), field: field, city: city.text.trim(), court: court.text.trim(), barId: barId, countryCode: land));
+
+  /// search a moment after typing stops
+  void typed(String _) {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 600), () => mounted ? search() : null);
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,6 +186,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
           child: TextField(
             controller: city,
             decoration: InputDecoration(labelText: t('شہر یا ضلع', 'City or district')),
+            onChanged: typed,
             onSubmitted: (_) => search(),
           ),
         ),
@@ -211,8 +228,23 @@ class _DirectoryTabState extends State<DirectoryTab> {
           if (snap.hasError) return Empty(_missing(snap.error!));
           if (!snap.hasData) return const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()));
           final list = snap.data!;
-          if (list.isEmpty) return Empty(t('کوئی وکیل نہیں ملا۔', 'No lawyer found.'));
-          return Column(children: [for (final l in list) LawyerCard(l)]);
+          // AI Team Service (training) accounts sit in their own section, below the real lawyers
+          final real = list.where((l) => l['is_demo'] != true).toList();
+          final ai = list.where((l) => l['is_demo'] == true).toList();
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (real.isEmpty) Empty(t('کوئی وکیل نہیں ملا۔', 'No lawyer found.')),
+            for (final l in real) LawyerCard(l),
+            if (ai.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 4),
+                child: Text(t('اے آئی ٹیم سروس (تربیتی اکاؤنٹس)', 'AI Team Service (training accounts)'),
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              ),
+              Text(t('یہ ایپ ٹیم کے تربیتی اکاؤنٹس ہیں، اصل وکیل نہیں۔', 'These are the app team\'s training accounts, not real lawyers.'),
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+              for (final l in ai) LawyerCard(l),
+            ],
+          ]);
         },
       ),
       const SizedBox(height: 8),
@@ -349,6 +381,7 @@ class LawyerCard extends StatelessWidget {
                     padding: const EdgeInsets.only(top: 6),
                     child: Wrap(spacing: 6, runSpacing: 4, children: [for (final f in fields) Tag(fieldName(f))]),
                   ),
+                if (l['is_demo'] != true) ...[
                 const SizedBox(height: 6),
                 Row(children: [
                   Icon(Icons.emoji_events_outlined, size: 18, color: Colors.green.shade700),
@@ -356,6 +389,7 @@ class LawyerCard extends StatelessWidget {
                   Icon(Icons.remove_circle_outline, size: 18, color: Colors.red.shade700),
                   Text(' ${t('ہارے', 'Lost')} ${l['lost']}'),
                 ]),
+                ],
               ]),
             ),
           ]),

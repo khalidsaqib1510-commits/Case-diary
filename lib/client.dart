@@ -18,6 +18,7 @@ import 'models.dart';
 import 'scan.dart';
 import 'share.dart';
 import 'status.dart';
+import 'places.dart';
 import 'store.dart';
 
 /// Public / client interface: follow your own case by court + number + year.
@@ -576,7 +577,7 @@ class _FollowFormState extends State<FollowForm> {
           optionsBuilder: (v) {
             final q = v.text.trim().toLowerCase();
             final all = districts();
-            return q.isEmpty ? all.take(40) : all.where((d) => d.toLowerCase().contains(q)).take(40);
+            return q.isEmpty ? all.take(40) : all.where((d) => placeHit(d, q)).take(40);
           },
           onSelected: (v) => setState(() {
             district.text = v;

@@ -1,0 +1,292 @@
+# English | Urdu spellings and other spellings (comma separated). One place per line.
+Pakistan|پاکستان
+Punjab|پنجاب
+Sindh|سندھ,sind
+Khyber Pakhtunkhwa|خیبر پختونخوا,kpk,kp,خیبرپختونخوا
+Balochistan|بلوچستان,baluchistan
+Islamabad|اسلام آباد,isb,ict
+Azad Kashmir|آزاد کشمیر,ajk
+Gilgit Baltistan|گلگت بلتستان,gb
+Abbottabad|ایبٹ آباد,abbotabad
+Ahmadpur East|احمد پور شرقیہ,ahmedpur east,احمدپور شرقیہ
+Ahmadpur Sial|احمد پور سیال,ahmedpur sial
+Ali Pur Chatta|علی پور چٹھہ,alipur chatha
+Alipur|علی پور
+Allama Iqbal Town|علامہ اقبال ٹاؤن,iqbal town
+Arifwala|عارف والا
+Attock|اٹک,campbellpur
+Awaran|آواران
+Badin|بدین
+Bahawalnagar|بہاولنگر,bahawal nagar
+Bahawalpur|بہاولپور,bahawal pur,bwp
+Bajaur|باجوڑ
+Balakot|بالاکوٹ
+Bannu|بنوں
+Bara|باڑہ
+Barkhan|بارکھان
+Batagram|بٹگرام,battagram
+Batkhela|بٹ خیلہ
+Bela|بیلہ
+Bhakkar|بھکر
+Bhalwal|بھلوال
+Bhawana|بھوانہ
+Bhera|بھیرہ
+Buner|بونیر
+Burewala|بورے والا,bure wala
+Chachro|چھاچھرو
+Chagai|چاغی
+Chak Jhumra|چک جھمرہ
+Chakwal|چکوال
+Chaman|چمن
+Charsadda|چارسدہ
+Chaubara|چوبارہ
+Chichawatni|چیچہ وطنی,chichawatni
+Chiniot|چنیوٹ
+Chishtian|چشتیاں
+Chitral|چترال
+Choa Saidan Shah|چوآ سیدن شاہ
+Chowk Sarwar Shaheed|چوک سرور شہید
+Chunian|چونیاں
+Dadu|دادو
+Daharki|ڈہرکی
+Dajal|داجل
+Dalbandin|دالبندین
+Daska|ڈسکہ
+Daultala|دولتالہ
+Depalpur|دیپالپور,dipalpur
+Dera Allah Yar|ڈیرہ اللہ یار
+Dera Bugti|ڈیرہ بگٹی
+Dera Ghazi Khan|ڈیرہ غازی خان,dg khan,d g khan,dgkhan,ڈی جی خان
+Dera Ismail Khan|ڈیرہ اسماعیل خان,di khan,d i khan,ڈی آئی خان
+Dera Murad Jamali|ڈیرہ مراد جمالی
+Dina|دینہ
+Dir|دیر
+Domel|ڈومیل
+Duki|دکی
+Dunyapur|دنیا پور
+Faisalabad|فیصل آباد,lyallpur,fsd
+Faisalabad City|فیصل آباد شہر
+Faisalabad Saddar|فیصل آباد صدر
+Fateh Jang|فتح جنگ
+Ferozewala|فیروز والا
+Fort Abbas|فورٹ عباس
+Gadani|گڈانی
+Gambat|گمبٹ
+Garhi Khairo|گڑھی خیرو
+Ghotki|گھوٹکی
+Gojra|گوجرہ
+Gujar Khan|گوجر خان
+Gujranwala|گوجرانوالہ,gujranwala
+Gujrat|گجرات
+Gwadar|گوادر
+Hafizabad|حافظ آباد
+Hala|ہالا
+Hangu|ہنگو
+Haripur|ہری پور
+Harnai|ہرنائی
+Haroonabad|ہارون آباد
+Hasilpur|حاصل پور
+Hassan Abdal|حسن ابدال
+Havelian|حویلیاں
+Hazro|حضرو
+Hub|حب
+Hyderabad|حیدرآباد,حیدر آباد
+Isakhel|عیسیٰ خیل,عیسی خیل,isa khel
+Islamkot|اسلام کوٹ
+Jacobabad|جیکب آباد
+Jafarabad|جعفر آباد
+Jahanian|جہانیاں
+Jalalpur Jattan|جلالپور جٹاں
+Jalalpur Pirwala|جلالپور پیروالا
+Jampur|جام پور,jam pur
+Jamrud|جمرود
+Jamshoro|جامشورو
+Jand|جنڈ
+Jaranwala|جڑانوالہ
+Jatoi|جتوئی
+Jhal Magsi|جھل مگسی
+Jhang|جھنگ
+Jhelum|جہلم
+Kabirwala|کبیر والا
+Kahror Pacca|کہروڑ پکا
+Kahuta|کہوٹہ
+Kalat|قلات
+Kallar Kahar|کلر کہار
+Kallar Syedan|کلر سیداں
+Kaloorkot|کلور کوٹ
+Kamalia|کمالیہ
+Kamoke|کامونکی,kamoki
+Kandhkot|کندھکوٹ
+Kandiaro|کنڈیارو
+Karachi|کراچی,khi
+Karachi Central|کراچی سینٹرل,کراچی وسطی
+Karachi East|کراچی ایسٹ,کراچی شرقی
+Karachi South|کراچی ساؤتھ,کراچی جنوبی
+Karachi West|کراچی ویسٹ,کراچی غربی
+Karak|کرک
+Karor Lal Esan|کروڑ لعل عیسن,karor
+Kashmore|کشمور
+Kasur|قصور
+Kech|کیچ
+Keamari|کیماڑی
+Khairpur|خیرپور
+Khairpur Tamewali|خیرپور ٹامیوالی
+Khanewal|خانیوال
+Khanpur|خانپور,khan pur
+Kharan|خاران
+Kharian|کھاریاں
+Khushab|خوشاب
+Khuzdar|خضدار
+Khyber|خیبر
+Koh-e-Suleman|کوہ سلیمان,koh suleman
+Kohat|کوہاٹ
+Kohlu|کوہلو
+Korangi|کورنگی
+Kot Addu|کوٹ ادو
+Kot Chutta|کوٹ چھٹہ
+Kot Momin|کوٹ مومن
+Kot Radha Kishan|کوٹ رادھا کشن
+Kotli Sattian|کوٹلی ستیاں
+Kotri|کوٹری
+Kulachi|کلاچی
+Kunjah|کنجاہ
+Kurram|کرم
+Lahore|لاہور,lhr
+Lahore Cantt|لاہور کینٹ
+Lahore City|لاہور شہر
+Lakki Marwat|لکی مروت
+Lalian|لالیاں
+Landi Kotal|لنڈی کوتل
+Larkana|لاڑکانہ
+Lasbela|لسبیلہ
+Latifabad|لطیف آباد
+Layyah|لیہ,leiah
+Liaqatpur|لیاقت پور
+Lodhran|لودھراں
+Loralai|لورالائی
+Lower Dir|لوئر دیر,دیر پائیں
+Mailsi|میلسی
+Malakand|ملاکنڈ
+Malakwal|ملکوال
+Malir|ملیر
+Mandi Bahauddin|منڈی بہاؤالدین,mb din,m b din,mandi bahaudin
+Mansehra|مانسہرہ
+Mardan|مردان
+Mastung|مستونگ
+Matiari|مٹیاری
+Mehar|میہڑ
+Mian Channu|میاں چنوں
+Mianwali|میانوالی
+Minchinabad|منچن آباد
+Mingora|مینگورہ
+Mirpur Khas|میرپور خاص,mirpurkhas
+Mithi|مٹھی
+Model Town|ماڈل ٹاؤن
+Mohmand|مہمند
+Moro|مورو
+Muhammadpur|محمد پور
+Multan|ملتان
+Multan City|ملتان شہر
+Multan Saddar|ملتان صدر
+Muridke|مریدکے
+Murree|مری
+Musakhel|موسیٰ خیل,موسی خیل
+Muzaffargarh|مظفرگڑھ,muzaffar garh
+Nankana Sahib|ننکانہ صاحب,nankana
+Narowal|نارووال
+Nasirabad|نصیر آباد
+Naushahro Feroze|نوشہرو فیروز
+Nawabshah|نواب شاہ
+Nishtar|نشتر
+Noorpur Thal|نورپور تھل
+North Waziristan|شمالی وزیرستان
+Nowshera|نوشہرہ
+Nowshera Virkan|نوشہرہ ورکاں
+Nushki|نوشکی
+Okara|اوکاڑہ
+Orakzai|اورکزئی
+Pakpattan|پاکپتن,pak pattan
+Panjgur|پنجگور
+Parachinar|پاراچنار
+Pasrur|پسرور
+Pattoki|پتوکی
+Peshawar|پشاور
+Phalia|پھالیہ
+Pind Dadan Khan|پنڈ دادن خان
+Pindi Bhattian|پنڈی بھٹیاں
+Pindi Gheb|پنڈی گھیب
+Pirmahal|پیر محل
+Pishin|پشین
+Qambar Shahdadkot|قمبر شہداد کوٹ
+Qasimabad|قاسم آباد
+Qila Saifullah|قلعہ سیف اللہ
+Qilla Abdullah|قلعہ عبداللہ
+Quaidabad|قائد آباد
+Quetta|کوئٹہ
+Rahim Yar Khan|رحیم یار خان,ryk,r y khan,رحیم یارخان
+Raiwind|رائے ونڈ
+Rajanpur|راجن پور,rajan pur
+Ravi|راوی
+Rawalpindi|راولپنڈی,pindi,rwp
+Renala Khurd|رینالہ خورد
+Rohri|روہڑی
+Rojhan|روجھان
+Saddar (Lahore)|صدر لاہور
+Sadiqabad|صادق آباد
+Sahiwal|ساہیوال
+Sambrial|سمبڑیال
+Samundri|سمندری
+Sanghar|سانگھڑ
+Sangla Hill|سانگلہ ہل
+Sarai Alamgir|سرائے عالمگیر
+Sargodha|سرگودھا
+Sehwan|سیہون
+Shabqadar|شبقدر
+Shah Kot|شاہ کوٹ
+Shahdadkot|شہداد کوٹ
+Shahdadpur|شہداد پور
+Shaheed Benazirabad|شہید بینظیر آباد
+Shahpur|شاہ پور
+Shakargarh|شکرگڑھ
+Shalimar|شالیمار
+Shangla|شانگلہ
+Sharak Pur|شرقپور
+Sheikhupura|شیخوپورہ
+Shikarpur|شکارپور
+Shorkot|شورکوٹ
+Shujabad|شجاع آباد
+Sialkot|سیالکوٹ
+Sibi|سبی
+Sillanwali|سلانوالی
+Sohawa|سوہاوہ
+Sui|سوئی
+Sujawal|سجاول
+Sukkur|سکھر
+Swabi|صوابی
+Swat|سوات
+Takht Bhai|تخت بھائی
+Talagang|تلہ گنگ
+Tandlianwala|تاندلیانوالہ
+Tando Adam Khan|ٹنڈو آدم
+Tando Allahyar|ٹنڈو اللہ یار
+Tando Muhammad Khan|ٹنڈو محمد خان
+Tank|ٹانک
+Taunsa|تونسہ,تونسہ شریف,تونسا,taunsa sharif,tonsa,tounsa
+Taxila|ٹیکسلا
+Thatta|ٹھٹھہ
+Tharparkar|تھرپارکر
+Timergara|تیمرگرہ
+Toba Tek Singh|ٹوبہ ٹیک سنگھ,tt singh,t t singh
+Turbat|تربت
+Umerkot|عمرکوٹ
+Upper Dir|اپر دیر,دیر بالا
+Usta Muhammad|اوستہ محمد
+Vehari|وہاڑی
+Wagah|واہگہ
+Wahova|وہووا
+Wana|وانا
+Wazirabad|وزیر آباد
+Yazman|یزمان
+Zafarwal|ظفروال
+Zhob|ژوب
+Ziarat|زیارت

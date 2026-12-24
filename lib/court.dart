@@ -6,6 +6,7 @@ import 'auth.dart';
 import 'bar.dart';
 import 'common.dart';
 import 'court_dir.dart';
+import 'places.dart';
 import 'store.dart';
 
 // Phase 8: court login. Judges and court staff join their court, see its cause list, write remarks and
@@ -238,7 +239,7 @@ class _JoinCourtState extends State<_JoinCourt> {
             child: _future(courts, (List<Map<String, dynamic>> all) {
               final w = q.text.trim().toLowerCase();
               final list = all
-                  .where((c) => w.isEmpty || '${c['name']} ${courtLabel(c)} ${c['district']} ${c['tehsil'] ?? ''}'.toLowerCase().contains(w))
+                  .where((c) => anyHit(['${c['name']}', courtLabel(c), '${c['district']}', '${c['tehsil'] ?? ''}'], w))
                   .take(100)
                   .toList();
               return ListView(children: [
@@ -870,7 +871,7 @@ class _AdminCourtsState extends State<AdminCourts> {
         body: _future(courts, (List<Map<String, dynamic>> all) {
           final list = all
               .where((c) => q.isEmpty ||
-                  '${c['name']} ${courtLabel(c)} ${c['district']} ${c['tehsil'] ?? ''} ${c['judge_name'] ?? ''}'.toLowerCase().contains(q))
+                  anyHit(['${c['name']}', courtLabel(c), '${c['district']}', '${c['tehsil'] ?? ''}', '${c['judge_name'] ?? ''}'], q))
               .take(300)
               .toList();
           return ListView(padding: const EdgeInsets.all(12), children: [

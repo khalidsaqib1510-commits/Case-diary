@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -406,13 +408,28 @@ class _PeopleTabState extends State<PeopleTab> {
   String land = Store.I.country, role = '';
   late Future<List<Map<String, dynamic>>> rows = Store.I.peopleSearch(countryCode: land);
 
+  Timer? _typing;
+
   void search() => setState(() => rows = Store.I.peopleSearch(q: q.text.trim(), countryCode: land, city: city.text.trim(), role: role));
+
+  /// search a moment after typing stops
+  void typed(String _) {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 600), () => mounted ? search() : null);
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
         TextField(
           controller: q,
-          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام یا تعارف', 'Name or about')),
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام، شہر یا تعارف', 'Name, city or about')),
+          onChanged: typed,
           onSubmitted: (_) => search(),
         ),
         const SizedBox(height: 8),
@@ -456,6 +473,7 @@ class _PeopleTabState extends State<PeopleTab> {
             child: TextField(
               controller: city,
               decoration: InputDecoration(labelText: t('شہر', 'City')),
+              onChanged: typed,
               onSubmitted: (_) => search(),
             ),
           ),

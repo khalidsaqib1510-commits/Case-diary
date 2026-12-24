@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
 import 'models.dart';
+import 'places.dart';
 import 'store.dart';
 
 // Phase 7: bar councils. Lawyers choose their bar; the president (approved by the app team) and the
@@ -82,7 +83,7 @@ class _BarPickerState extends State<_BarPicker> {
   Widget build(BuildContext context) {
     final words = q.text.trim().toLowerCase();
     final list = (bars ?? [])
-        .where((b) => words.isEmpty || '${b['name_en']} ${b['name_ur']} ${b['district']}'.toLowerCase().contains(words))
+        .where((b) => anyHit(['${b['name_en']}', '${b['name_ur']}', '${b['district']}'], words))
         .toList();
     return Scaffold(
       appBar: AppBar(title: Text(t('بار ایسوسی ایشن چنیں', 'Choose bar association'))),
