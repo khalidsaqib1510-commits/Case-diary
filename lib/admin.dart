@@ -96,6 +96,9 @@ class _AdminMenu extends StatelessWidget {
             subtitle: Text('build-${appBuild.isEmpty ? '?' : appBuild}'),
           ),
           const Divider(),
+          if (serverMode && !Store.I.isGoogleUser)
+            item(Icons.password, Store.I.usesOldPin ? t('PIN کی جگہ مضبوط پاس ورڈ لگائیں', 'Change PIN to a strong password') : t('پاس ورڈ تبدیل کریں', 'Change password'),
+                () => ChangePasswordPage(fromPin: Store.I.usesOldPin)),
           if (serverMode && s.can('ai'))
             item(Icons.smart_toy_outlined, t('AI Team Service اکاؤنٹس (الگ فولڈر)', 'AI Team Service accounts (separate folder)'),
                 () => const DemoAccountsPage()),
