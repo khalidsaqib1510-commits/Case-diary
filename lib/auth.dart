@@ -519,7 +519,7 @@ class AccountCard extends StatelessWidget {
           Text(me.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
           Text('${t('موبائل', 'Mobile')} ${me.phone}'),
           Text('${t(activeCountry.idUr, activeCountry.idEn)} ${showCnic(me.cnic)}'),
-          if (me.role == Role.lawyer) Text('${t('بار کونسل لائسنس', 'Bar Council licence')} ${me.license}'),
+          if (me.role == Role.lawyer && me.license.trim().isNotEmpty) Text('${t('بار کونسل لائسنس', 'Bar Council licence')} ${me.license}'),
           Text('${t('ایپ ورژن', 'App version')} build-${appBuild.isEmpty ? '?' : appBuild}', style: TextStyle(color: Colors.grey.shade600)),
           const SizedBox(height: 8),
           if (serverMode) const CountryTile(),

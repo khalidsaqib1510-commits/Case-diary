@@ -176,7 +176,9 @@ class OwnCasePage extends StatelessWidget {
             OfficialBox(
               kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff,
               onCheck: onlineCheckOn
-                  ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
+                  ? () => f.caseNo.isEmpty || f.caseNo.startsWith('?')
+                      ? toast(context, t('آن لائن تلاش کے لیے کیس نمبر لکھیں (ترمیم والے بٹن سے)', 'For the online search, add the case number (edit button)'))
+                      : Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
                       q: OnlineCaseQuery(kind: 'follow', rowId: f.id, district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
                           title: f.title, nature: f.caseNature, judge: f.courtName,
                           portalUrl: '${Store.I.officials[f.officialCaseId]?['portal_id'] ?? ''}'))))
@@ -440,7 +442,11 @@ class _FollowFormState extends State<FollowForm> {
     }
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool online = false}) async {
+    if (online && (no.text.trim().isEmpty || district.text.trim().isEmpty)) {
+      return toast(context, t('آن لائن تلاش کے لیے ضلع اور کیس نمبر لکھیں۔ پنجاب کی سرکاری ویب سائٹ کیس نمبر کے بغیر نہیں ڈھونڈتی۔',
+          'For the online search, fill in the district and the case number. The Punjab official site cannot find a case without its number.'));
+    }
     if (e == null &&
         title.text.trim().isEmpty && no.text.trim().isEmpty && papers.isEmpty && district.text.trim().isEmpty &&
         lawyerPhone.text.trim().isEmpty && courtPick.isEmpty) {
@@ -449,6 +455,8 @@ class _FollowFormState extends State<FollowForm> {
     setState(() => busy = true);
     try {
       if (e == null) {
+        no.text = enDigits(no.text);
+        year.text = enDigits(year.text);
         final caseNo = no.text.trim().isEmpty ? '?${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}' : no.text.trim();
         await Store.I.follow(courtType, caseNo, year.text, details: _details(caseNo));
         if (papers.isNotEmpty && LocalFiles.supported) {
@@ -479,7 +487,17 @@ class _FollowFormState extends State<FollowForm> {
           ..province = d.province;
         await Store.I.saveFollowDetails(e!);
       }
-      if (mounted) Navigator.pop(context);
+      if (!mounted) return;
+      final nav = Navigator.of(context);
+      nav.pop();
+      if (online) {
+        final f = e ?? Store.I.myFollows().where((x) => x.caseNo == no.text.trim() && x.courtType == courtType).firstOrNull;
+        if (f != null) {
+          nav.push(MaterialPageRoute(builder: (_) => OnlineCasePage(
+              q: OnlineCaseQuery(kind: 'follow', rowId: f.id, district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
+                  title: f.title, nature: f.caseNature, judge: f.courtName))));
+        }
+      }
     } on AuthError catch (err) {
       if (mounted) toast(context, t(err.ur, err.en));
     } finally {
@@ -666,6 +684,19 @@ class _FollowFormState extends State<FollowForm> {
         const SizedBox(height: 12),
         TextField(controller: notes, maxLines: 3, decoration: InputDecoration(labelText: t('نوٹس', 'Notes'))),
         const SizedBox(height: 16),
+        if (onlineCheckOn && province == 'punjab') ...[
+          FilledButton.tonalIcon(
+            onPressed: busy ? null : () => _save(online: true),
+            icon: const Icon(Icons.travel_explore),
+            label: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(e == null ? t('شامل کر کے آن لائن تلاش کریں (پنجاب)', 'Add and search online (Punjab)') : t('محفوظ کر کے آن لائن تلاش کریں (پنجاب)', 'Save and search online (Punjab)')),
+            ),
+          ),
+          Text(t('اس کے لیے ضلع اور کیس نمبر چاہیے۔ captcha آپ خود حل کریں گے۔', 'Needs the district and the case number. You solve the captcha yourself.'),
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          const SizedBox(height: 12),
+        ],
         FilledButton(onPressed: busy ? null : _save, child: Text(e == null ? t('شامل کریں', 'Add') : t('محفوظ کریں', 'Save'))),
       ]),
     );

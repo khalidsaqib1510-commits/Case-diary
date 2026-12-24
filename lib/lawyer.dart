@@ -291,7 +291,7 @@ class CaseDetail extends StatelessWidget {
         final portal = courtOf(c.courtType).url;
         return Scaffold(
           appBar: AppBar(
-            title: Text(c.title.isEmpty ? t('مقدمہ', 'Case') : c.title),
+            title: Text(c.title.isEmpty ? t('مقدمہ', 'Case') : c.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, height: 1.3)),
             actions: [
               if (isOwner && serverMode && !clerk)
                 IconButton(
@@ -315,7 +315,10 @@ class CaseDetail extends StatelessWidget {
             OfficialBox(
               kind: 'case', rowId: c.id, officialId: c.officialCaseId, myNext: c.next, off: c.sharedOff, canChange: isOwner,
               onCheck: isOwner && onlineCheckOn
-                  ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
+                  ? () => (c.caseNo.isEmpty || c.caseNo.startsWith('?')) && (c.firNo.isEmpty || c.firYear.isEmpty)
+                      ? toast(context, t('آن لائن تلاش کے لیے کیس نمبر، یا FIR نمبر اور سال لکھیں (ترمیم والے بٹن سے)',
+                          'For the online search, add the case number, or the FIR number and year (edit button)'))
+                      : Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
                       q: OnlineCaseQuery(kind: 'case', rowId: c.id, district: c.district, caseNo: c.caseNo, caseYear: c.caseYear,
                           firNo: c.firNo, firYear: c.firYear, title: [c.title, c.partyA, c.partyB].join(' '), nature: c.caseCategory,
                           judge: c.courtName,
@@ -569,8 +572,8 @@ class _CaseFormState extends State<CaseForm> {
           final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
           final list = all
               .where((x) {
-                final hay = '${x['label']} ${x['district']}'.toLowerCase();
-                return words.every(hay.contains);
+                final hay = '${x['label']} ${x['district']}';
+                return words.every((w) => placeHit(hay, w));
               })
               .take(150)
               .toList();
@@ -655,7 +658,24 @@ class _CaseFormState extends State<CaseForm> {
     });
   }
 
-  Future<void> _save() async {
+  /// Before saving: the Punjab site finds a case only by its number, or by FIR number + year + police station.
+  bool get _canSearchOnline => f('caseNo').text.trim().isNotEmpty || (f('firNo').text.trim().isNotEmpty && f('firYear').text.trim().isNotEmpty);
+
+  Future<void> _saveAndCheck() async {
+    if (f('district').text.trim().isEmpty) {
+      return toast(context, t('آن لائن تلاش کے لیے پہلے ضلع / تحصیل لکھیں', 'For the online search, first fill in the district / tehsil'));
+    }
+    if (!_canSearchOnline) {
+      return toast(context, t('پنجاب کی سرکاری ویب سائٹ کیس صرف کیس نمبر سے، یا FIR نمبر، سال اور تھانے سے ڈھونڈتی ہے۔ ان میں سے ایک لکھیں۔',
+          'The Punjab official site finds a case only by its case number, or by FIR number, year and police station. Fill in one of them.'));
+    }
+    await _save(online: true);
+  }
+
+  Future<void> _save({bool online = false}) async {
+    for (final k in ['caseNo', 'caseYear', 'firNo', 'firYear', 'clientPhone']) {
+      f(k).text = enDigits(f(k).text);
+    }
     final title = f('title').text.trim(), no = f('caseNo').text.trim();
     if (title.isEmpty && no.isEmpty) return toast(context, t('عنوان یا کیس نمبر لکھیں', 'Enter a title or case number'));
     final cnicRaw = f('clientCnic').text.trim();
@@ -691,8 +711,15 @@ class _CaseFormState extends State<CaseForm> {
     await Store.I.saveCase(c);
     if (!mounted) return;
     toast(context, t('محفوظ ہو گیا', 'Saved'));
-    Navigator.pop(context);
-    if (widget.existing == null) openCase(context, c);
+    final nav = Navigator.of(context);
+    nav.pop();
+    if (online) {
+      nav.push(MaterialPageRoute(builder: (_) => OnlineCasePage(
+          q: OnlineCaseQuery(kind: 'case', rowId: c.id, district: c.district, caseNo: c.caseNo, caseYear: c.caseYear,
+              firNo: c.firNo, firYear: c.firYear, title: c.title, nature: c.caseCategory, judge: c.courtName))));
+    } else if (widget.existing == null) {
+      openCase(context, c);
+    }
   }
 
   Future<void> _delete() async {
@@ -765,7 +792,7 @@ class _CaseFormState extends State<CaseForm> {
             padding: const EdgeInsets.only(bottom: 8),
             child: OutlinedButton.icon(
               icon: const Icon(Icons.gavel),
-              label: Text(t('سرکاری فہرست سے عدالت اور جج چنیں', 'Pick court and judge from the official list')),
+              label: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(t('سرکاری فہرست سے عدالت اور جج چنیں', 'Pick court and judge from the official list'))),
               onPressed: _pickOfficial,
             ),
           ),
@@ -789,6 +816,23 @@ class _CaseFormState extends State<CaseForm> {
         tf('title', t('عنوان (خالی ہو تو فریقین سے بن جائے گا)', 'Title (built from parties if empty)')),
         pair(tf('firNo', t('FIR نمبر', 'FIR number'), ltr: true), tf('firYear', t('FIR سال', 'FIR year'), kb: TextInputType.number, ltr: true)),
         tf('policeStation', t('تھانہ', 'Police station')),
+        if (onlineCheckOn && c.province.toLowerCase() == 'punjab')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FilledButton.tonalIcon(
+                onPressed: _saveAndCheck,
+                icon: const Icon(Icons.travel_explore),
+                label: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(t('محفوظ کر کے آن لائن تلاش کریں (پنجاب)', 'Save and search online (Punjab)')),
+                ),
+              ),
+              Text(t('اس کے لیے کیس نمبر، یا FIR نمبر اور سال چاہیے۔ captcha آپ خود حل کریں گے۔',
+                      'Needs the case number, or the FIR number and year. You solve the captcha yourself.'),
+                  style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+            ]),
+          ),
         DateField(
             label: t('دائری کی تاریخ', 'Institution date'),
             value: c.institutionDate,

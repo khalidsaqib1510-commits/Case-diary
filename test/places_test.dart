@@ -11,4 +11,9 @@ void main() {
     expect(placeHit('Multan', 'لاہور'), isFalse);
     expect(anyHit(['Muhammad irfan', 'taunsa'], 'تونسا'), isTrue);
   });
+  test('words in any order and Urdu digits', () {
+    expect(allWords('دعویٰ تعمیل معاہدہ مخصوص Specific performance suit', 'معاہدہ تعمیل'), isTrue);
+    expect(wordsFound('اجرا ڈگری Execution of decree', 'ڈگری تعمیل معاہدہ'), 1);
+    expect(enDigits('۱۲۳/۲۰۲۵'), '123/2025');
+  });
 }

@@ -55,3 +55,36 @@ bool placeHit(String stored, String q) {
 
 /// True when any of the fields matches what was typed (in any spelling).
 bool anyHit(Iterable<String> fields, String q) => q.trim().isEmpty || fields.any((f) => placeHit(f, q));
+
+/// Urdu / Arabic digits (۰۱۲ / ٠١٢) as plain 0-9, for case numbers, years, phones and ID numbers typed in Urdu.
+String enDigits(String s) {
+  final b = StringBuffer();
+  for (final r in s.runes) {
+    if (r >= 0x06F0 && r <= 0x06F9) {
+      b.writeCharCode(0x30 + r - 0x06F0);
+    } else if (r >= 0x0660 && r <= 0x0669) {
+      b.writeCharCode(0x30 + r - 0x0660);
+    } else {
+      b.writeCharCode(r);
+    }
+  }
+  return b.toString();
+}
+
+/// How many of the typed words are found in the text (any order, Urdu letter forms evened out, place spellings too).
+int wordsFound(String text, String q) {
+  final words = q.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+  final hay = placeNorm(text);
+  var n = 0;
+  for (final w in words) {
+    final k = placeNorm(w);
+    if (k.isNotEmpty && (hay.contains(k) || placeHit(text, w))) n++;
+  }
+  return n;
+}
+
+/// True when every typed word is found in the text, in any order.
+bool allWords(String text, String q) {
+  final n = q.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+  return n == 0 || wordsFound(text, q) == n;
+}

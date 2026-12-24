@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
+import 'places.dart';
 
 /// The nature of a case ("case shape"), e.g. specific performance suit or execution in a family court.
 /// Grouped by field (same keys as practiceFields). Used on Add case (public and lawyer) and, later, to pick the
@@ -19,7 +20,7 @@ const caseNatures = <String, List<List<String>>>{
     ['دعویٰ ہرجانہ', 'Suit for damages'],
     ['دعویٰ حساب', 'Suit for rendition of accounts'],
     ['دعویٰ زیر آرڈر 37 (چیک / پرونوٹ)', 'Summary suit under Order XXXVII'],
-    ['درخواست اجرا (دیوانی)', 'Execution petition (civil)'],
+    ['درخواست اجرا ڈگری (دیوانی)', 'Execution petition of decree (civil)'],
     ['درخواست وراثت سرٹیفکیٹ', 'Succession certificate petition'],
     ['درخواست حکم امتناعی عارضی', 'Application for temporary injunction'],
     ['اپیل دیوانی', 'Civil appeal'],
@@ -110,11 +111,19 @@ class CaseNatureField extends StatelessWidget {
         key: ValueKey('nature-$field'),
         initialValue: TextEditingValue(text: controller.text),
         optionsBuilder: (v) {
-          final q = v.text.trim().toLowerCase();
+          final q = v.text.trim();
           final all = [for (final n in naturesFor(field)) t(n[0], n[1])];
           if (q.isEmpty) return all.take(field.isEmpty ? 60 : 30);
-          final words = [for (final n in naturesFor(field)) if (n[0].contains(q) || n[1].toLowerCase().contains(q)) t(n[0], n[1])];
-          return words.take(30);
+          // word by word, in any order, Urdu or English whatever the app language; best matches first.
+          // Shown in the language that was typed.
+          final urduTyped = RegExp('[\u0600-\u06FF]').hasMatch(q);
+          final scored = <(int, String)>[];
+          for (final n in naturesFor(field)) {
+            final hit = wordsFound('${n[0]} ${n[1]}', q);
+            if (hit > 0) scored.add((hit, urduTyped ? n[0] : n[1]));
+          }
+          scored.sort((a, b) => b.$1.compareTo(a.$1));
+          return scored.map((e) => e.$2).toSet().take(30);
         },
         onSelected: (v) => controller.text = v,
         fieldViewBuilder: (context, c, focus, done) => TextField(

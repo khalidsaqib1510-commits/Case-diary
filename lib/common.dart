@@ -35,7 +35,7 @@ String courtText(CaseRec c) {
     courtName(c.courtType),
     if (c.district.isNotEmpty) c.district,
   ];
-  return parts.join('، ');
+  return parts.join(t('، ', ', '));
 }
 
 String caseNoText(CaseRec c) =>

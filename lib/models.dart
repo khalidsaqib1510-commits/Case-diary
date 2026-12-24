@@ -1,6 +1,7 @@
 // Data models for Case Diary. Kept as plain maps-in/maps-out so the same
 // shapes can be stored locally (demo mode) or in the server database later.
 
+import 'places.dart';
 import 'countries.dart';
 
 enum Role { lawyer, client, admin, court, clerk }
@@ -299,6 +300,7 @@ const stagesEn = ['Preliminary hearing', 'Notice / Summons', 'Written statement'
 /// Normalises a CNIC to 13 digits, or '' when invalid.
 /// ID card number: Pakistan's CNIC is 13 digits; other countries keep 5 to 20 letters/digits (Aadhaar, NID, ...).
 String cleanCnic(String s) {
+  s = enDigits(s);
   if (activeCountry.code == 'PK') {
     final d = s.replaceAll(RegExp(r'[^0-9]'), '');
     return d.length == 13 ? d : '';
@@ -314,6 +316,7 @@ String showCnic(String d) => d.length == 13 && activeCountry.code == 'PK' ? '\u2
 /// Normalises a mobile number. Pakistan: 03XXXXXXXXX (as before). Other countries: 00 + country code + number,
 /// e.g. 00919876543210 for India, so numbers of different countries never clash.
 String cleanPhone(String s) {
+  s = enDigits(s);
   var d = s.replaceAll(RegExp(r'[^0-9]'), '');
   if (d.startsWith('0092') || (d.startsWith('92') && d.length == 12)) {
     d = d.startsWith('0092') ? d.substring(4) : d.substring(2);

@@ -704,7 +704,7 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                       child: TextField(
                         controller: since,
                         keyboardType: TextInputType.number,
-                        decoration: InputDecoration(labelText: t('وکالت کب سے (سال)', 'Practising since (year)')),
+                        decoration: InputDecoration(labelText: t('وکالت کب سے', 'Since (year)')),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -715,7 +715,8 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                     controller: courts,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      labelText: t('عدالتیں جہاں پیش ہوتے ہیں (ہر عدالت نئی لائن میں، زیادہ سے زیادہ 10)', 'Courts where you appear (one per line, up to 10)'),
+                      labelText: t('عدالتیں جہاں پیش ہوتے ہیں', 'Courts you appear in'),
+                      helperText: t('ہر عدالت نئی لائن میں، زیادہ سے زیادہ 10', 'One per line, up to 10'),
                     ),
                   ),
                   SwitchListTile(
@@ -755,12 +756,12 @@ class _MyPublicProfilePageState extends State<MyPublicProfilePage> {
                   OutlinedButton.icon(
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ShareCardPage())),
                     icon: const Icon(Icons.share),
-                    label: Text(t('اپنا تصویری کارڈ Facebook / TikTok / WhatsApp پر شیئر کریں', 'Share my picture card on Facebook / TikTok / WhatsApp')),
+                    label: Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(t('اپنا تصویری کارڈ Facebook / TikTok / WhatsApp پر شیئر کریں', 'Share my picture card on Facebook / TikTok / WhatsApp'))),
                   ),
                   OfficeEditor(address: officeAddress, photos: officePhotos),
                   StatusBox(userId: myId),
                   const Divider(height: 32),
-                  Text('${t('شمار شدہ فیصلے', 'Counted judgments')}: ${t('جیتے', 'won')} $won، ${t('ہارے', 'lost')} ${results.length - won}',
+                  Text('${t('شمار شدہ فیصلے', 'Counted judgments')}: ${t('جیتے', 'won')} $won${t('، ', ', ')}${t('ہارے', 'lost')} ${results.length - won}',
                       style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
                   Text(
                       t('جیت یا ہار تبھی شمار ہوتی ہے جب آپ مقدمہ کھول کر "فیصلہ اسکین کر کے شمار کریں" دبائیں اور فیصلے کا اسکین لگائیں۔ ورنہ یہ صفر رہتی ہے۔ ایپ ٹیم اسکین دیکھ سکتی ہے۔',
