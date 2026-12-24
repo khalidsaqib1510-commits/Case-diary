@@ -1099,3 +1099,22 @@ as $$
               or exists(select 1 from follows f where f.client_id = pr.id
                           and (public.prov_code(f.province) = w.v or (coalesce(f.province, '') = '' and public.place_province(f.district) = w.v)))))))
 $$;
+
+-- Past announcements for the team: SMS / call broadcasts and in-app-only notices together (in-app ones were missing)
+create or replace function public.team_announcements() returns table(id uuid, message text, audience jsonb, created_at timestamptz,
+  via text, sent integer, total integer, failed integer)
+language plpgsql stable security definer set search_path = public
+as $$ begin
+  if not public.has_perm('broadcast') then raise exception 'not allowed'; end if;
+  return query
+    select * from (
+      select b.id, b.message, b.audience, b.created_at,
+          concat_ws('+', case when b.send_sms then 'sms' end, case when b.send_call then 'call' end), b.sent, b.total, b.failed
+        from broadcasts b where b.bar_id is null
+      union all
+      select n.id, n.message, n.audience, n.created_at, 'app', null::int, (select count(*)::int from public.audience_phones(n.audience)), null::int
+        from notices n where n.kind = 'announcement' and n.audience is not null
+    ) x order by 4 desc limit 50;
+end $$;
+revoke all on function public.team_announcements() from public, anon;
+grant execute on function public.team_announcements() to authenticated, service_role;

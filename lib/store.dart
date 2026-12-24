@@ -649,8 +649,14 @@ class Store extends ChangeNotifier {
 
   Future<List<Map<String, dynamic>>> listBroadcasts() async {
     if (!serverMode) return [];
-    final rows = await _db.from('broadcasts').select().order('created_at', ascending: false).limit(50);
-    return List<Map<String, dynamic>>.from(rows);
+    try {
+      // phase42: SMS / call broadcasts and in-app-only announcements together
+      final rows = await _db.rpc('team_announcements');
+      return List<Map<String, dynamic>>.from(rows as List);
+    } catch (_) {
+      final rows = await _db.from('broadcasts').select().order('created_at', ascending: false).limit(50);
+      return List<Map<String, dynamic>>.from(rows);
+    }
   }
 
   /// All reminders of the last [days] days (admin report). Empty in demo mode.

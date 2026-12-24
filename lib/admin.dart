@@ -621,7 +621,12 @@ class _BroadcastPageState extends State<BroadcastPage> {
       if (ok != true) return;
       await Store.I.sendBroadcast(audience, msg.text.trim(), sms: sms, call: call, app: app);
       if (!mounted) return;
-      toast(context, t('اعلان قطار میں لگ گیا، ایک دو منٹ میں جانا شروع ہو جائے گا', 'Queued, sending starts within a minute or two'));
+      toast(
+          context,
+          sms || call
+              ? t('اعلان قطار میں لگ گیا، SMS اور کال ایک دو منٹ میں جانا شروع ہو جائیں گی${app ? '۔ ایپ کا نوٹس ابھی سے نظر آ رہا ہے' : ''}',
+                  'Queued: SMS and calls start within a minute or two${app ? '. The in-app notice shows now' : ''}')
+              : t('اعلان بھیج دیا گیا، لوگوں کی ایپ میں گھنٹی والے نوٹس میں ابھی سے نظر آ رہا ہے', 'Sent. It shows now in people\'s in-app notices (bell)'));
       msg.clear();
       setState(() => past = Store.I.listBroadcasts());
     } catch (e) {
@@ -738,7 +743,7 @@ class _BroadcastPageState extends State<BroadcastPage> {
                     title: Text(r['message'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text('${showDate((r['created_at'] ?? '').toString().split('T').first)}  ·  '
                         '${t(audiences[r['audience']?['to']]?[0] ?? '', audiences[r['audience']?['to']]?[1] ?? '')}  ·  '
-                        '${t('بھیجے', 'Sent')} ${r['sent']}/${r['total']}  ·  ${t('ناکام', 'Failed')} ${r['failed']}'),
+                        '${r['via'] == 'app' ? t('ایپ میں نوٹس، ${r['total'] ?? ''} لوگ', 'In-app notice, ${r['total'] ?? ''} people') : '${(r['via'] ?? '').toString().toUpperCase()}  ·  ${t('بھیجے', 'Sent')} ${r['sent']}/${r['total']}  ·  ${t('ناکام', 'Failed')} ${r['failed']}'}'),
                   ),
                 ),
             ]);
