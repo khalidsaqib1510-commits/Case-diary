@@ -313,10 +313,23 @@ class CaseDetail extends StatelessWidget {
             ],
           ),
           body: ListView(padding: const EdgeInsets.all(12), children: [
+            // the saved official page opens without a captcha: offer a refresh once the hearing date has passed
+            if (isOwner && onlineCheckOn && c.portalId.startsWith(dsjHome) && !c.closed && (c.next.isEmpty || c.next.compareTo(today()) < 0))
+              Card(
+                color: Colors.amber.shade50,
+                child: ListTile(
+                  leading: const Icon(Icons.update),
+                  title: Text(t('پیشی کی تاریخ گزر گئی، سرکاری ویب سائٹ سے نئی تاریخ لیں', 'The hearing date has passed: get the new date from the official site')),
+                  subtitle: Text(t('محفوظ صفحہ کھلے گا، captcha نہیں', 'The saved page opens, no captcha')),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
+                      q: OnlineCaseQuery(kind: 'case', rowId: c.id, district: c.district, caseNo: c.caseNo, caseYear: c.caseYear,
+                          firNo: c.firNo, firYear: c.firYear, title: c.title, nature: c.caseCategory, judge: c.courtName, portalUrl: c.portalId)))),
+                ),
+              ),
             OfficialBox(
               kind: 'case', rowId: c.id, officialId: c.officialCaseId, myNext: c.next, off: c.sharedOff, canChange: isOwner,
               onCheck: isOwner && onlineCheckOn
-                  ? () => (c.caseNo.isEmpty || c.caseNo.startsWith('?')) && (c.firNo.isEmpty || c.firYear.isEmpty)
+                  ? () => !c.portalId.startsWith(dsjHome) && (c.caseNo.isEmpty || c.caseNo.startsWith('?')) && (c.firNo.isEmpty || c.firYear.isEmpty)
                       ? toast(context, t('آن لائن تلاش کے لیے کیس نمبر، یا FIR نمبر اور سال لکھیں (ترمیم والے بٹن سے)',
                           'For the online search, add the case number, or the FIR number and year (edit button)'))
                       : Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(

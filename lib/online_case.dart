@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import 'common.dart';
+import 'cause_list.dart';
 import 'court_dir.dart';
 import 'store.dart';
 
@@ -224,8 +225,31 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   void _got(String msg) {
     try {
       final page = Map<String, dynamic>.from(jsonDecode(msg));
-      final h = readHits(page);
-      rank(h, widget.q);
+      var h = readHits(page);
+      // a case's own page (casedetail): read its number, stage, latest order and next date exactly
+      final d = parseCaseDetail(page);
+      if (d != null && d.caseNo.isNotEmpty) {
+        final last = d.hearings.lastOrNull;
+        final raw = [
+          if (d.titleUr.isNotEmpty) d.titleUr,
+          if (d.titleEn.isNotEmpty) d.titleEn,
+          'Case No.: ${d.caseNo}',
+          if (d.status.isNotEmpty) 'Status: ${d.status}',
+          if (d.next.isNotEmpty) 'Next: ${showDate(d.next)} ${d.stage}',
+          if (last != null) 'Last: ${showDate(last.date)} ${last.stage} ${last.proceedings}',
+        ].join('\n');
+        h = [
+          PortalHit({'case no': d.caseNo}, raw)
+            ..caseNo = d.caseNo
+            ..next = d.next
+            ..stage = d.stage
+            ..proc = last?.proceedings ?? ''
+            ..judge = d.judge
+            ..score = 100
+        ];
+      } else {
+        rank(h, widget.q);
+      }
       setState(() {
         hits = h;
         pageUrl = '${page['url'] ?? ''}';
@@ -302,8 +326,11 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
             color: Colors.amber.shade100,
             padding: const EdgeInsets.all(8),
             child: Text(
-                t('ضلع اور کیس نمبر ایپ نے بھر دیے ہیں۔ نیچے صفحے میں حساب والا سوال خود حل کریں اور Search دبائیں۔ نتیجہ آتے ہی ایپ آپ کا کیس نیچے دکھائے گی۔',
-                    'The app filled in the district and case number. Solve the math question on the page yourself and press Search. The app shows your case below when the result comes.'),
+                widget.q.portalUrl.startsWith(dsjHome)
+                    ? t('ایپ اس کیس کا محفوظ صفحہ کھول رہی ہے، اس پر captcha نہیں آتا۔ اگر یہ صفحہ نہ کھلے تو اوپر دوبارہ والا بٹن دبا کر عام تلاش کریں، آپ کا پرانا ڈیٹا ویسے ہی رہے گا۔',
+                        'The app is opening this case\'s saved page, which needs no captcha. If it does not open, press reload above for the normal search; your saved data stays as it is.')
+                    : t('ضلع اور کیس نمبر ایپ نے بھر دیے ہیں۔ نیچے صفحے میں حساب والا سوال خود حل کریں اور Search دبائیں۔ نتیجہ آتے ہی ایپ آپ کا کیس نیچے دکھائے گی۔',
+                        'The app filled in the district and case number. Solve the math question on the page yourself and press Search. The app shows your case below when the result comes.'),
                 style: const TextStyle(fontSize: 13)),
           ),
           if (loading) const LinearProgressIndicator(),
