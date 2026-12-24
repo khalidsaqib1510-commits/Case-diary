@@ -334,6 +334,7 @@ class _FollowFormState extends State<FollowForm> {
   late final lawyerPhone = TextEditingController(text: e?.lawyerPhone ?? '');
   late final notes = TextEditingController(text: e?.notes ?? '');
   late String next = e?.next ?? '';
+  int _gen = 0; // rebuilds the nature field after the app fills it
   List<Map<String, dynamic>> appCourts = [];
   List<Map<String, dynamic>> official = [];
   String tehsil = '';
@@ -455,9 +456,25 @@ class _FollowFormState extends State<FollowForm> {
         q: CauseListQuery(district: '${court['district'] ?? district.text}', courtExtId: '${court['ext_id']}', courtLabel: '${court['label']}',
             date: picked, partyA: title.text, nature: nature.text))));
     if (r == null || !mounted) return;
+    final items = [
+      FillItem(t('کیس نمبر', 'Case number'), r.caseNo, no.text),
+      FillItem(t('سال', 'Year'), r.year, year.text),
+      FillItem(t('مقدمے کا نام', 'Case name'), r.titleUr.isNotEmpty ? r.titleUr : r.titleEn, title.text),
+      FillItem(t('کیس کی شکل', 'Nature of case'), r.nature, nature.text),
+      FillItem(t('مرحلہ', 'Stage'), r.stage, ''),
+      FillItem(t('اگلی پیشی', 'Next hearing'), r.next.isEmpty ? '' : showDate(r.next), next.isEmpty ? '' : showDate(next)),
+    ];
+    final how = await confirmFill(context, r, items);
+    if (how == null || !mounted) return;
+    bool put(String mine) => how == 'all' || mine.trim().isEmpty;
     setState(() {
-      no.text = r.caseNo;
-      if (r.year.isNotEmpty) year.text = r.year;
+      if (put(no.text)) no.text = r.caseNo;
+      if (r.year.isNotEmpty && put(year.text)) year.text = r.year;
+      final name = r.titleUr.isNotEmpty ? r.titleUr : r.titleEn;
+      if (name.isNotEmpty && put(title.text)) title.text = name;
+      if (r.nature.isNotEmpty && put(nature.text)) nature.text = r.nature;
+      if (r.next.isNotEmpty && put(next)) next = r.next;
+      _gen++;
     });
     toast(context, t('کیس نمبر لگ گیا، اب محفوظ کریں', 'Case number filled in, now save'));
   }
@@ -668,7 +685,7 @@ class _FollowFormState extends State<FollowForm> {
           onChanged: (v) => setState(() => kind = v ?? ''),
         ),
         const SizedBox(height: 12),
-        CaseNatureField(controller: nature, field: kind),
+        CaseNatureField(key: ValueKey('nat$_gen'), controller: nature, field: kind),
         const SizedBox(height: 12),
         SideField(value: side, onChanged: (v) => setState(() => side = v)),
         const SizedBox(height: 12),

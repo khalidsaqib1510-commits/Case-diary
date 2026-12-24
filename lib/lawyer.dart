@@ -558,6 +558,7 @@ class _CaseFormState extends State<CaseForm> {
 
   TextEditingController f(String k) => ctl[k]!;
   String linkedCourt = '';
+  int _gen = 0; // rebuilds the nature field after the app fills it
   Map<String, dynamic>? official; // the court picked from the official list (has the site's court id)
 
   /// The case number is usually not on the file: find it on the court's cause list of one day the case was fixed.
@@ -575,11 +576,34 @@ class _CaseFormState extends State<CaseForm> {
     if (picked == null || !mounted) return;
     final r = await Navigator.push<CauseListPick>(context, MaterialPageRoute(builder: (_) => CauseListPage(
         q: CauseListQuery(district: '${court!['district'] ?? f('district').text}', courtExtId: '${court['ext_id']}', courtLabel: '${court['label']}',
-            date: picked, partyA: f('partyA').text, partyB: f('partyB').text, nature: f('caseCategory').text, firNo: f('firNo').text))));
+            date: picked, partyA: f('partyA').text, partyB: f('partyB').text, nature: f('caseCategory').text, firNo: f('firNo').text,
+            instituted: c.institutionDate))));
     if (r == null || !mounted) return;
+    final items = [
+      FillItem(t('کیس نمبر', 'Case number'), r.caseNo, f('caseNo').text),
+      FillItem(t('سال', 'Year'), r.year, f('caseYear').text),
+      FillItem(t('دائری کی تاریخ', 'Institution date'), r.instituted.isEmpty ? '' : showDate(r.instituted), c.institutionDate.isEmpty ? '' : showDate(c.institutionDate)),
+      FillItem(t('کیس کی شکل', 'Nature of case'), r.nature, f('caseCategory').text),
+      FillItem(t('مرحلہ', 'Stage'), r.stage, f('stage').text),
+      FillItem(t('اگلی پیشی', 'Next hearing'), r.next.isEmpty ? '' : showDate(r.next), c.next.isEmpty ? '' : showDate(c.next)),
+      FillItem(t('جج', 'Judge'), r.judge, ''),
+    ];
+    final how = await confirmFill(context, r, items);
+    if (how == null || !mounted) return;
+    bool put(String mine) => how == 'all' || mine.trim().isEmpty;
     setState(() {
-      f('caseNo').text = r.caseNo;
-      if (r.year.isNotEmpty) f('caseYear').text = r.year;
+      if (put(f('caseNo').text)) f('caseNo').text = r.caseNo;
+      if (r.year.isNotEmpty && put(f('caseYear').text)) f('caseYear').text = r.year;
+      if (r.instituted.isNotEmpty && put(c.institutionDate)) c.institutionDate = r.instituted;
+      if (r.nature.isNotEmpty && put(f('caseCategory').text)) f('caseCategory').text = r.nature;
+      if (r.stage.isNotEmpty && put(f('stage').text)) f('stage').text = r.stage;
+      if (r.next.isNotEmpty && put(c.next)) c.next = r.next;
+      for (final h in r.hearings) {
+        if (!c.history.any((x) => x.date == h.date)) c.history.add(h);
+      }
+      c.history.sort((a, b) => a.date.compareTo(b.date));
+      if (r.pageUrl.isNotEmpty) c.portalId = r.pageUrl;
+      _gen++;
     });
     toast(context, t('کیس نمبر لگ گیا، اب محفوظ کریں', 'Case number filled in, now save'));
   }
@@ -835,7 +859,7 @@ class _CaseFormState extends State<CaseForm> {
             ),
           ),
         section(t('مقدمہ', 'Case')),
-        Padding(padding: const EdgeInsets.only(bottom: 12), child: CaseNatureField(controller: f('caseCategory'))),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: CaseNatureField(key: ValueKey('nat$_gen'), controller: f('caseCategory'))),
         Padding(padding: const EdgeInsets.only(bottom: 12), child: SideField(lawyer: true, value: side, onChanged: (v) => setState(() => side = v))),
         pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),
         if (serverMode && onlineCheckOn && c.province.toLowerCase() == 'punjab')
