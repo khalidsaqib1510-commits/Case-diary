@@ -995,22 +995,36 @@ revoke all on function public.place_hit(text, text) from public, anon;
 grant execute on function public.place_norm(text) to authenticated, service_role;
 grant execute on function public.place_hit(text, text) to authenticated, service_role;
 
--- People search (phase24): city in any spelling
-create or replace function public.people_search(p_q text, p_country text default '', p_city text default '', p_role text default '')
-returns table(id uuid, name text, role text, city text, photo text, country text, bio text)
+-- People search (phase24): city in any spelling. AI Team Service accounts of every class come too (marked, the app
+-- shows them in their own section), but only when the team made that training profile public, like anyone else.
+drop function if exists public.people_search(text, text, text, text);
+create function public.people_search(p_q text, p_country text default '', p_city text default '', p_role text default '')
+returns table(id uuid, name text, role text, city text, photo text, country text, bio text, is_demo boolean, ai_class text, ai_sub text)
 language sql stable security definer set search_path = public
 as $$ select p.id, p.name, p.role, p.city, case when p.pub_photo then p.photo_path else '' end, p.country,
-    left(p.bio_public, 120)
+    left(p.bio_public, 120), p.is_demo, p.ai_class, p.ai_sub
   from profiles p
-  where auth.uid() is not null and p.public_profile and p.status = 'active' and not p.is_demo and p.role <> 'admin'
-    and (coalesce(p_country, '') = '' or p.country = upper(p_country))
+  where auth.uid() is not null and p.public_profile and p.status = 'active' and p.role <> 'admin'
+    and (coalesce(p_country, '') = '' or p.country = upper(p_country) or p.is_demo)
     and (coalesce(p_city, '') = '' or public.place_hit(p.city, p_city))
-    and (coalesce(p_role, '') = '' or p.role = p_role)
+    and (coalesce(p_role, '') = '' or p.role = p_role or (p_role = 'ai' and p.is_demo))
     and (coalesce(p_q, '') = '' or p.name ilike '%' || p_q || '%' or p.bio_public ilike '%' || p_q || '%'
       or public.place_hit(p.city, p_q)
-      or (p.pub_phone and length(regexp_replace(p_q, '\D', '', 'g')) >= 10 and p.phone = regexp_replace(p_q, '\D', '', 'g')))
-  order by (p.photo_path <> '') desc, p.name
+      or (p.pub_phone and not p.is_demo and length(regexp_replace(p_q, '\D', '', 'g')) >= 10 and p.phone = regexp_replace(p_q, '\D', '', 'g')))
+  order by p.is_demo, (p.photo_path <> '') desc, p.name
   limit 100 $$;
+revoke all on function public.people_search(text, text, text, text) from public, anon;
+grant execute on function public.people_search(text, text, text, text) to authenticated, service_role;
+
+-- anyone signed in may open an AI Team Service profile that the team made public (phase25 rule otherwise unchanged)
+create or replace function public.can_see_person(p_id uuid) returns boolean
+language sql stable security definer set search_path = public
+as $$ select auth.uid() is not null and (
+    p_id = auth.uid() or public.has_perm('public') or public.has_perm('lawyers')
+    or (not exists(select 1 from profiles a where a.id = p_id and a.role = 'admin') and (
+      public.is_connected_to(p_id)
+      or exists(select 1 from profiles p where p.id = p_id and p.status = 'active'
+        and (p.role = 'lawyer' or p.public_profile))))) $$;
 
 -- Find a lawyer (phase19): city / district in any spelling; the field filter also matches an AI account's sub-class
 create or replace function public.directory(p_q text, p_field text, p_bar uuid, p_city text, p_court text default '', p_country text default '')
@@ -1118,3 +1132,19 @@ as $$ begin
 end $$;
 revoke all on function public.team_announcements() from public, anon;
 grant execute on function public.team_announcements() to authenticated, service_role;
+
+-- AI Team Service accounts have a public profile (photo and about) from the start, so everyone can find them;
+-- the team can still hide single items from inside the account
+create or replace function public.ai_public_default() returns trigger language plpgsql set search_path = public
+as $$ begin
+  if new.is_demo then new.public_profile := true; new.pub_photo := true; end if;
+  return new;
+end $$;
+revoke all on function public.ai_public_default() from public, anon, authenticated;
+drop trigger if exists ai_public_default on public.profiles;
+create trigger ai_public_default before insert on public.profiles for each row execute function public.ai_public_default();
+do $$ begin
+  perform set_config('app.guard_off', 'on', true);
+  update public.profiles set public_profile = true, pub_photo = true where is_demo and not public_profile;
+  perform set_config('app.guard_off', 'off', true);
+end $$;

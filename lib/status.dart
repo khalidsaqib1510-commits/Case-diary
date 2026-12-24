@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
 import 'countries.dart';
+import 'demo.dart';
 import 'community.dart';
 import 'share_card.dart';
 import 'store.dart';
@@ -459,6 +460,7 @@ class _PeopleTabState extends State<PeopleTab> {
                 DropdownMenuItem(value: '', child: Text(t('سب', 'All'))),
                 DropdownMenuItem(value: 'client', child: Text(t('عوام', 'Public'))),
                 DropdownMenuItem(value: 'court', child: Text(t('عدالتی عملہ', 'Court staff'))),
+                DropdownMenuItem(value: 'ai', child: Text(t('اے آئی ٹیم سروس', 'AI Team Service'))),
               ],
               onChanged: (v) {
                 role = v ?? '';
@@ -491,20 +493,38 @@ class _PeopleTabState extends State<PeopleTab> {
               return Empty(t('کوئی نہیں ملا۔ صرف وہ لوگ دکھتے ہیں جنہوں نے اپنا پروفائل عوامی کیا ہو۔',
                   'Nobody found. Only people who made their profile public show here.'));
             }
-            return Column(children: [
-              for (final p in list)
-                Card(
+            Widget card(Map<String, dynamic> p) => Card(
                   child: ListTile(
                     leading: Avatar(path: p['photo'] ?? '', name: p['name'] ?? ''),
                     title: Text(p['name'] ?? ''),
                     subtitle: Text([
-                      p['role'] == 'court' ? t('عدالتی عملہ', 'Court staff') : t('عوام', 'Public'),
-                      if ((p['city'] ?? '').toString().isNotEmpty) p['city'],
+                      if (p['is_demo'] == true)
+                        '${aiClassName('${p['ai_class'] ?? ''}')}${'${p['ai_sub'] ?? ''}'.isEmpty ? '' : ' (${aiSubName('${p['ai_class']}', '${p['ai_sub']}')})'}'
+                      else
+                        switch (p['role']) {
+                          'court' => t('عدالتی عملہ', 'Court staff'),
+                          'lawyer' => t('وکیل', 'Lawyer'),
+                          'clerk' => t('منشی', 'Clerk'),
+                          _ => t('عوام', 'Public'),
+                        },
+                      if (p['is_demo'] != true && (p['city'] ?? '').toString().isNotEmpty) p['city'],
                       if ((p['bio'] ?? '').toString().isNotEmpty) p['bio'],
                     ].join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis),
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => PersonPage(userId: p['id']))),
                   ),
+                );
+            final real = list.where((p) => p['is_demo'] != true).toList();
+            final ai = list.where((p) => p['is_demo'] == true).toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final p in real) card(p),
+              if (ai.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 16, bottom: 4),
+                  child: Text(t('اے آئی ٹیم سروس (تربیتی اکاؤنٹس)', 'AI Team Service (training accounts)'),
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 ),
+                for (final p in ai) card(p),
+              ],
             ]);
           },
         ),
