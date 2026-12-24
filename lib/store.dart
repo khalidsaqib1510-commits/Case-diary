@@ -693,8 +693,15 @@ class Store extends ChangeNotifier {
       try {
         await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take());
       } on AuthException catch (e) {
-        if (e.message.toLowerCase().contains('captcha')) throw AuthError('پہلے "میں انسان ہوں" والا خانہ مکمل کریں', 'Complete the "I am human" check first');
-        throw AuthError('موبائل نمبر یا پاس ورڈ غلط ہے', 'Wrong mobile number or password');
+        final m = e.message.toLowerCase();
+        if (m.contains('captcha')) throw AuthError('پہلے "میں انسان ہوں" والا خانہ مکمل کریں', 'Complete the "I am human" check first');
+        if (m.contains('invalid login') || m.contains('invalid credentials')) {
+          throw AuthError('موبائل نمبر یا پاس ورڈ غلط ہے', 'Wrong mobile number or password');
+        }
+        if (m.contains('rate limit') || m.contains('too many')) {
+          throw AuthError('بہت زیادہ کوششیں ہو گئیں، چند منٹ بعد دوبارہ کوشش کریں', 'Too many tries, wait a few minutes and try again');
+        }
+        throw AuthError('لاگ ان نہیں ہو سکا: ${e.message}', 'Could not sign in: ${e.message}');
       } catch (e) {
         throw _netError(e);
       }
