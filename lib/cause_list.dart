@@ -175,6 +175,8 @@ const _names = {
 };
 
 /// The words of a name in both scripts where known.
+List<String> nameWords(String s) => _nameWords(s);
+
 List<String> _nameWords(String s) {
   final out = <String>[];
   for (final w in s.toLowerCase().split(RegExp(r'[\s,./()-]+'))) {

@@ -828,48 +828,8 @@ class _CaseFormState extends State<CaseForm> {
 
   /// Fills the court name from the official court list (Punjab case management: judge, designation, place).
   Future<void> _pickOfficial() async {
-    final all = await Store.I.officialCourts();
+    final picked = await pickOfficialCourt(context, f('district').text);
     if (!mounted) return;
-    if (all.isEmpty) return toast(context, t('سرکاری فہرست ابھی ایپ میں نہیں آئی', 'The official list is not in the app yet'));
-    var q = f('district').text.trim().toLowerCase();
-    final qc = TextEditingController(text: f('district').text.trim());
-    final picked = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) {
-          final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-          final list = all
-              .where((x) {
-                final hay = '${x['label']} ${x['district']}';
-                return words.every((w) => placeHit(hay, w));
-              })
-              .take(150)
-              .toList();
-          return AlertDialog(
-            title: Text(t('عدالت چنیں', 'Choose court')),
-            content: SizedBox(
-              width: 520,
-              height: 460,
-              child: Column(children: [
-                TextField(
-                  controller: qc,
-                  decoration: InputDecoration(
-                      prefixIcon: const Icon(Icons.search), hintText: t('ضلع، جگہ یا جج کا نام', 'District, place or judge name')),
-                  onChanged: (v) => set(() => q = v.trim().toLowerCase()),
-                ),
-                Expanded(
-                  child: ListView(children: [
-                    for (final x in list)
-                      ListTile(dense: true, title: Text('${x['label']}'), subtitle: Text('${x['district']}'), onTap: () => Navigator.pop(ctx, x)),
-                  ]),
-                ),
-              ]),
-            ),
-            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('واپس', 'Back')))],
-          );
-        },
-      ),
-    );
     if (picked == null) return;
     setState(() {
       official = picked;
@@ -1507,4 +1467,53 @@ Future<void> editCaseLabels(BuildContext context, CaseRec c) async {
       toast(context, '$e'.contains('labels') ? t('server پر phase46-case-labels.sql چلانا باقی ہے', 'Run phase46-case-labels.sql on the server first') : '$e');
     }
   }
+}
+
+/// The official court list (Punjab case management: judge, designation, place), searched as you type.
+Future<Map<String, dynamic>?> pickOfficialCourt(BuildContext context, String start) async {
+  final all = await Store.I.officialCourts();
+  if (!context.mounted) return null;
+  if (all.isEmpty) {
+    toast(context, t('سرکاری فہرست ابھی ایپ میں نہیں آئی', 'The official list is not in the app yet'));
+    return null;
+  }
+  var q = start.trim().toLowerCase();
+  final qc = TextEditingController(text: start.trim());
+  return showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          final words = q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+          final list = all
+              .where((x) {
+                final hay = '${x['label']} ${x['district']}';
+                return words.every((w) => placeHit(hay, w));
+              })
+              .take(150)
+              .toList();
+          return AlertDialog(
+            title: Text(t('عدالت چنیں', 'Choose court')),
+            content: SizedBox(
+              width: 520,
+              height: 460,
+              child: Column(children: [
+                TextField(
+                  controller: qc,
+                  decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search), hintText: t('ضلع، جگہ یا جج کا نام', 'District, place or judge name')),
+                  onChanged: (v) => set(() => q = v.trim().toLowerCase()),
+                ),
+                Expanded(
+                  child: ListView(children: [
+                    for (final x in list)
+                      ListTile(dense: true, title: Text('${x['label']}'), subtitle: Text('${x['district']}'), onTap: () => Navigator.pop(ctx, x)),
+                  ]),
+                ),
+              ]),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('واپس', 'Back')))],
+          );
+        },
+      ),
+    );
 }

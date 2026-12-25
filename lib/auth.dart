@@ -10,6 +10,7 @@ import 'models.dart';
 import 'status.dart';
 import 'store.dart';
 import 'team_call.dart';
+import 'team_help.dart';
 
 /// First screen: choose language, then sign in or create one of the account types.
 class WelcomeScreen extends StatelessWidget {
@@ -533,6 +534,7 @@ class AccountCard extends StatelessWidget {
             ),
           const AppLockTile(),
           if (serverMode && me.role != Role.admin) const TeamCallTile(),
+          if (serverMode && me.role == Role.lawyer) const FreeCasesTile(),
           if (serverMode && !Store.I.isGoogleUser)
             ListTile(
               contentPadding: EdgeInsets.zero,

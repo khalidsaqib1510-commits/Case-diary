@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,7 +11,9 @@ import 'cause_list.dart';
 import 'common.dart';
 import 'local_files.dart';
 import 'models.dart';
+import 'lawyer.dart' show pickOfficialCourt;
 import 'online_case.dart';
+import 'places.dart';
 import 'store.dart';
 
 // The team's watch list (cases of people who need help, from the official site only) and help requests
@@ -128,7 +131,33 @@ class _WatchedCasesPageState extends State<WatchedCasesPage> {
             ]),
           ),
           floatingActionButton: FloatingActionButton.extended(
-              onPressed: () => _add(), icon: const Icon(Icons.add), label: Text(t('کیس شامل کریں', 'Add case'))),
+              onPressed: () async {
+                final how = await showModalBottomSheet<String>(
+                  context: context,
+                  builder: (c) => SafeArea(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      ListTile(
+                        leading: const Icon(Icons.newspaper),
+                        title: Text(t('خبر سے کیس ڈھونڈیں (فریقین کے نام، عدالت، تاریخ)', 'Find a case from a news story (names, court, date)')),
+                        onTap: () => Navigator.pop(c, 'find'),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.pin_outlined),
+                        title: Text(t('کیس نمبر معلوم ہے', 'I know the case number')),
+                        onTap: () => Navigator.pop(c, 'no'),
+                      ),
+                    ]),
+                  ),
+                );
+                if (!context.mounted) return;
+                if (how == 'no') await _add();
+                if (how == 'find') {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const FindCasePage()));
+                  _reload();
+                }
+              },
+              icon: const Icon(Icons.add),
+              label: Text(t('کیس شامل کریں', 'Add case'))),
           body: TabBarView(children: [
             FutureBuilder<List<Map<String, dynamic>>>(
               future: watched,
@@ -148,6 +177,7 @@ class _WatchedCasesPageState extends State<WatchedCasesPage> {
                         subtitle: Text([
                           '${w['case_no']}${'${w['case_year']}'.isEmpty ? '' : ' / ${w['case_year']}'}',
                           '${w['court']}',
+                          '${stepLabel('${w['step'] ?? 'papers'}')}${'${w['lawyer_name'] ?? ''}'.isEmpty ? '' : '  ·  ${w['lawyer_name']}'}',
                           if ('${w['next_date']}'.isNotEmpty) '${t('اگلی پیشی', 'Next')} ${showDate('${w['next_date']}')} ${w['stage']}',
                           if ('${w['warning']}'.isNotEmpty) '⚠️ ${w['warning']}',
                         ].where((x) => x.trim().isNotEmpty).join('\n')),
@@ -240,6 +270,14 @@ class _WatchedCasePageState extends State<WatchedCasePage> {
   late Map<String, dynamic> w = widget.w;
   late final note = TextEditingController(text: '${w['note'] ?? ''}');
 
+  Future<void> _reloadRow() async {
+    try {
+      final list = await _db.rpc('watched_list') as List;
+      final fresh = list.map((x) => Map<String, dynamic>.from(x as Map)).where((x) => x['id'] == w['id']).firstOrNull;
+      if (fresh != null && mounted) setState(() => w = fresh);
+    } catch (_) {}
+  }
+
   Future<void> _refresh() async {
     final r = await Navigator.push<dynamic>(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
         q: OnlineCaseQuery(kind: 'watch', rowId: '', district: '${w['district']}', caseNo: '${w['case_no']}', portalUrl: '${w['portal_id']}'))));
@@ -288,6 +326,9 @@ class _WatchedCasePageState extends State<WatchedCasePage> {
             ]),
           ),
         ),
+        _Steps(w: w, changed: _reloadRow),
+        _Papers(w: w, changed: _reloadRow),
+        _FreeLawyer(w: w, changed: _reloadRow),
         TextField(
           controller: note,
           maxLines: 3,
@@ -558,3 +599,450 @@ class _HelpShareTileState extends State<HelpShareTile> {
   }
 }
 
+
+const watchSteps = ['papers', 'checking', 'problem', 'lawyer', 'closed'];
+
+String stepLabel(String s) => switch (s) {
+      'checking' => t('جانچ ہو رہی ہے', 'Being checked'),
+      'problem' => t('غلطی ملی', 'Problem found'),
+      'lawyer' => t('وکیل مقرر', 'Lawyer assigned'),
+      'closed' => t('بند', 'Closed'),
+      _ => t('کاغذات کا انتظار', 'Papers awaited'),
+    };
+
+class _Steps extends StatelessWidget {
+  const _Steps({required this.w, required this.changed});
+  final Map<String, dynamic> w;
+  final Future<void> Function() changed;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = '${w['step'] ?? 'papers'}';
+    final log = [for (final x in (w['step_log'] as List? ?? [])) Map<String, dynamic>.from(x as Map)];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t('مرحلہ', 'Step'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+          Wrap(spacing: 6, runSpacing: 4, children: [
+            for (final s in watchSteps)
+              ChoiceChip(
+                label: Text(stepLabel(s)),
+                selected: s == now,
+                onSelected: s == now
+                    ? null
+                    : (_) async {
+                        final n = TextEditingController();
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (d) => AlertDialog(
+                            title: Text(stepLabel(s)),
+                            content: TextField(controller: n, maxLines: 3, decoration: InputDecoration(labelText: t('مختصر نوٹ (اختیاری)', 'Short note (optional)'))),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+                              FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('ٹھیک', 'OK'))),
+                            ],
+                          ),
+                        );
+                        if (ok != true) return;
+                        try {
+                          await _db.rpc('watched_set_step', params: {'p_id': w['id'], 'p_step': s, 'p_note': n.text});
+                          await changed();
+                        } catch (e) {
+                          if (context.mounted) toast(context, '$e'.contains('watched_set_step') ? t('server پر phase49 چلانا باقی ہے', 'Run phase49 on the server first') : '$e');
+                        }
+                      },
+              ),
+          ]),
+          for (final x in log.reversed.take(8))
+            Text('${showDate('${x['at']}'.split('T').first)}  ${stepLabel('${x['step']}')}${'${x['note']}'.isEmpty ? '' : '  ·  ${x['note']}'}',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Papers on a watched case: ones the team got (with where from), and ones the party shared by consent.
+class _Papers extends StatefulWidget {
+  const _Papers({required this.w, required this.changed});
+  final Map<String, dynamic> w;
+  final Future<void> Function() changed;
+  @override
+  State<_Papers> createState() => _PapersState();
+}
+
+class _PapersState extends State<_Papers> {
+  List<Map<String, dynamic>> party = [];
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _party();
+  }
+
+  Future<void> _party() async {
+    final hid = '${widget.w['help_id'] ?? ''}';
+    if (hid.isEmpty) return;
+    try {
+      final r = await _db.rpc('team_help_list') as List;
+      final h = r.map((x) => Map<String, dynamic>.from(x as Map)).where((x) => x['id'] == hid).firstOrNull;
+      if (h != null && mounted) {
+        setState(() => party = [for (final f in (h['files'] as List? ?? [])) {...Map<String, dynamic>.from(f as Map), 'source': '${t('فریق نے خود بھیجا', 'Sent by the party')} (${h['name']})'}]);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _open(String path, String name) async {
+    try {
+      final bytes = await _db.storage.from('team-help').download(path);
+      if (!mounted) return;
+      final ext = path.split('.').last.toLowerCase();
+      await saveOrSend(context, '$name.$ext', bytes, ext == 'pdf' ? 'application/pdf' : 'image/jpeg');
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  Future<void> _add() async {
+    final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png']);
+    if (r.isEmpty || !mounted) return;
+    final file = r.first;
+    final name = TextEditingController(text: file.name.replaceAll(RegExp(r'\.[^.]+$'), ''));
+    final src = TextEditingController(text: t('عدالت سے مصدقہ نقل', 'Certified copy from the court'));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(t('کاغذ شامل کریں', 'Add a paper')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: name, decoration: InputDecoration(labelText: t('کاغذ کا نام', 'Name of the paper'))),
+          TextField(controller: src, decoration: InputDecoration(labelText: t('یہ کہاں سے آیا', 'Where it came from'))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('شامل کریں', 'Add'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    setState(() => busy = true);
+    try {
+      final ext = (file.extension ?? 'pdf').toLowerCase();
+      final path = 'team/${widget.w['id']}/${DateTime.now().millisecondsSinceEpoch}.$ext';
+      await _db.storage.from('team-help').uploadBinary(path, await file.readAsBytes(),
+          fileOptions: FileOptions(contentType: ext == 'pdf' ? 'application/pdf' : (ext == 'png' ? 'image/png' : 'image/jpeg')));
+      await _db.rpc('watched_add_paper', params: {'p_id': widget.w['id'], 'p_path': path, 'p_name': name.text, 'p_source': src.text});
+      await widget.changed();
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final team = [for (final x in (widget.w['papers'] as List? ?? [])) Map<String, dynamic>.from(x as Map)];
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('${t('کاغذات', 'Papers')} (${team.length + party.length})', style: const TextStyle(fontWeight: FontWeight.bold, color: brand))),
+            busy
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : TextButton.icon(onPressed: _add, icon: const Icon(Icons.upload_file), label: Text(t('شامل کریں', 'Add'))),
+          ]),
+          if (team.isEmpty && party.isEmpty)
+            Text(t('ابھی کوئی کاغذ نہیں۔ فریق خود بھیج سکتا ہے، یا عدالت سے مصدقہ نقل لے کر یہاں لگائیں۔',
+                'No paper yet. The party can send their own, or add a certified copy from the court here.'),
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          for (final x in [...party, ...team])
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              leading: const Icon(Icons.description_outlined),
+              title: Text('${x['name']}'),
+              subtitle: Text('${x['source'] ?? ''}${'${x['added_at'] ?? ''}'.isEmpty ? '' : '  ·  ${showDate('${x['added_at']}'.split('T').first)}'}'),
+              onTap: () => _open('${x['path']}', '${x['name']}'),
+              trailing: '${x['path']}'.startsWith('team/')
+                  ? IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () async {
+                        try {
+                          await _db.storage.from('team-help').remove(['${x['path']}']);
+                        } catch (_) {}
+                        await _db.rpc('watched_remove_paper', params: {'p_id': widget.w['id'], 'p_path': x['path']});
+                        await widget.changed();
+                      },
+                    )
+                  : null,
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A lawyer who takes free cases, picked by the team for this case.
+class _FreeLawyer extends StatelessWidget {
+  const _FreeLawyer({required this.w, required this.changed});
+  final Map<String, dynamic> w;
+  final Future<void> Function() changed;
+
+  Future<void> _pick(BuildContext context) async {
+    var q = '${w['district'] ?? ''}';
+    final qc = TextEditingController(text: q);
+    Future<List> load() async => await _db.rpc('team_free_lawyers', params: {'p_q': q}) as List;
+    var future = load();
+    final picked = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: Text(t('مفت کیس لینے والے وکیل', 'Lawyers who take free cases')),
+          content: SizedBox(
+            width: 520,
+            height: 440,
+            child: Column(children: [
+              TextField(
+                controller: qc,
+                decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('شہر، بار یا نام', 'City, bar or name')),
+                onSubmitted: (v) => set(() {
+                  q = v.trim();
+                  future = load();
+                }),
+              ),
+              Expanded(
+                child: FutureBuilder<List>(
+                  future: future,
+                  builder: (c, s) {
+                    if (s.hasError) return Center(child: Text(t('server پر phase49 چلائیں', 'Run phase49 on the server first')));
+                    if (!s.hasData) return const Center(child: CircularProgressIndicator());
+                    if (s.data!.isEmpty) {
+                      return Center(child: Text(t('کوئی وکیل نہیں ملا۔ وکیل اپنی سیٹنگ میں "مفت کیس لیتا ہوں" آن کر سکتے ہیں۔',
+                          'No lawyer found. Lawyers can turn on "I take free cases" in their settings.')));
+                    }
+                    return ListView(children: [
+                      for (final x in s.data!)
+                        ListTile(
+                          title: Text('${(x as Map)['name']}'),
+                          subtitle: Text([x['city'], x['bar'], '${t('زیر کار', 'Now on')} ${x['on_cases']}']
+                              .where((v) => '$v'.trim().isNotEmpty).join('  ·  ')),
+                          onTap: () => Navigator.pop(d, Map<String, dynamic>.from(x)),
+                        ),
+                    ]);
+                  },
+                ),
+              ),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(t('واپس', 'Back')))],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    try {
+      await _db.rpc('watched_assign_lawyer', params: {'p_id': w['id'], 'p_lawyer': picked['id']});
+      await changed();
+    } catch (e) {
+      if (context.mounted) toast(context, '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = '${w['lawyer_name'] ?? ''}';
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.gavel, color: brand),
+        title: Text(name.isEmpty ? t('وکیل مقرر نہیں', 'No lawyer assigned') : name),
+        subtitle: Text(name.isEmpty
+            ? t('ان وکیلوں میں سے چنیں جو مفت کیس لیتے ہیں', 'Pick from lawyers who take free cases')
+            : '${w['lawyer_phone'] ?? ''}'),
+        trailing: Wrap(children: [
+          if (name.isNotEmpty) IconButton(onPressed: () => callNumber('${w['lawyer_phone']}'), icon: const Icon(Icons.call)),
+          TextButton(onPressed: () => _pick(context), child: Text(name.isEmpty ? t('چنیں', 'Pick') : t('بدلیں', 'Change'))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Find a case from what a news story gives: party names, district or court, a rough date.
+/// First the official records already in the app; then the official site's cause list of one court and day
+/// (the site has no search by names, so it needs the court and one date the case was fixed).
+class FindCasePage extends StatefulWidget {
+  const FindCasePage({super.key});
+  @override
+  State<FindCasePage> createState() => _FindCasePageState();
+}
+
+class _FindCasePageState extends State<FindCasePage> {
+  final a = TextEditingController(), b = TextEditingController(), district = TextEditingController(), nature = TextEditingController();
+  Map<String, dynamic>? court;
+  String date = '';
+  List<Map<String, dynamic>>? hits;
+  bool busy = false;
+
+  List<String> get words => {...nameWords(a.text), ...nameWords(b.text)}.where((w) => w != 'محمد' && w != 'muhammad').toList();
+
+  Future<void> _searchApp() async {
+    if (words.isEmpty && district.text.trim().isEmpty && court == null) {
+      return toast(context, t('کم از کم ایک فریق کا نام یا ضلع لکھیں', 'Type at least one party name or the district'));
+    }
+    setState(() => busy = true);
+    try {
+      final r = await _db.rpc('team_find_official', params: {
+        'p_district': district.text.trim(), 'p_court': court == null ? '' : '${court!['label']}'.split(',').first, 'p_words': words,
+      }) as List;
+      final list = [for (final x in r) Map<String, dynamic>.from(x as Map)];
+      for (final x in list) {
+        var s = 0;
+        for (final w in words) {
+          if (placeNorm('${x['title']}').contains(placeNorm(w))) s += 3;
+        }
+        if (nature.text.trim().isNotEmpty && wordsFound('${x['case_nature']} ${x['title']}', nature.text.trim()) > 0) s += 1;
+        x['score'] = s;
+      }
+      list.sort((p, q) => (q['score'] as int).compareTo(p['score'] as int));
+      setState(() => hits = list);
+    } catch (e) {
+      if (mounted) toast(context, '$e'.contains('team_find_official') ? t('server پر phase49 چلانا باقی ہے', 'Run phase49 on the server first') : '$e');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _watch(Map<String, dynamic> o) async {
+    try {
+      await _db.rpc('watched_from_official', params: {'p_official': o['id']});
+      if (mounted) toast(context, t('نگرانی کی فہرست میں شامل ہو گیا', 'Added to the watch list'));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  Future<void> _searchSite() async {
+    if (court == null || '${court!['ext_id'] ?? ''}'.isEmpty) {
+      return toast(context, t('سرکاری سائٹ پر ناموں سے تلاش نہیں ہوتی۔ پہلے عدالت چنیں، پھر وہ ایک دن جب کیس لگا ہو۔',
+          'The official site cannot search by names. Pick the court first, then one day the case was fixed.'));
+    }
+    final picked = date.isNotEmpty ? date : await pickCauseListDate(context, '');
+    if (picked == null || !mounted) return;
+    final r = await Navigator.push<CauseListPick>(context, MaterialPageRoute(builder: (_) => CauseListPage(
+        q: CauseListQuery(district: '${court!['district'] ?? district.text}', courtExtId: '${court!['ext_id']}', courtLabel: '${court!['label']}',
+            date: picked, partyA: a.text, partyB: b.text, nature: nature.text))));
+    if (r == null || !mounted) return;
+    try {
+      await _db.rpc('watched_save', params: {'p': watchedRow(r, district: '${court!['district'] ?? district.text}')});
+      if (mounted) toast(context, t('نگرانی کی فہرست میں شامل ہو گیا', 'Added to the watch list'));
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(t('خبر سے کیس ڈھونڈیں', 'Find a case from the news'))),
+        body: ListView(padding: const EdgeInsets.all(12), children: [
+          TextField(controller: a, decoration: InputDecoration(labelText: t('ایک فریق کا نام', 'One party\'s name'))),
+          TextField(controller: b, decoration: InputDecoration(labelText: t('دوسرے فریق کا نام (اگر معلوم ہو)', 'Other party\'s name (if known)'))),
+          TextField(controller: district, decoration: InputDecoration(labelText: t('ضلع یا تحصیل', 'District or tehsil'))),
+          TextField(controller: nature, decoration: InputDecoration(labelText: t('کیس کی قسم (اگر معلوم ہو)', 'Kind of case (if known)'))),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.account_balance),
+            label: Text(court == null ? t('عدالت چنیں (اگر معلوم ہو)', 'Pick the court (if known)') : '${court!['label']}'),
+            onPressed: () async {
+              final c = await pickOfficialCourt(context, district.text);
+              if (c != null) setState(() => court = c);
+            },
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.event),
+            label: Text(date.isEmpty ? t('کوئی ایک دن جب کیس لگا (اگر معلوم ہو)', 'One day the case was fixed (if known)') : showDate(date)),
+            onPressed: () async {
+              final d = await pickCauseListDate(context, '');
+              if (d != null) setState(() => date = d);
+            },
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: busy ? null : _searchApp,
+            icon: const Icon(Icons.search),
+            label: Text(t('ایپ میں موجود سرکاری ریکارڈ میں ڈھونڈیں', 'Search official records already in the app')),
+          ),
+          const SizedBox(height: 6),
+          FilledButton.tonalIcon(
+            onPressed: _searchSite,
+            icon: const Icon(Icons.travel_explore),
+            label: Text(t('سرکاری سائٹ پر ڈھونڈیں (عدالت اور دن ضروری)', 'Search the official site (court and day needed)')),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                t('سرکاری سائٹ پر صرف کیس نمبر یا کسی عدالت کی ایک دن کی فہرست سے کیس ملتا ہے، ناموں سے نہیں۔ خبر میں عدالت اور کوئی پیشی کی تاریخ ہو تو سائٹ والا بٹن، ورنہ پہلا بٹن۔',
+                    'The official site finds a case only by its number or from one court\'s list of one day, not by names. Use the site button when the news gives the court and a hearing date, else the first button.'),
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+          ),
+          if (busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+          if (hits != null && hits!.isEmpty)
+            Padding(padding: const EdgeInsets.all(16), child: Text(t('ایپ کے ریکارڈ میں نہیں ملا۔ سرکاری سائٹ والا بٹن آزمائیں۔', 'Not in the app\'s records. Try the official site button.'))),
+          for (final o in hits ?? const <Map<String, dynamic>>[])
+            Card(
+              child: ListTile(
+                title: Text('${o['title']}'.isEmpty ? '${o['case_no']}' : '${o['title']}'),
+                subtitle: Text([
+                  [o['case_nature'], o['case_no'], o['case_year']].where((x) => '$x'.isNotEmpty).join(' / '),
+                  '${o['judge']}'.isNotEmpty ? '${o['judge']}' : '${o['court_name']}',
+                  if ('${o['next_date']}'.isNotEmpty) '${t('اگلی پیشی', 'Next')} ${showDate('${o['next_date']}')}',
+                ].where((x) => x.trim().isNotEmpty).join('\n')),
+                isThreeLine: true,
+                trailing: FilledButton(onPressed: () => _watch(o), child: Text(t('نگرانی', 'Watch'))),
+              ),
+            ),
+        ]),
+      );
+}
+
+/// Lawyer setting: willing to take free cases the team brings (their own choice).
+class FreeCasesTile extends StatefulWidget {
+  const FreeCasesTile({super.key});
+  @override
+  State<FreeCasesTile> createState() => _FreeCasesTileState();
+}
+
+class _FreeCasesTileState extends State<FreeCasesTile> {
+  bool? on;
+
+  @override
+  void initState() {
+    super.initState();
+    _db.rpc('my_free_cases').then((v) {
+      if (mounted) setState(() => on = v == true);
+    }).catchError((_) {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (on == null) return const SizedBox.shrink();
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      secondary: const Icon(Icons.volunteer_activism_outlined),
+      title: Text(t('میں ضرورت مند لوگوں کے مفت کیس لیتا ہوں', 'I take free cases for people in need')),
+      subtitle: Text(t('آن کریں تو ایپ ٹیم کسی کیس کے لیے آپ سے رابطہ کر سکتی ہے۔ ماننا یا نہ ماننا آپ کی مرضی ہے۔',
+          'If on, the app team may contact you about a case. Taking it is your choice.')),
+      value: on!,
+      onChanged: (v) async {
+        setState(() => on = v);
+        try {
+          await _db.rpc('set_free_cases', params: {'p_on': v});
+        } catch (e) {
+          if (context.mounted) toast(context, '$e');
+          setState(() => on = !v);
+        }
+      },
+    );
+  }
+}
