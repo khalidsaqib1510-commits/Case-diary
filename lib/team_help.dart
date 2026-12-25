@@ -310,6 +310,7 @@ class _WatchedCasePageState extends State<WatchedCasePage> {
             label: Text(t('سرکاری ریکارڈ PDF', 'Official record PDF')),
           ),
         ]),
+        _PaperAsk(w: w),
         Padding(
           padding: const EdgeInsets.only(top: 14, bottom: 6),
           child: Text('${t('پیشیاں', 'Hearings')} (${c.history.length})', style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
@@ -332,16 +333,20 @@ class _WatchedCasePageState extends State<WatchedCasePage> {
 }
 
 /// On a person's own case: share it with the team for help (clear consent), or withdraw.
+/// The same tile on a lawyer's own case (c set): the lawyer chooses, per case, to share its court papers.
 class HelpShareTile extends StatefulWidget {
-  const HelpShareTile({super.key, required this.f});
-  final Follow f;
+  const HelpShareTile({super.key, this.f, this.c});
+  final Follow? f;
+  final CaseRec? c;
   @override
   State<HelpShareTile> createState() => _HelpShareTileState();
 }
 
 class _HelpShareTileState extends State<HelpShareTile> {
-  Map<String, dynamic>? mine;
+  Map<String, dynamic>? mine, asked;
   bool busy = false, loaded = false;
+  bool get lawyer => widget.c != null;
+  String get caseId => widget.c?.id ?? widget.f!.id;
 
   @override
   void initState() {
@@ -352,16 +357,27 @@ class _HelpShareTileState extends State<HelpShareTile> {
   Future<void> _load() async {
     try {
       final r = await _db.rpc('my_help_shares') as List;
-      final m = r.map((x) => Map<String, dynamic>.from(x as Map)).where((x) => x['follow_id'] == widget.f.id).firstOrNull;
-      if (mounted) setState(() => (mine = m, loaded = true));
+      final m = r.map((x) => Map<String, dynamic>.from(x as Map))
+          .where((x) => (lawyer ? x['case_id'] : x['follow_id']) == caseId).firstOrNull;
+      Map<String, dynamic>? q;
+      if (lawyer) {
+        try {
+          final rq = await _db.rpc('my_paper_requests') as List;
+          q = rq.map((x) => Map<String, dynamic>.from(x as Map)).where((x) => x['case_id'] == caseId).firstOrNull;
+        } catch (_) {}
+      }
+      if (mounted) setState(() => (mine = m, asked = q, loaded = true));
     } catch (_) {
       if (mounted) setState(() => loaded = false);
     }
   }
 
   Future<void> _share() async {
-    final f = widget.f;
-    final papers = LocalFiles.supported ? await LocalFiles.I.ofCase(f.id) : <Map<String, dynamic>>[];
+    final papers = LocalFiles.supported ? await LocalFiles.I.ofCase(caseId) : <Map<String, dynamic>>[];
+    if (lawyer && papers.isEmpty) {
+      return toast(context, t('اس کیس میں ابھی کوئی کاغذ نہیں۔ پہلے پیشی پر کاغذ لگائیں، پھر شیئر کریں۔',
+          'This case has no papers yet. Attach papers to a hearing first, then share.'));
+    }
     final pick = {for (final p in papers) p['id']: false};
     final msg = TextEditingController();
     var agree = false;
@@ -370,9 +386,16 @@ class _HelpShareTileState extends State<HelpShareTile> {
       context: context,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(
-          title: Text(t('ٹیم سے مدد مانگیں', 'Ask the team for help')),
+          title: Text(lawyer ? t('اس کیس کے عدالتی کاغذات ٹیم کو دکھائیں', 'Show this case\'s court papers to the team') : t('ٹیم سے مدد مانگیں', 'Ask the team for help')),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (asked != null && '${asked!['note']}'.isNotEmpty)
+                Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('${t('ٹیم کا پیغام', 'From the team')} ${asked!['note']}')),
+              if (lawyer)
+                Text(t('صرف وہ کاغذات جو آپ نیچے چنیں (حکم نامے، درخواستیں، بیانات وغیرہ) ٹیم کے server پر جائیں گے اور ٹیم انہیں پڑھ سکے گی، ساتھ اس کیس کا نام، نمبر، عدالت اور آپ کا نام اور نمبر۔ آپ کے ذاتی نوٹ، کلائنٹ کے نام اور نمبر اور جو کاغذ نہ چنا جائے وہ آپ کے فون پر ہی رہیں گے۔ آپ جب چاہیں واپس لے سکتے ہیں، تب ٹیم کے پاس سے یہ کاغذات مٹ جائیں گے۔',
+                    'Only the papers you tick below (orders, petitions, statements and so on) go to the team\'s server, and the team will be able to read them, with this case\'s name, number and court and your name and number. Your private notes, client names and numbers, and any paper you do not tick stay on your phone. You can withdraw any time, and the shared papers are then deleted.'),
+                    style: const TextStyle(fontSize: 13))
+              else
               Text(t('آپ کے کیس کا نام، نمبر، عدالت، آپ کا نام اور نمبر، اور جو کاغذات آپ نیچے چنیں، ہماری ٹیم کو دکھائی دیں گے تاکہ ٹیم آپ کے کیس پر نظر رکھ سکے۔ آپ جب چاہیں واپس لے سکتے ہیں، تب ٹیم کے پاس سے یہ کاغذات مٹ جائیں گے۔',
                   'The team will see your case name, number and court, your name and number, and the papers you pick below, so it can keep an eye on your case. You can withdraw any time, and the shared papers are then deleted.'),
                   style: const TextStyle(fontSize: 13)),
@@ -387,6 +410,7 @@ class _HelpShareTileState extends State<HelpShareTile> {
                     dense: true,
                     value: pick[p['id']],
                     title: Text('${p['name']}'),
+                    subtitle: '${p['hearing'] ?? ''}'.isEmpty ? null : Text(showDate('${p['hearing']}')),
                     onChanged: (v) => set(() => pick[p['id']] = v == true),
                   ),
               ],
@@ -400,7 +424,7 @@ class _HelpShareTileState extends State<HelpShareTile> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
-            FilledButton(onPressed: agree ? () => Navigator.pop(d, true) : null, child: Text(t('بھیجیں', 'Share'))),
+            FilledButton(onPressed: agree && (!lawyer || pick.values.any((v) => v)) ? () => Navigator.pop(d, true) : null, child: Text(t('بھیجیں', 'Share'))),
           ],
         ),
       ),
@@ -412,16 +436,27 @@ class _HelpShareTileState extends State<HelpShareTile> {
       final uid = Store.I.me!.id;
       for (final p in papers.where((p) => pick[p['id']] == true)) {
         final ext = '${p['file']}'.split('.').last.toLowerCase();
-        final path = '$uid/${f.id}/${p['id']}.$ext';
+        final path = '$uid/$caseId/${p['id']}.$ext';
         final bytes = await LocalFiles.I.readBytes(p);
         await _db.storage.from('team-help').uploadBinary(path, bytes,
             fileOptions: FileOptions(upsert: true, contentType: ext == 'pdf' ? 'application/pdf' : (ext == 'png' ? 'image/png' : 'image/jpeg')));
         uploaded.add({'path': path, 'name': p['name'], 'hearing': p['hearing'] ?? ''});
       }
-      await _db.rpc('help_share_save', params: {
-        'p_follow': f.id, 'p_title': f.title, 'p_case_no': f.shownNo, 'p_court': '${f.courtName} ${f.district}'.trim(),
-        'p_portal': '${Store.I.officials[f.officialCaseId]?['portal_id'] ?? ''}', 'p_message': msg.text, 'p_files': uploaded,
-      });
+      final c = widget.c, f = widget.f;
+      if (c != null) {
+        // only the case's own heading goes along: never client names or numbers, never notes
+        await _db.rpc('help_share_case_save', params: {
+          'p_case': c.id, 'p_title': c.title, 'p_case_no': [c.caseNo, c.caseYear].where((x) => x.isNotEmpty).join('/'),
+          'p_court': '${c.courtName} ${c.district}'.trim(),
+          'p_portal': c.portalId.isNotEmpty ? c.portalId : '${Store.I.officials[c.officialCaseId]?['portal_id'] ?? ''}',
+          'p_message': msg.text, 'p_files': uploaded,
+        });
+      } else {
+        await _db.rpc('help_share_save', params: {
+          'p_follow': f!.id, 'p_title': f.title, 'p_case_no': f.shownNo, 'p_court': '${f.courtName} ${f.district}'.trim(),
+          'p_portal': '${Store.I.officials[f.officialCaseId]?['portal_id'] ?? ''}', 'p_message': msg.text, 'p_files': uploaded,
+        });
+      }
       if (mounted) toast(context, t('ٹیم کو بھیج دیا گیا', 'Shared with the team'));
       await _load();
     } catch (e) {
@@ -457,18 +492,121 @@ class _HelpShareTileState extends State<HelpShareTile> {
   Widget build(BuildContext context) {
     if (!serverMode || !loaded) return const SizedBox.shrink();
     final m = mine;
+    if (lawyer && m == null && asked != null) {
+      return Card(
+        color: Colors.amber.shade50,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t('ایپ ٹیم نے اس کیس کے عدالتی کاغذات دیکھنے کی درخواست کی ہے', 'The app team asks to see this case\'s court papers'),
+                style: const TextStyle(fontWeight: FontWeight.bold)),
+            if ('${asked!['note']}'.isNotEmpty) Text('${asked!['note']}'),
+            Text(t('یہ آپ کی مرضی ہے۔ آپ خود چنیں گے کہ کون سے کاغذ جائیں۔', 'It is your choice. You pick which papers go.'),
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            Wrap(spacing: 8, children: [
+              FilledButton(onPressed: busy ? null : _share, child: Text(t('کاغذات چنیں', 'Pick papers'))),
+              OutlinedButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        await _db.rpc('paper_request_decline', params: {'p_id': asked!['id']});
+                        await _load();
+                      },
+                child: Text(t('انکار', 'Decline')),
+              ),
+            ]),
+          ]),
+        ),
+      );
+    }
     return Card(
       child: ListTile(
         leading: Icon(m == null ? Icons.volunteer_activism_outlined : Icons.verified_user, color: brand),
-        title: Text(m == null ? t('ٹیم سے مدد مانگیں', 'Ask the team for help') : t('یہ کیس ٹیم کے ساتھ شیئر ہے', 'This case is shared with the team')),
+        title: Text(m == null
+            ? (lawyer ? t('عدالتی کاغذات ٹیم کو دکھائیں', 'Show court papers to the team') : t('ٹیم سے مدد مانگیں', 'Ask the team for help'))
+            : t('یہ کیس ٹیم کے ساتھ شیئر ہے', 'This case is shared with the team')),
         subtitle: Text(m == null
-            ? t('آپ کی اجازت سے ٹیم آپ کے کیس پر نظر رکھے گی', 'With your consent the team keeps an eye on your case')
+            ? (lawyer
+                ? t('بند ہے۔ صرف آپ کے چنے ہوئے کاغذات جائیں گے، نوٹ اور کلائنٹ کی معلومات نہیں۔', 'Off. Only the papers you pick go, never notes or client details.')
+                : t('آپ کی اجازت سے ٹیم آپ کے کیس پر نظر رکھے گی', 'With your consent the team keeps an eye on your case'))
             : t('${(m['files'] as List? ?? []).length} کاغذات شیئر ہیں۔ جب چاہیں واپس لے لیں۔', '${(m['files'] as List? ?? []).length} papers shared. Withdraw any time.')),
         trailing: busy
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
             : (m == null
                 ? FilledButton(onPressed: _share, child: Text(t('شیئر', 'Share')))
                 : OutlinedButton(onPressed: _withdraw, child: Text(t('واپس لیں', 'Withdraw')))),
+      ),
+    );
+  }
+}
+
+/// Ask the lawyers who hold this case in the app for its court papers. The team only sees counts, never who,
+/// until a lawyer agrees and shares; shared papers then appear under Help requests.
+class _PaperAsk extends StatefulWidget {
+  const _PaperAsk({required this.w});
+  final Map<String, dynamic> w;
+  @override
+  State<_PaperAsk> createState() => _PaperAskState();
+}
+
+class _PaperAskState extends State<_PaperAsk> {
+  Map<String, dynamic>? counts;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await _db.rpc('team_paper_request_counts') as List;
+      final m = r.map((x) => Map<String, dynamic>.from(x as Map)).where((x) => x['watched_id'] == widget.w['id']).firstOrNull;
+      if (mounted) setState(() => counts = m ?? {});
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (counts == null || '${widget.w['portal_id']}'.isEmpty) return const SizedBox.shrink();
+    final c = counts!;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.folder_shared_outlined, color: brand),
+        title: Text(t('وکیل سے کاغذات کی درخواست', 'Ask the lawyer for papers')),
+        subtitle: Text(c.isEmpty
+            ? t('اگر اس کیس کا وکیل ایپ پر ہے تو اسے درخواست جائے گی۔ وہ مانے یا انکار کرے، یہ اس کی مرضی ہے۔',
+                'If this case\'s lawyer uses the app, they get a request. Accepting or declining is their choice.')
+            : '${t('انتظار', 'Waiting')} ${c['pending']}  ·  ${t('مان لیا', 'Accepted')} ${c['accepted']}  ·  ${t('انکار', 'Declined')} ${c['declined']}'),
+        trailing: TextButton(
+          onPressed: () async {
+            final note = TextEditingController();
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (d) => AlertDialog(
+                title: Text(t('وکیل سے کاغذات کی درخواست', 'Ask the lawyer for papers')),
+                content: TextField(controller: note, maxLines: 3, decoration: InputDecoration(labelText: t('وکیل کے لیے مختصر پیغام', 'Short message for the lawyer'))),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+                  FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('بھیجیں', 'Send'))),
+                ],
+              ),
+            );
+            if (ok != true) return;
+            try {
+              final n = await _db.rpc('team_request_papers', params: {'p_watched': widget.w['id'], 'p_note': note.text});
+              if (context.mounted) {
+                toast(context, n == 0
+                    ? t('ایپ پر کسی وکیل کے پاس یہ کیس نہیں ملا', 'No lawyer on the app has this case')
+                    : t('$n وکیل کو درخواست چلی گئی', 'Request sent to $n lawyer(s)'));
+              }
+              _load();
+            } catch (e) {
+              if (context.mounted) toast(context, '$e'.contains('team_request_papers') ? t('server پر phase48 چلانا باقی ہے', 'Run phase48 on the server first') : '$e');
+            }
+          },
+          child: Text(t('درخواست', 'Ask')),
+        ),
       ),
     );
   }

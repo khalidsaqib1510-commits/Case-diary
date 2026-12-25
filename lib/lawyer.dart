@@ -20,6 +20,7 @@ import 'scan.dart';
 import 'share.dart';
 import 'places.dart';
 import 'store.dart';
+import 'team_help.dart';
 
 class LawyerHome extends StatefulWidget {
   const LawyerHome({super.key});
@@ -585,6 +586,7 @@ class CaseDetail extends StatelessWidget {
             ],
             if (serverMode && !clerk) CaseMessageButtons(caseRec: c),
             if (isOwner && serverMode && !clerk) CaseFiles(caseId: c.id),
+            if (isOwner && serverMode && !clerk) HelpShareTile(c: c),
             if (isOwner && !clerk) CaseRecordButtons(c: c),
             if (isOwner && serverMode && !clerk)
               Padding(

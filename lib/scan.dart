@@ -245,8 +245,8 @@ class _CaseFilesState extends State<CaseFiles> {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                  t('نئی فائلیں آپ کے اپنے موبائل میں رہتی ہیں۔ موبائل بدلنے سے پہلے سیٹنگ سے Google Drive پر backup لیں۔',
-                      'New files stay on your own phone. Back them up to Google Drive from settings before changing phones.'),
+                  t('نئی فائلیں آپ کے اپنے موبائل میں رہتی ہیں، سوائے ان کاغذات کے جو آپ خود ٹیم کو دکھانا چنیں۔ موبائل بدلنے سے پہلے سیٹنگ سے Google Drive پر backup لیں۔',
+                      'New files stay on your own phone, except papers you choose to share with the team. Back them up to Google Drive from settings before changing phones.'),
                   style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
             ),
           if (snap.hasError)
