@@ -241,6 +241,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
       var h = readHits(page);
       // a case's own page (casedetail): read its number, stage, latest order and next date exactly
       final d = parseCaseDetail(page);
+      if (d != null && d.caseNo.isNotEmpty) detail = d;
       if (d != null && d.caseNo.isNotEmpty) {
         final last = d.hearings.lastOrNull;
         final raw = [
@@ -271,7 +272,17 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
     } catch (_) {}
   }
 
+  CauseListPick? detail; // the case's own official page, when one is open
+
   Future<void> use(PortalHit h) async {
+    if (widget.q.kind == 'watch') {
+      // the team's watch list: hand back the whole official page (title, dates, every hearing)
+      if (detail == null) {
+        return toast(context, t('سائٹ پر کیس نمبر (نیلا) دبا کر کیس کا اپنا صفحہ کھولیں، پھر چنیں۔', 'Tap the (blue) case number on the site to open the case\'s own page, then pick it.'));
+      }
+      Navigator.pop(context, detail);
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(

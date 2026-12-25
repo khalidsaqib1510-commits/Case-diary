@@ -97,6 +97,8 @@ class LocalFiles {
     await _save();
   }
 
+  Future<Uint8List> readBytes(Map<String, dynamic> f) async => File(await pathOf(f)).readAsBytes();
+
   /// Every entry, for backup.
   Future<List<Map<String, dynamic>>> all() async => List.of(await _all());
 

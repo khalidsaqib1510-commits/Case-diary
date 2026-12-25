@@ -7,6 +7,7 @@ import 'clerk.dart';
 import 'case_types.dart';
 import 'auto_check.dart';
 import 'case_record.dart';
+import 'team_help.dart';
 import 'cause_list.dart';
 import 'identity.dart';
 import 'online_case.dart';
@@ -255,6 +256,7 @@ class OwnCasePage extends StatelessWidget {
               ),
               CaseFiles(caseId: f.id),
               CaseRecordButtons(c: followAsCase(f)),
+              HelpShareTile(f: f),
               const SizedBox(height: 8),
             ],
             FilledButton.tonalIcon(

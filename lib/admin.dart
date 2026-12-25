@@ -17,6 +17,7 @@ import 'roster_import.dart';
 import 'places.dart';
 import 'store.dart';
 import 'team_call.dart';
+import 'team_help.dart';
 import 'team.dart';
 
 /// App team interface: approve lawyers and see everything.
@@ -116,6 +117,8 @@ class _AdminMenu extends StatelessWidget {
             item(Icons.rule, t('آن لائن چیک میں اختلاف', 'Online check conflicts'), () => const OfficialConflictsPage()),
           if (serverMode && (s.can('public') || s.can('lawyers')))
             item(Icons.support_agent, t('فوری کیس: کال کی فہرست', 'Urgent cases to call'), () => const UrgentCallsPage()),
+          if (serverMode && (s.can('public') || s.can('lawyers') || s.can('search')))
+            item(Icons.visibility_outlined, t('نگرانی والے کیس اور مدد کی درخواستیں', 'Watched cases and help requests'), () => const WatchedCasesPage()),
           if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
           if (serverMode && (s.can('bars') || s.can('posts')))
             item(Icons.flag_outlined, t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'), () => const MessageReportsPage()),

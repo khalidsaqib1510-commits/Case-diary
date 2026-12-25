@@ -8,6 +8,7 @@ import 'cause_list.dart';
 import 'common.dart';
 import 'lawyer.dart' show DateField;
 import 'store.dart';
+import 'team_help.dart';
 
 SupabaseClient get _db => Supabase.instance.client;
 
@@ -318,6 +319,17 @@ class TeamWatch {
         } catch (_) {}
       }
     } catch (_) {}
+    // the team's own watch list, from the saved official pages
+    read += await refreshWatched((url) async {
+      await Future.delayed(const Duration(seconds: 3));
+      try {
+        final res = await http.get(Uri.parse(url), headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android) CaseDiary'})
+            .timeout(const Duration(seconds: 20));
+        return res.statusCode == 200 ? parseCaseDetail(htmlPage(res.body, url)) : null;
+      } catch (_) {
+        return null;
+      }
+    }, _perRun - read > 0 ? _perRun - read : 0);
     return read;
   }
 }
