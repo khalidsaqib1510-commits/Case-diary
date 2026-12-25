@@ -7,6 +7,7 @@ import 'clerk.dart';
 import 'case_types.dart';
 import 'auto_check.dart';
 import 'case_record.dart';
+import 'identity.dart';
 import 'cause_list.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
@@ -324,6 +325,8 @@ class CaseDetail extends StatelessWidget {
                       ),
                     );
                     if (ok != true || !context.mounted) return;
+                    if (!await confirmOwner(context, t('مقدمہ حذف کرنے کے لیے تصدیق کریں', 'Confirm to delete the case'))) return;
+                    if (!context.mounted) return;
                     if (await needsZipBeforeDelete(c) && context.mounted) {
                       // the papers on the phone go with the case: offer the zip first
                       final go = await showDialog<String>(

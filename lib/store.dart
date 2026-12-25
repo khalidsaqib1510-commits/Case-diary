@@ -900,6 +900,7 @@ class Store extends ChangeNotifier {
 
   Future<void> logout() async {
     if (serverMode) await _p.remove('admin_return');
+    await _p.remove('case_pin'); // a forgotten short PIN is reset by signing in again
     if (serverMode && !kIsWeb && isGoogleUser) {
       try {
         await GoogleSignIn.instance.signOut();

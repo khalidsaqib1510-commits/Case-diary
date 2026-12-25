@@ -1,9 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:crypto/crypto.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
+import 'places.dart' show enDigits;
 import 'store.dart';
 
 String _err(Object e) {
@@ -438,4 +441,81 @@ class _SuggestionsAdminPageState extends State<SuggestionsAdminPage> {
           },
         ),
       );
+}
+
+
+// ---------------- confirm it is the owner (before sending a case file or deleting a case) ----------------
+
+String _pinHash(String pin) => sha256.convert(utf8.encode('casediary-pin:${Store.I.me?.id ?? ''}:$pin')).toString();
+
+/// Fingerprint, face or the phone's own screen lock. A phone with none of these gets a short app PIN instead
+/// (made the first time; signing out and in again resets a forgotten one), so nobody is locked out of their cases.
+Future<bool> confirmOwner(BuildContext context, String reason) async {
+  if (kIsWeb) return true;
+  final auth = LocalAuthentication();
+  var deviceLock = false;
+  try {
+    deviceLock = await auth.isDeviceSupported();
+  } catch (_) {}
+  if (deviceLock) {
+    try {
+      return await auth.authenticate(localizedReason: reason);
+    } catch (_) {
+      // no fingerprint and no screen lock set up after all: use the app PIN below
+    }
+  }
+  if (!context.mounted) return false;
+  return _askPin(context, reason);
+}
+
+Future<bool> _askPin(BuildContext context, String reason) async {
+  final saved = Store.I.prefs.getString('case_pin') ?? '';
+  final a = TextEditingController(), b = TextEditingController();
+  String err = '';
+  final ok = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: Text(saved.isEmpty ? t('چھوٹا PIN بنائیں', 'Make a short PIN') : t('اپنا PIN لکھیں', 'Enter your PIN')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(reason),
+          if (saved.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(t('اس فون میں فنگر پرنٹ یا سکرین لاک نہیں لگا، اس لیے 4 سے 6 ہندسوں کا PIN بنا لیں۔',
+                  'This phone has no fingerprint or screen lock, so make a PIN of 4 to 6 digits.'), style: const TextStyle(fontSize: 12)),
+            ),
+          TextField(controller: a, autofocus: true, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
+              decoration: InputDecoration(labelText: 'PIN')),
+          if (saved.isEmpty)
+            TextField(controller: b, obscureText: true, keyboardType: TextInputType.number, maxLength: 6,
+                decoration: InputDecoration(labelText: t('دوبارہ PIN', 'PIN again'))),
+          if (err.isNotEmpty) Text(err, style: TextStyle(color: Colors.red.shade700)),
+          if (saved.isNotEmpty)
+            Text(t('PIN بھول گئے؟ اکاؤنٹ سے لاگ آؤٹ کر کے دوبارہ لاگ ان کریں، نیا PIN بن جائے گا۔',
+                'Forgot the PIN? Sign out and sign in again, then make a new one.'), style: const TextStyle(fontSize: 12)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+          FilledButton(
+            onPressed: () async {
+              final p = enDigits(a.text.trim());
+              if (!RegExp(r'^\d{4,6}$').hasMatch(p)) return set(() => err = t('4 سے 6 ہندسے', '4 to 6 digits'));
+              if (saved.isEmpty) {
+                if (p != enDigits(b.text.trim())) return set(() => err = t('دونوں PIN ایک جیسے نہیں', 'The two PINs differ'));
+                await Store.I.prefs.setString('case_pin', _pinHash(p));
+                if (d.mounted) Navigator.pop(d, true);
+                return;
+              }
+              if (_pinHash(p) != saved) return set(() => err = t('PIN غلط ہے', 'Wrong PIN'));
+              Navigator.pop(d, true);
+            },
+            child: Text(t('ٹھیک ہے', 'OK')),
+          ),
+        ],
+      ),
+    ),
+  );
+  return ok == true;
 }

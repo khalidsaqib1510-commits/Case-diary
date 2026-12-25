@@ -7,6 +7,7 @@ import 'clerk.dart';
 import 'case_types.dart';
 import 'auto_check.dart';
 import 'cause_list.dart';
+import 'identity.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
 import 'common.dart';
@@ -168,7 +169,8 @@ class OwnCasePage extends StatelessWidget {
                     ],
                   ),
                 );
-                if (ok != true) return;
+                if (ok != true || !context.mounted) return;
+                if (!await confirmOwner(context, t('مقدمہ ہٹانے کے لیے تصدیق کریں', 'Confirm to remove the case'))) return;
                 await Store.I.unfollow(f);
                 if (context.mounted) Navigator.pop(context);
               },

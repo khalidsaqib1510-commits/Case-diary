@@ -61,6 +61,7 @@ dependencies:
   pdf: ^3.14.0
   printing: ^6.0.0
   archive: ^4.8.0
+  crypto: ^3.0.8
 dev_dependencies:
   flutter_test:
     sdk: flutter

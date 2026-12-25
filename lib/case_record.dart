@@ -14,6 +14,7 @@ import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'common.dart';
+import 'identity.dart';
 import 'local_files.dart';
 import 'models.dart';
 import 'scan.dart';
@@ -117,6 +118,7 @@ class _HearingDocsState extends State<HearingDocs> {
     if (what == 'open') {
       await OpenFilex.open(await LocalFiles.I.pathOf(f));
     } else if (what == 'share') {
+      if (!await confirmOwner(context, t('کاغذ بھیجنے کے لیے تصدیق کریں', 'Confirm to send the paper'))) return;
       final ext = '${f['file']}'.split('.').last.toLowerCase();
       final path = await LocalFiles.I.pathOf(f);
       if (!mounted) return;
@@ -141,6 +143,7 @@ class _HearingDocsState extends State<HearingDocs> {
         _load();
       }
     } else if (what == 'delete') {
+      if (!await confirmOwner(context, t('کاغذ حذف کرنے کے لیے تصدیق کریں', 'Confirm to delete the paper'))) return;
       await LocalFiles.I.delete(f);
       _load();
     }
@@ -269,6 +272,7 @@ Future<void> printCaseRecord(CaseRec c) async {
 
 /// Shares the PDF record (mail, WhatsApp, Bluetooth, Zapya, Drive ...).
 Future<void> shareCaseRecord(BuildContext context, CaseRec c) async {
+  if (!await confirmOwner(context, t('کیس ریکارڈ بھیجنے کے لیے تصدیق کریں', 'Confirm to send the case record'))) return;
   final bytes = await casePdf(c);
   final dir = await getTemporaryDirectory();
   final f = File('${dir.path}/${_safe(_caseName(c))} - ${t('ریکارڈ', 'record')}.pdf');
@@ -329,6 +333,8 @@ Future<File> caseZip(CaseRec c) async {
 
 /// Makes the zip and opens the share menu (save to Files or Drive, mail, Bluetooth, Zapya, WhatsApp ...).
 Future<void> shareCaseZip(BuildContext context, CaseRec c) async {
+  if (!await confirmOwner(context, t('کیس فائل بنانے اور بھیجنے کے لیے تصدیق کریں', 'Confirm to make and send the case file'))) return;
+  if (!context.mounted) return;
   toast(context, t('فائل بن رہی ہے…', 'Making the file…'));
   try {
     final f = await caseZip(c);
@@ -373,6 +379,7 @@ class CaseRecordButtons extends StatelessWidget {
               label: Text(t('مکمل کیس ریکارڈ PDF', 'Full case record PDF'))),
           OutlinedButton.icon(
               onPressed: () async {
+                if (!await confirmOwner(context, t('کیس ریکارڈ پرنٹ کرنے کے لیے تصدیق کریں', 'Confirm to print the case record'))) return;
                 try {
                   await printCaseRecord(c);
                 } catch (e) {
