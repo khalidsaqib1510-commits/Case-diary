@@ -49,7 +49,8 @@ class LocalFiles {
     return list;
   }
 
-  Future<Map<String, dynamic>> add(String caseId, Uint8List bytes, String name, String ext, {int pages = 0, String kind = 'scan'}) async {
+  Future<Map<String, dynamic>> add(String caseId, Uint8List bytes, String name, String ext,
+      {int pages = 0, String kind = 'scan', String hearing = ''}) async {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
     final rel = '$caseId/$id.${ext.toLowerCase()}';
     final file = File('${(await _base()).path}/$rel');
@@ -58,6 +59,7 @@ class LocalFiles {
     final f = {
       'id': id, 'case_id': caseId, 'name': name, 'file': rel, 'path': rel, 'size': bytes.length, 'pages': pages, 'kind': kind,
       'created_at': DateTime.now().toIso8601String(), 'local': true,
+      if (hearing.isNotEmpty) 'hearing': hearing, // the hearing date (YYYY-MM-DD) the paper belongs to
     };
     (await _all()).add(f);
     await _save();
@@ -85,6 +87,14 @@ class LocalFiles {
     for (final f in await ofCase(caseId)) {
       await delete(f);
     }
+  }
+
+  /// Moves a paper to another hearing date ('' = not tied to a hearing).
+  Future<void> setHearing(String id, String date) async {
+    for (final f in await _all()) {
+      if (f['id'] == id) date.isEmpty ? f.remove('hearing') : f['hearing'] = date;
+    }
+    await _save();
   }
 
   /// Every entry, for backup.

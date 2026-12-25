@@ -6,6 +6,7 @@ import 'court.dart';
 import 'clerk.dart';
 import 'case_types.dart';
 import 'auto_check.dart';
+import 'case_record.dart';
 import 'cause_list.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
@@ -322,7 +323,25 @@ class CaseDetail extends StatelessWidget {
                         ],
                       ),
                     );
-                    if (ok != true) return;
+                    if (ok != true || !context.mounted) return;
+                    if (await needsZipBeforeDelete(c) && context.mounted) {
+                      // the papers on the phone go with the case: offer the zip first
+                      final go = await showDialog<String>(
+                        context: context,
+                        builder: (d) => AlertDialog(
+                          title: Text(t('کاغذات بھی مٹ جائیں گے', 'The papers will be deleted too')),
+                          content: Text(t('اس کیس کے کاغذات موبائل میں ہیں اور ان کی ZIP ابھی نہیں بنی۔ پہلے مکمل فائل ZIP بنا کر محفوظ کر لیں؟',
+                              'This case has papers on the phone and no ZIP of them was made yet. Make and save the full file ZIP first?')),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(d, 'back'), child: Text(t('واپس', 'Back'))),
+                            TextButton(onPressed: () => Navigator.pop(d, 'delete'), child: Text(t('ZIP کے بغیر حذف', 'Delete without ZIP'))),
+                            FilledButton(onPressed: () => Navigator.pop(d, 'zip'), child: Text(t('پہلے ZIP', 'ZIP first'))),
+                          ],
+                        ),
+                      );
+                      if (!context.mounted || go == null || go == 'back') return;
+                      if (go == 'zip') return shareCaseZip(context, c);
+                    }
                     await Store.I.deleteCase(c);
                     if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
                   },
@@ -434,6 +453,7 @@ class CaseDetail extends StatelessWidget {
             ],
             if (serverMode && !clerk) CaseMessageButtons(caseRec: c),
             if (isOwner && serverMode && !clerk) CaseFiles(caseId: c.id),
+            if (isOwner && !clerk) CaseRecordButtons(c: c),
             if (isOwner && serverMode && !clerk)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -462,6 +482,7 @@ class CaseDetail extends StatelessWidget {
                     if (h.judge.isNotEmpty) Text('${t('جج', 'Judge')} ${h.judge}', style: TextStyle(color: Colors.grey.shade700)),
                     if (h.by.isNotEmpty) Text('${t('درج کردہ', 'Recorded by')} ${h.by}', style: TextStyle(color: Colors.grey.shade700)),
                     Text('${t('اگلی تاریخ', 'Next date')} ${showDate(h.next)}', style: TextStyle(color: Colors.grey.shade700)),
+                    if (isOwner && !clerk) HearingDocs(key: ValueKey('hd${c.id}${h.date}'), caseId: c.id, date: h.date, label: h.stage),
                   ]),
                 ),
               ),
