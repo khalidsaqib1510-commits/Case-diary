@@ -99,7 +99,7 @@ Future<void> scheduleAlarms() async {
   if (sig == _last) return;
   _last = sig;
   try {
-    await _plugin.cancelAll();
+    await _plugin.cancelAllPendingNotifications(); // keep alerts already shown (new dates, warnings)
     if (days.isEmpty && queue.isEmpty) return;
     final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     await android?.requestNotificationsPermission();

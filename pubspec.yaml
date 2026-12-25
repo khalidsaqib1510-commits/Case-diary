@@ -57,6 +57,7 @@ dependencies:
   http: ^1.7.0
   google_sign_in: ^7.2.0
   webview_flutter: ^4.14.1
+  workmanager: ^0.10.11
 dev_dependencies:
   flutter_test:
     sdk: flutter

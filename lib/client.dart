@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'auth.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'auto_check.dart';
 import 'cause_list.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
@@ -174,6 +175,7 @@ class OwnCasePage extends StatelessWidget {
             ),
           ]),
           body: ListView(padding: const EdgeInsets.all(12), children: [
+            if (officialWarningFor(f.id, const []).isNotEmpty) OfficialWarningCard(text: officialWarningFor(f.id, const [])),
             OfficialBox(
               kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff,
               onCheck: onlineCheckOn

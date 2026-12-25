@@ -1,4 +1,5 @@
 import 'package:case_diary/auto_check.dart';
+import 'package:case_diary/models.dart';
 import 'package:case_diary/cause_list.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -81,5 +82,17 @@ void main() {
     expect(d.next, '2099-01-18');
     expect(d.hearings.single.proceedings, 'Now to come up for evidence');
     expect(d.titleEn, contains('VS'));
+  });
+
+  test('close dates and warnings', () {
+    CauseListPick p(List<String> dates, String next) => CauseListPick('1', '', '')
+      ..hearings = [for (final d in dates) Hearing(date: d)]
+      ..next = next;
+    expect(unusuallyClose(p(['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01'], '2026-04-04')), isTrue);
+    expect(unusuallyClose(p(['2026-01-01', '2026-02-01', '2026-03-01', '2026-04-01'], '2026-05-01')), isFalse);
+    final w = CauseListPick('1', '', '')..hearings = [Hearing(date: '2026-04-01', stage: 'Evidence', proceedings: 'Plaintiff absent, suit dismissed for non-prosecution')];
+    expect(officialWarningIn(w), contains('non-prosecution'));
+    final ok = CauseListPick('1', '', '')..hearings = [Hearing(date: '2026-04-01', stage: 'Evidence')];
+    expect(officialWarningIn(ok), isEmpty);
   });
 }

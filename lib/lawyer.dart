@@ -5,6 +5,7 @@ import 'bar.dart';
 import 'court.dart';
 import 'clerk.dart';
 import 'case_types.dart';
+import 'auto_check.dart';
 import 'cause_list.dart';
 import 'online_case.dart';
 import 'shared_case.dart';
@@ -313,6 +314,8 @@ class CaseDetail extends StatelessWidget {
             ],
           ),
           body: ListView(padding: const EdgeInsets.all(12), children: [
+            // red warning: the official record shows absence, ex-parte or dismissal
+            if (officialWarningFor(c.id, c.history).isNotEmpty) OfficialWarningCard(text: officialWarningFor(c.id, c.history)),
             // the saved official page opens without a captcha: offer a refresh once the hearing date has passed
             if (isOwner && onlineCheckOn && c.portalId.startsWith(dsjHome) && !c.closed && (c.next.isEmpty || c.next.compareTo(today()) < 0))
               Card(

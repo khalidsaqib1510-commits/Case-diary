@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'admin.dart';
 import 'alarms.dart';
+import 'auto_check.dart';
 import 'auth.dart';
 import 'clerk.dart';
 import 'bar.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   await initAlarms();
   scheduleAlarms();
   runApp(const CaseDiaryApp());
+  startBackgroundCheck();
   AppUpdate.I.check();
 }
 

@@ -1,7 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
+import 'package:workmanager/workmanager.dart';
 
 import 'cause_list.dart';
+import 'common.dart';
+import 'models.dart';
 import 'online_case.dart';
 import 'store.dart';
 
@@ -11,28 +16,30 @@ import 'store.dart';
 /// case and a few cases per run. If the page does not open, asks for a captcha or reads differently, nothing changes:
 /// the old data stays and the yellow strip on the case still offers the manual check.
 class AutoCheck {
-  static bool _running = false;
+  static Future<void>? _current;
   static const _perRun = 8;
 
-  static Future<void> run() async {
-    if (kIsWeb || _running || !onlineCheckOn) return;
-    _running = true;
+  /// One run at a time; a second call waits for the running one.
+  static Future<void> run() => _current ??= _run().whenComplete(() => _current = null);
+
+  static Future<void> _run() async {
+    if (kIsWeb || !onlineCheckOn) return;
     var changed = false;
     try {
       final s = Store.I;
       final td = today();
-      final todo = <(String, String, String, String)>[]; // kind, row id, case no, page address
+      final todo = <(String, String, String, String, String, String)>[]; // kind, row id, case no, page address, my next date, title
       bool due(String next) => next.isEmpty || next.compareTo(td) < 0;
       bool isPage(String u) => u.startsWith('${dsjHome}casedetail/');
       for (final c in s.cases) {
-        if (c.lawyerId == s.diaryOwnerId && !c.closed && isPage(c.portalId) && due(c.next)) todo.add(('case', c.id, c.caseNo, c.portalId));
+        if (c.lawyerId == s.diaryOwnerId && !c.closed && isPage(c.portalId) && due(c.next)) todo.add(('case', c.id, c.caseNo, c.portalId, c.next, c.title));
       }
       for (final f in s.myFollows()) {
         final u = '${s.officials[f.officialCaseId]?['portal_id'] ?? ''}';
-        if (isPage(u) && due(f.next)) todo.add(('follow', f.id, f.caseNo, u));
+        if (isPage(u) && due(f.next)) todo.add(('follow', f.id, f.caseNo, u, f.next, f.title));
       }
       var done = 0;
-      for (final (kind, id, caseNo, url) in todo) {
+      for (final (kind, id, caseNo, url, myNext, title) in todo) {
         if (done >= _perRun) break;
         final key = 'autocheck_$id';
         if (s.prefs.getString(key) == td) continue;
@@ -42,21 +49,140 @@ class AutoCheck {
           final res = await http.get(Uri.parse(url), headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android) CaseDiary'}).timeout(const Duration(seconds: 20));
           if (res.statusCode != 200) continue;
           final d = parseCaseDetail(htmlPage(res.body, url));
-          if (d == null || d.caseNo.isEmpty || d.next.isEmpty) continue; // no new date on the site yet
+          if (d == null || d.caseNo.isEmpty) continue;
           if (!caseNo.startsWith('?') && caseNo.replaceAll(RegExp(r'[^0-9]'), '') != d.caseNo) continue;
+          final name = title.isEmpty ? d.caseNo : title;
+          // absence, ex-parte or dismissal for non-prosecution in the official record: a red warning, once
+          final warn = officialWarningIn(d);
+          if (warn.isEmpty) await s.prefs.remove('officialwarn_$id');
+          if (warn.isNotEmpty) {
+            await s.prefs.setString('officialwarn_$id', warn);
+            if (s.prefs.getString('officialwarn_told_$id') != warn) {
+              await s.prefs.setString('officialwarn_told_$id', warn);
+              await notify(id.hashCode & 0x3fffffff, urgent: true,
+                  title: t('⚠️ سرکاری ریکارڈ میں انتباہ: $name', '⚠️ Warning in the official record: $name'), body: warn);
+            }
+          }
+          if (d.next.isEmpty || d.next == myNext) continue; // no new date on the site yet
           final last = d.hearings.lastOrNull;
           await s.caseFromPortal(kind, id,
               caseNo: d.caseNo, next: d.next, stage: d.stage, proc: last?.proceedings ?? '', judge: d.judge, portalId: url,
               raw: 'auto ${d.titleEn} ${d.caseNo} next ${d.next} ${d.stage}');
           changed = true;
+          final close = unusuallyClose(d);
+          await notify((id.hashCode + 1) & 0x3fffffff, urgent: close,
+              title: close
+                  ? t('⏰ بہت قریب پیشی: ${dayName(d.next)} ${showDate(d.next)}', '⏰ Hearing very soon: ${dayName(d.next)} ${showDate(d.next)}')
+                  : t('نئی پیشی: ${dayName(d.next)} ${showDate(d.next)}', 'New hearing: ${dayName(d.next)} ${showDate(d.next)}'),
+              body: [
+                name,
+                if (d.stage.isNotEmpty) d.stage,
+                if (myNext.isNotEmpty && myNext.compareTo(d.next) != 0)
+                  t('آپ کے پاس پہلے ${showDate(myNext)} لکھی تھی', 'You had ${showDate(myNext)} written before'),
+                if (close) t('پچھلی پیشیوں کے مقابلے میں یہ تاریخ بہت جلد ہے۔', 'This date is much sooner than the earlier gaps between hearings.'),
+              ].join('\n'));
         } catch (_) {
           // keep the old data; the manual check stays available
         }
       }
-    } finally {
-      _running = false;
-    }
+    } catch (_) {}
     if (changed) await Store.I.refresh();
+  }
+}
+
+/// Words in the official proceedings that mean the party was absent or the case was dismissed / decided ex-parte.
+const _warnWords = [
+  'non-prosecution', 'non prosecution', 'nonprosecution', 'dismissed', 'absent', 'ex-parte', 'ex parte', 'exparte',
+  'in default', 'عدم پیروی', 'غیر حاضر', 'یکطرفہ', 'یک طرفہ', 'خارج',
+];
+
+/// The newest official hearings (and the status) that show absence or dismissal, as a short text; '' when none.
+String officialWarningIn(CauseListPick d) {
+  final recent = d.hearings.reversed.take(3).toList();
+  final hits = <String>[];
+  for (final h in recent) {
+    final x = '${h.stage} ${h.proceedings}';
+    if (_warnWords.any((w) => x.toLowerCase().contains(w))) hits.add('${showDate(h.date)}: ${x.trim()}');
+  }
+  if (_warnWords.any((w) => d.status.toLowerCase().contains(w))) hits.insert(0, d.status);
+  return hits.join('\n');
+}
+
+/// The same check over a case's own hearing list (hearings read from the site earlier).
+String officialWarningInHistory(List<Hearing> history) {
+  final recent = history.where((h) => h.source == 'online').toList()..sort((a, b) => a.date.compareTo(b.date));
+  final d = CauseListPick('', '', '')..hearings = recent;
+  return officialWarningIn(d);
+}
+
+/// True when the new date comes much sooner than the case's usual gap between hearings.
+bool unusuallyClose(CauseListPick d) {
+  final dates = [for (final h in d.hearings) DateTime.tryParse(h.date)].whereType<DateTime>().toList()..sort();
+  final next = DateTime.tryParse(d.next);
+  if (next == null || dates.length < 3) return false;
+  final gaps = [for (var i = 1; i < dates.length; i++) dates[i].difference(dates[i - 1]).inDays]..sort();
+  final usual = gaps[gaps.length ~/ 2];
+  final gap = next.difference(dates.last).inDays;
+  return gap <= 7 && gap * 2 < usual;
+}
+
+final _notes = FlutterLocalNotificationsPlugin();
+bool _notesReady = false;
+
+/// A phone notification at once; urgent ones use a loud, high-priority channel.
+Future<void> notify(int id, {required String title, required String body, bool urgent = false}) async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    if (!_notesReady) {
+      await _notes.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+      _notesReady = true;
+    }
+    await _notes.show(
+      id: id,
+      title: title,
+      body: body,
+      notificationDetails: NotificationDetails(
+        android: urgent
+            ? const AndroidNotificationDetails('official_urgent', 'Urgent case alerts',
+                channelDescription: 'Hearings fixed very soon, absence or dismissal in the official record',
+                importance: Importance.max, priority: Priority.max, category: AndroidNotificationCategory.alarm,
+                styleInformation: BigTextStyleInformation(''))
+            : const AndroidNotificationDetails('official_dates', 'New hearing dates',
+                channelDescription: 'New hearing dates found on the official site', importance: Importance.high, priority: Priority.high,
+                styleInformation: BigTextStyleInformation('')),
+      ),
+    );
+  } catch (_) {}
+}
+
+// ---------------- in the background, while the app is closed ----------------
+
+const _task = 'official-check';
+
+/// Runs on Android's WorkManager a few times a day (Android decides the exact time; it needs the internet).
+@pragma('vm:entry-point')
+void backgroundDispatcher() {
+  Workmanager().executeTask((task, input) async {
+    try {
+      WidgetsFlutterBinding.ensureInitialized();
+      await Store.I.load(); // signs in from the saved session and refreshes, which starts the check
+      await AutoCheck.run();
+    } catch (_) {}
+    return true;
+  });
+}
+
+/// Starts the background check (once; Android keeps it across restarts).
+Future<void> startBackgroundCheck() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  try {
+    await Workmanager().initialize(backgroundDispatcher);
+    await Workmanager().registerPeriodicTask(_task, _task,
+        frequency: const Duration(hours: 6),
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.keep);
+  } catch (e) {
+    debugPrint('background check off: $e');
   }
 }
 
@@ -85,4 +211,10 @@ Map<String, dynamic> htmlPage(String html, String url) {
   final heads = [for (final h in RegExp(r'<h[1-5][^>]*>([\s\S]*?)</h[1-5]>', caseSensitive: false).allMatches(body)) _text(h[1]!)]
     ..removeWhere((x) => x.isEmpty);
   return {'url': url, 'tables': tables, 'heads': heads, 'text': _text(body)};
+}
+
+/// The warning saved by the last check, or found in the case's own online hearings.
+String officialWarningFor(String id, List<Hearing> history) {
+  final saved = Store.I.prefs.getString('officialwarn_$id') ?? '';
+  return saved.isNotEmpty ? saved : officialWarningInHistory(history);
 }

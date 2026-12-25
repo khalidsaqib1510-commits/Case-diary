@@ -119,3 +119,34 @@ class OfficialBox extends StatelessWidget {
     );
   }
 }
+
+
+/// Red card: the official record shows absence, an ex-parte order or dismissal (only the facts, as written there).
+class OfficialWarningCard extends StatelessWidget {
+  const OfficialWarningCard({super.key, required this.text});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Card(
+        color: Colors.red.shade50,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.red.shade300)),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.red.shade700),
+              const SizedBox(width: 8),
+              Expanded(
+                  child: Text(t('سرکاری ریکارڈ میں انتباہ', 'Warning in the official record'),
+                      style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red.shade800))),
+            ]),
+            const SizedBox(height: 6),
+            Text(text),
+            const SizedBox(height: 6),
+            Text(
+                t('یہ سرکاری ویب سائٹ پر لکھا ہے۔ اپنے وکیل سے فوراً بات کریں، اور اگلی پیشی پر خود عدالت جانے کا سوچیں۔',
+                    'This is what the official site shows. Talk to your lawyer at once, and think about going to court yourself on the next date.'),
+                style: TextStyle(fontSize: 12, color: Colors.red.shade900)),
+          ]),
+        ),
+      );
+}
