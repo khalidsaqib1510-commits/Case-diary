@@ -194,7 +194,8 @@ class _AllCasesState extends State<AllCases> {
       if (filter == 'open' && c.closed) return false;
       if (filter == 'closed' && !c.closed) return false;
       if (day.isNotEmpty && !onDay(c, days[day]!)) return false;
-      if (cls.isNotEmpty && caseClass(c) != cls) return false;
+      if (cls.startsWith('L:') && !c.labels.contains(cls.substring(2))) return false;
+      if (cls.isNotEmpty && !cls.startsWith('L:') && caseClass(c) != cls) return false;
       if (ql.isEmpty) return true;
       return [c.title, c.caseNo, c.caseYear, c.clientName, c.clientPhone, c.partyA, c.partyB, courtText(c), c.stage]
           .join(' ')
@@ -248,13 +249,30 @@ class _AllCasesState extends State<AllCases> {
             ),
         ]),
       ),
-      if (classes.length > 1)
-        SizedBox(
+      SizedBox(
           height: 44,
           child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
             Padding(
               padding: const EdgeInsetsDirectional.only(end: 6),
               child: ChoiceChip(label: Text(t('سب قسمیں', 'All types')), selected: cls.isEmpty, onSelected: (_) => setState(() => cls = '')),
+            ),
+            // the lawyer's own classes first (long press: rename or delete the class; the cases stay)
+            for (final l in Store.I.myLabels())
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: GestureDetector(
+                  onLongPress: () => _manageLabel(l),
+                  child: ChoiceChip(
+                      avatar: const Icon(Icons.bookmark, size: 16),
+                      label: Text('$l (${mine.where((c) => c.labels.contains(l)).length})'),
+                      selected: cls == 'L:$l',
+                      onSelected: (v) => setState(() => cls = v ? 'L:$l' : '')),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ActionChip(
+                  avatar: const Icon(Icons.add, size: 18), label: Text(t('نئی کلاس', 'New class')), onPressed: () => _newLabel()),
             ),
             for (final e in (classes.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
               Padding(
@@ -295,10 +313,52 @@ class _AllCasesState extends State<AllCases> {
             : ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
                 itemCount: list.length,
-                itemBuilder: (_, i) => CaseCard(list[i], full: true, isToday: list[i].next == td && !list[i].closed, onTap: () => openCase(context, list[i])),
+                itemBuilder: (_, i) => GestureDetector(
+                  onLongPress: () => editCaseLabels(context, list[i]),
+                  child: CaseCard(list[i], full: true, isToday: list[i].next == td && !list[i].closed, onTap: () => openCase(context, list[i])),
+                ),
               ),
       ),
     ]);
+  }
+
+  Future<void> _newLabel() async {
+    final name = await askLabelName(context, '');
+    if (name == null) return;
+    await Store.I.addLabel(name);
+    if (mounted) {
+      setState(() => cls = 'L:$name');
+      toast(context, t('کلاس بن گئی۔ کسی کیس کو دیر تک دبا کر اس کلاس میں ڈالیں۔', 'Class made. Long-press a case to put it in this class.'));
+    }
+  }
+
+  Future<void> _manageLabel(String l) async {
+    final what = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(title: Text(l, style: const TextStyle(fontWeight: FontWeight.bold))),
+          ListTile(leading: const Icon(Icons.edit), title: Text(t('نام بدلیں', 'Rename')), onTap: () => Navigator.pop(c, 'rename')),
+          ListTile(
+              leading: Icon(Icons.delete_outline, color: Colors.red.shade700),
+              title: Text(t('کلاس حذف کریں (کیس رہیں گے)', 'Delete class (the cases stay)')),
+              onTap: () => Navigator.pop(c, 'delete')),
+        ]),
+      ),
+    );
+    if (!mounted || what == null) return;
+    if (what == 'rename') {
+      final n = await askLabelName(context, l);
+      if (n == null || n == l) return;
+      await Store.I.renameLabel(l, n);
+      if (mounted) setState(() => cls = 'L:$n');
+    } else {
+      await Store.I.renameLabel(l, null);
+      if (mounted) {
+        setState(() => cls = '');
+        toast(context, t('کلاس حذف ہو گئی، اس کے سب کیس اپنی جگہ موجود ہیں۔', 'Class deleted; all its cases are still there.'));
+      }
+    }
   }
 
   void _share(List<CaseRec> list) {
@@ -461,6 +521,22 @@ class CaseDetail extends StatelessWidget {
                   if (isOwner) row(t('وکیل', 'Lawyer'), lawyer?.name ?? ''),
                   if (!isOwner) row(t('وکیل', 'Lawyer'), [lawyer?.name ?? '', lawyer?.phone ?? ''].join('  ')),
                   row(t('نوٹس', 'Notes'), isOwner ? c.notes : ''),
+                  if (isOwner)
+                    InkWell(
+                      onTap: () => editCaseLabels(context, c),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(children: [
+                          const Icon(Icons.bookmark_border, size: 18, color: brand),
+                          const SizedBox(width: 6),
+                          Expanded(
+                              child: Text(c.labels.isEmpty
+                                  ? '${t('قسم', 'Type')}: ${caseClass(c) == 'other' ? t('دیگر', 'Other') : fieldName(caseClass(c))}  ·  ${t('اپنی کلاس میں ڈالیں', 'Put in your own class')}'
+                                  : '${t('قسم', 'Type')}: ${caseClass(c) == 'other' ? t('دیگر', 'Other') : fieldName(caseClass(c))}  ·  ${c.labels.join('، ')}')),
+                          const Icon(Icons.edit, size: 16),
+                        ]),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   Wrap(spacing: 8, runSpacing: 8, children: [
                     if (isOwner && c.clientPhone.isNotEmpty) ...[
@@ -1356,4 +1432,77 @@ Future<void> messageAllClients(BuildContext context, CaseRec c, String text) asy
       },
     ),
   );
+}
+
+
+/// Asks for a class name. null = cancelled.
+Future<String?> askLabelName(BuildContext context, String old) async {
+  final ctl = TextEditingController(text: old);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => AlertDialog(
+      title: Text(old.isEmpty ? t('نئی کلاس کا نام', 'Name of the new class') : t('کلاس کا نیا نام', 'New name of the class')),
+      content: TextField(controller: ctl, autofocus: true, maxLength: 40,
+          decoration: InputDecoration(hintText: t('مثلاً اہم، ملتان والے، فیس باقی', 'e.g. Important, Multan, Fee due'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+        FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('محفوظ کریں', 'Save'))),
+      ],
+    ),
+  );
+  final n = ctl.text.trim();
+  return ok == true && n.isNotEmpty ? n : null;
+}
+
+/// Puts one case in or out of the lawyer's classes (ticks). The case itself never changes or doubles.
+Future<void> editCaseLabels(BuildContext context, CaseRec c) async {
+  final all = Store.I.myLabels();
+  final on = {...c.labels};
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: Text(t('اس کیس کی کلاسیں', 'Classes of this case')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(c.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            if (all.isEmpty) Text(t('ابھی کوئی کلاس نہیں بنی۔', 'No class made yet.')),
+            for (final l in all)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                value: on.contains(l),
+                title: Text(l),
+                onChanged: (v) => set(() => v == true ? on.add(l) : on.remove(l)),
+              ),
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: Text(t('نئی کلاس', 'New class')),
+              onPressed: () async {
+                final n = await askLabelName(d, '');
+                if (n == null) return;
+                await Store.I.addLabel(n);
+                set(() {
+                  if (!all.contains(n)) all.add(n);
+                  on.add(n);
+                });
+              },
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('محفوظ کریں', 'Save'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true) return;
+  try {
+    await Store.I.setLabels(c, on.toList());
+  } catch (e) {
+    if (context.mounted) {
+      toast(context, '$e'.contains('labels') ? t('server پر phase46-case-labels.sql چلانا باقی ہے', 'Run phase46-case-labels.sql on the server first') : '$e');
+    }
+  }
 }

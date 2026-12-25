@@ -131,6 +131,8 @@ class CaseRec {
   bool sharedOff = false; // the lawyer took this case off the shared record
   List<Map<String, String>> moreClients = []; // more clients on the same case: name, phone, cnic
   bool hadMoreClients = false; // the server row had some (so an empty list must be saved too)
+  List<String> labels = []; // the lawyer's own classes this case is in (names only)
+  bool hadLabels = false;
   String lawyerLine = ''; // only for a public user's own case shown as a record: their lawyer's name and number
 
   /// Every client of the case with a name or phone: the main one first.
@@ -182,7 +184,7 @@ class CaseRec {
         'institutionDate': institutionDate, 'status': status, 'lastFetched': lastFetched, 'portalId': portalId, 'courtId': courtId, 'clientName': clientName, 'clientPhone': clientPhone, 'clientCnic': clientCnic,
         'next': next, 'stage': stage, 'notes': notes, 'closed': closed,
         'history': history.map((h) => h.toJson()).toList(), 'allowedCnics': allowedCnics, 'created': created,
-        'moreClients': moreClients,
+        'moreClients': moreClients, 'labels': labels,
       };
 
   factory CaseRec.fromJson(Map<String, dynamic> j) => CaseRec(
@@ -196,7 +198,9 @@ class CaseRec {
         stage: j['stage'] ?? '', notes: j['notes'] ?? '', closed: j['closed'] == true,
         history: ((j['history'] ?? []) as List).map((e) => Hearing.fromJson(Map<String, dynamic>.from(e))).toList(),
         allowedCnics: List<String>.from(j['allowedCnics'] ?? []), created: j['created'] ?? '',
-      )..moreClients = clientList(j['moreClients']);
+      )
+        ..moreClients = clientList(j['moreClients'])
+        ..labels = List<String>.from(j['labels'] ?? []);
 }
 
 /// The more_clients list as stored (JSON array of {name, phone, cnic}).

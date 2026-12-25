@@ -75,6 +75,7 @@ Map<String, dynamic> _caseToRow(CaseRec c) => {
       'status': c.status, 'closed': c.closed, 'history': c.history.map((h) => h.toJson()).toList(),
       'allowed_cnics': c.allowedCnics, 'portal_id': c.portalId,
       if (c.moreClients.isNotEmpty || c.hadMoreClients) 'more_clients': c.moreClients,
+      if (c.labels.isNotEmpty || c.hadLabels) 'labels': c.labels,
       if (c.courtId.isNotEmpty) 'court_id': c.courtId else 'court_id': null,
     };
 
@@ -83,7 +84,9 @@ CaseRec _caseFromRow(Map<String, dynamic> r) => _caseFromRow0(r)
   ..side = '${r['our_side'] ?? ''}'
   ..sharedOff = r['official_unlinked'] == true
   ..moreClients = clientList(r['more_clients'])
-  ..hadMoreClients = clientList(r['more_clients']).isNotEmpty;
+  ..hadMoreClients = clientList(r['more_clients']).isNotEmpty
+  ..labels = List<String>.from(r['labels'] ?? [])
+  ..hadLabels = (r['labels'] as List? ?? []).isNotEmpty;
 
 CaseRec _caseFromRow0(Map<String, dynamic> r) => CaseRec.fromJson({
       'id': r['id'], 'lawyerId': r['lawyer_id'], 'title': r['title'], 'caseNo': r['case_no'], 'caseYear': r['case_year'],
@@ -1546,6 +1549,46 @@ class Store extends ChangeNotifier {
     }
     if (!cases.contains(c)) cases.add(c);
     await _save();
+  }
+
+  /// The lawyer's own classes: names used on cases, plus new ones not used yet (kept on this phone).
+  List<String> myLabels() {
+    final s = <String>{...(_p.getStringList('case_labels') ?? [])};
+    for (final c in myCases()) {
+      s.addAll(c.labels);
+    }
+    return s.toList()..sort();
+  }
+
+  Future<void> addLabel(String name) async {
+    final l = _p.getStringList('case_labels') ?? [];
+    if (!l.contains(name)) await _p.setStringList('case_labels', [...l, name]);
+    notifyListeners();
+  }
+
+  /// Puts a case in or out of classes. Only the names change; the case stays as it is.
+  Future<void> setLabels(CaseRec c, List<String> labels, {bool quiet = false}) async {
+    c.labels = labels.toSet().toList();
+    if (serverMode) {
+      await _db.from('cases').update({'labels': c.labels}).eq('id', c.id);
+      c.hadLabels = true;
+    } else {
+      await _save();
+    }
+    if (!quiet) notifyListeners();
+  }
+
+  /// Renames or deletes a class (newName null): only the name leaves the cases; no case is ever deleted.
+  Future<void> renameLabel(String name, String? newName) async {
+    final l = (_p.getStringList('case_labels') ?? [])..remove(name);
+    if (newName != null && newName.isNotEmpty && !l.contains(newName)) l.add(newName);
+    await _p.setStringList('case_labels', l);
+    for (final c in myCases().where((c) => c.labels.contains(name)).toList()) {
+      final next = [...c.labels]..remove(name);
+      if (newName != null && newName.isNotEmpty) next.add(newName);
+      await setLabels(c, next, quiet: true);
+    }
+    notifyListeners();
   }
 
   Future<void> deleteCase(CaseRec c) async {
