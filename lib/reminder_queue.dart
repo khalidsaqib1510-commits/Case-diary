@@ -16,10 +16,13 @@ import 'store.dart';
 /// Until the list is done, the phone reminds the lawyer at the chosen time and then every hour.
 
 class QueueItem {
-  QueueItem(this.c, this.day);
+  QueueItem(this.c, this.day, {String? name, String? phone})
+      : name = name ?? c.clientName,
+        phone = phone ?? c.clientPhone;
   final CaseRec c;
-  final String day;
-  String get key => '${c.id}|$day';
+  final String day, name, phone;
+  // the main client keeps the old key, so reminders already marked done stay done
+  String get key => phone == c.clientPhone ? '${c.id}|$day' : '${c.id}|$day|$phone';
 }
 
 String _addDays(int n) {
@@ -35,7 +38,9 @@ List<QueueItem> queueFor({int offset = 0}) {
   final days = {for (final b in before) _addDays(offset + b)};
   return [
     for (final c in s.myCases())
-      if (!c.closed && c.clientPhone.trim().isNotEmpty && days.contains(c.next)) QueueItem(c, c.next),
+      if (!c.closed && days.contains(c.next))
+        for (final k in c.allClients)
+          if (k.phone.trim().isNotEmpty) QueueItem(c, c.next, name: k.name, phone: k.phone),
   ];
 }
 
@@ -67,8 +72,8 @@ String queueMessage(QueueItem i) {
   final court = c.courtName.isNotEmpty ? c.courtName : courtName(c.courtType);
   final title = c.title.isNotEmpty ? c.title : '${c.caseNo}/${c.caseYear}';
   return Store.I.en
-      ? 'Assalam o Alaikum ${c.clientName}. Your case "$title" is fixed for hearing on ${_plainDate(i.day)} in $court. Please be on time. ${me?.name ?? ''}, Advocate'
-      : 'السلام علیکم ${c.clientName}۔ آپ کے مقدمہ "$title" کی پیشی ${_plainDate(i.day)} کو $court میں ہے۔ براہ کرم وقت پر پہنچیں۔ ${me?.name ?? ''}، ایڈووکیٹ';
+      ? 'Assalam o Alaikum ${i.name}. Your case "$title" is fixed for hearing on ${_plainDate(i.day)} in $court. Please be on time. ${me?.name ?? ''}, Advocate'
+      : 'السلام علیکم ${i.name}۔ آپ کے مقدمہ "$title" کی پیشی ${_plainDate(i.day)} کو $court میں ہے۔ براہ کرم وقت پر پہنچیں۔ ${me?.name ?? ''}، ایڈووکیٹ';
 }
 
 class ReminderQueuePage extends StatefulWidget {
@@ -104,7 +109,7 @@ class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindi
   void send(QueueItem i) {
     current = i;
     wentAway = false;
-    final phone = i.c.clientPhone;
+    final phone = i.phone;
     switch (channel) {
       case 'sms':
         smsTo(phone, queueMessage(i));
@@ -249,7 +254,7 @@ class _ReminderQueuePageState extends State<ReminderQueuePage> with WidgetsBindi
           Card(
             child: ListTile(
               leading: Icon(isDone(i) ? Icons.check_circle : Icons.radio_button_unchecked, color: isDone(i) ? Colors.green : Colors.grey),
-              title: Text('${i.c.clientName}  ·  ${i.c.clientPhone}'),
+              title: Text('${i.name}  ·  ${i.phone}'),
               subtitle: Text('${i.c.title.isNotEmpty ? i.c.title : i.c.caseNo}  ·  ${showDate(i.day)}'),
               trailing: IconButton(
                 tooltip: t('ابھی بھیجیں', 'Send now'),

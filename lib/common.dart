@@ -55,9 +55,10 @@ String statusText(String s) {
   }
 }
 
-String defaultMsg(CaseRec c, String lawyer) => Store.I.en
-    ? 'Dear ${c.clientName}, the next hearing of your case ${c.title} (Case No. ${caseNoText(c)}) is on ${showDate(c.next).replaceAll(RegExp('[\u2066\u2069]'), '')} at ${courtText(c)}. Please be on time. $lawyer'
-    : 'السلام علیکم ${c.clientName} صاحب، آپ کے مقدمہ ${c.title} (کیس نمبر ${caseNoText(c)}) کی اگلی پیشی ${showDate(c.next).replaceAll(RegExp('[\u2066\u2069]'), '')} کو ${courtText(c)} میں ہے۔ براہ کرم وقت پر تشریف لائیں۔ $lawyer';
+/// [name]: the client to greet; '' greets everyone (one message to all clients).
+String defaultMsg(CaseRec c, String lawyer, {String? name}) => Store.I.en
+    ? '${(name ?? c.clientName).isEmpty ? 'Dear all' : 'Dear ${name ?? c.clientName}'}, the next hearing of your case ${c.title} (Case No. ${caseNoText(c)}) is on ${showDate(c.next).replaceAll(RegExp('[\u2066\u2069]'), '')} at ${courtText(c)}. Please be on time. $lawyer'
+    : '${(name ?? c.clientName).isEmpty ? 'السلام علیکم' : 'السلام علیکم ${name ?? c.clientName} صاحب'}، آپ کے مقدمہ ${c.title} (کیس نمبر ${caseNoText(c)}) کی اگلی پیشی ${showDate(c.next).replaceAll(RegExp('[\u2066\u2069]'), '')} کو ${courtText(c)} میں ہے۔ براہ کرم وقت پر تشریف لائیں۔ $lawyer';
 
 Future<void> openUri(String u) async {
   try {
@@ -67,6 +68,10 @@ Future<void> openUri(String u) async {
 
 void callNumber(String phone) => openUri('tel:${dialPhone(phone)}');
 void whatsapp(String phone, String text) => openUri('https://wa.me/${waPhone(phone)}?text=${Uri.encodeComponent(text)}');
+/// One SMS to several numbers at once (the phone's SMS app opens with all of them).
+void smsToMany(List<String> phones, String text) =>
+    openUri('sms:${phones.map(dialPhone).join(',')}?body=${Uri.encodeComponent(text)}');
+
 void smsTo(String phone, String text) => openUri('sms:${dialPhone(phone)}?body=${Uri.encodeComponent(text)}');
 
 void toast(BuildContext context, String msg) {

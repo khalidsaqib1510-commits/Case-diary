@@ -74,13 +74,16 @@ Map<String, dynamic> _caseToRow(CaseRec c) => {
       'client_phone': c.clientPhone, 'client_cnic': c.clientCnic, 'next_date': c.next, 'stage': c.stage, 'notes': c.notes,
       'status': c.status, 'closed': c.closed, 'history': c.history.map((h) => h.toJson()).toList(),
       'allowed_cnics': c.allowedCnics, 'portal_id': c.portalId,
+      if (c.moreClients.isNotEmpty || c.hadMoreClients) 'more_clients': c.moreClients,
       if (c.courtId.isNotEmpty) 'court_id': c.courtId else 'court_id': null,
     };
 
 CaseRec _caseFromRow(Map<String, dynamic> r) => _caseFromRow0(r)
   ..officialCaseId = '${r['official_case_id'] ?? ''}'
   ..side = '${r['our_side'] ?? ''}'
-  ..sharedOff = r['official_unlinked'] == true;
+  ..sharedOff = r['official_unlinked'] == true
+  ..moreClients = clientList(r['more_clients'])
+  ..hadMoreClients = clientList(r['more_clients']).isNotEmpty;
 
 CaseRec _caseFromRow0(Map<String, dynamic> r) => CaseRec.fromJson({
       'id': r['id'], 'lawyerId': r['lawyer_id'], 'title': r['title'], 'caseNo': r['case_no'], 'caseYear': r['case_year'],

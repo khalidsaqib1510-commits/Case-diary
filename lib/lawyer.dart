@@ -356,7 +356,8 @@ class CaseDetail extends StatelessWidget {
                   row(t('حالت', 'Status'), statusText(c.status)),
                   row(t('مرحلہ', 'Stage'), c.stage),
                   row(t('اگلی پیشی', 'Next hearing'), c.next.isEmpty ? '' : '${dayName(c.next)} ${showDate(c.next)}'),
-                  row(t('کلائنٹ', 'Client'), [c.clientName, c.clientPhone].where((e) => e.isNotEmpty).join('  ')),
+                  row(c.moreClients.isEmpty ? t('کلائنٹ', 'Client') : t('کلائنٹ (${c.allClients.length})', 'Clients (${c.allClients.length})'),
+                      c.allClients.map((k) => [k.name, if (isOwner || c.moreClients.isEmpty) k.phone].where((e) => e.isNotEmpty).join('  ')).join('\n')),
                   if (isOwner) row(t('وکیل', 'Lawyer'), lawyer?.name ?? ''),
                   if (!isOwner) row(t('وکیل', 'Lawyer'), [lawyer?.name ?? '', lawyer?.phone ?? ''].join('  ')),
                   row(t('نوٹس', 'Notes'), isOwner ? c.notes : ''),
@@ -370,6 +371,20 @@ class CaseDetail extends StatelessWidget {
                           icon: const Icon(Icons.chat),
                           label: const Text('WhatsApp')),
                       OutlinedButton.icon(onPressed: () => smsTo(c.clientPhone, msg), icon: const Icon(Icons.sms), label: const Text('SMS')),
+                    ],
+                    if (isOwner && c.moreClients.isNotEmpty) ...[
+                      // one tap: the same message to every client of this case
+                      FilledButton.tonalIcon(
+                          onPressed: () => smsToMany([for (final k in c.allClients) if (k.phone.isNotEmpty) k.phone], defaultMsg(c, lawyer?.name ?? '', name: '')),
+                          icon: const Icon(Icons.groups),
+                          label: Text(t('سب کلائنٹس کو SMS', 'SMS to all clients'))),
+                      for (final k in c.moreClients)
+                        if ((k['phone'] ?? '').isNotEmpty)
+                          OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF1FA855)),
+                              onPressed: () => whatsapp(k['phone']!, defaultMsg(c, lawyer?.name ?? '', name: k['name'] ?? '')),
+                              icon: const Icon(Icons.chat),
+                              label: Text('WhatsApp ${k['name']}')),
                     ],
                     if (!isOwner && lawyer != null)
                       FilledButton.icon(onPressed: () => callNumber(lawyer.phone), icon: const Icon(Icons.call), label: Text(t('وکیل کو کال', 'Call lawyer'))),
@@ -570,7 +585,12 @@ class _CaseFormState extends State<CaseForm> {
     }
     ctl['clientCnic']!.text = showCnic(c.clientCnic);
     allowClient = c.clientCnic.isNotEmpty && c.allowedCnics.contains(c.clientCnic);
+    for (final m in c.moreClients) {
+      more.add([TextEditingController(text: m['name']), TextEditingController(text: m['phone']), TextEditingController(text: showCnic(m['cnic'] ?? ''))]);
+    }
   }
+
+  final more = <List<TextEditingController>>[]; // more clients: name, phone, CNIC
 
   TextEditingController f(String k) => ctl[k]!;
   String linkedCourt = '';
@@ -621,7 +641,7 @@ class _CaseFormState extends State<CaseForm> {
       if (r.pageUrl.isNotEmpty) c.portalId = r.pageUrl;
       _gen++;
     });
-    toast(context, t('کیس نمبر لگ گیا، اب محفوظ کریں', 'Case number filled in, now save'));
+    await _save(); // everything is filled in: save and open the case
   }
 
   /// Fills the court name from the official court list (Punjab case management: judge, designation, place).
@@ -728,6 +748,20 @@ class _CaseFormState extends State<CaseForm> {
   /// Before saving: the Punjab site finds a case only by its number, or by FIR number + year + police station.
   bool get _canSearchOnline => f('caseNo').text.trim().isNotEmpty || (f('firNo').text.trim().isNotEmpty && f('firYear').text.trim().isNotEmpty);
 
+  /// One button at the end of the form: save, then find the case on the official site the best way the details allow.
+  Future<void> _saveAndFind() async {
+    if (f('district').text.trim().isEmpty && official != null) f('district').text = '${official!['district'] ?? ''}';
+    if (_canSearchOnline) return _saveAndCheck();
+    if (f('courtName').text.trim().isEmpty) {
+      return toast(context, t('کیس نمبر نہ ہو تو اوپر "سرکاری فہرست سے عدالت اور جج چنیں" سے عدالت چنیں، پھر یہ بٹن دبائیں',
+          'Without a case number, pick the court with "Pick court and judge from the official list" above, then press this again'));
+    }
+    if (f('title').text.trim().isEmpty && f('partyA').text.trim().isEmpty) {
+      return toast(context, t('فریقین کے نام لکھیں تاکہ ایپ لسٹ میں آپ کا کیس پہچان سکے', 'Fill in the parties so the app can spot your case in the list'));
+    }
+    await _findNumber();
+  }
+
   Future<void> _saveAndCheck() async {
     if (f('district').text.trim().isEmpty) {
       return toast(context, t('آن لائن تلاش کے لیے پہلے ضلع / تحصیل لکھیں', 'For the online search, first fill in the district / tehsil'));
@@ -749,6 +783,22 @@ class _CaseFormState extends State<CaseForm> {
     final cnic = cleanCnic(cnicRaw);
     if (cnicRaw.isNotEmpty && cnic.isEmpty) return toast(context, t('کلائنٹ کا شناختی کارڈ 13 ہندسوں کا ہو', 'Client CNIC must be 13 digits'));
     if (allowClient && cnic.isEmpty) return toast(context, t('اجازت کے لیے کلائنٹ کا شناختی کارڈ لکھیں', 'Enter the client CNIC to give access'));
+    final others = <Map<String, String>>[];
+    for (final m in more) {
+      final name = m[0].text.trim(), phone = enDigits(m[1].text).replaceAll(RegExp(r'[^0-9+]'), ''), raw = m[2].text.trim();
+      final k = cleanCnic(raw);
+      if (raw.isNotEmpty && k.isEmpty) return toast(context, t('$name کا شناختی کارڈ 13 ہندسوں کا ہو', 'CNIC of $name must be 13 digits'));
+      if (name.isNotEmpty || phone.isNotEmpty) others.add({'name': name, 'phone': phone, 'cnic': k});
+    }
+    for (final m in c.moreClients) {
+      c.allowedCnics.remove(m['cnic']);
+    }
+    c.moreClients = others;
+    if (allowClient) {
+      for (final m in others) {
+        if ((m['cnic'] ?? '').isNotEmpty && !c.allowedCnics.contains(m['cnic'])) c.allowedCnics.add(m['cnic']!);
+      }
+    }
     final old = c.clientCnic;
     c
       ..title = title
@@ -878,47 +928,24 @@ class _CaseFormState extends State<CaseForm> {
         Padding(padding: const EdgeInsets.only(bottom: 12), child: CaseNatureField(key: ValueKey('nat$_gen'), controller: f('caseCategory'))),
         Padding(padding: const EdgeInsets.only(bottom: 12), child: SideField(lawyer: true, value: side, onChanged: (v) => setState(() => side = v))),
         pair(tf('caseNo', t('کیس نمبر', 'Case number'), ltr: true), tf('caseYear', t('سال', 'Year'), kb: TextInputType.number, ltr: true)),
-        if (serverMode && onlineCheckOn && c.province.toLowerCase() == 'punjab')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: OutlinedButton.icon(
-              icon: const Icon(Icons.manage_search),
-              label: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(t('کیس نمبر معلوم نہیں؟ عدالت کی کاز لسٹ سے ڈھونڈیں', 'No case number? Find it on the court\'s cause list')),
-              ),
-              onPressed: _findNumber,
-            ),
-          ),
         tf('partyA', t('مدعی / درخواست گزار', 'Plaintiff / petitioner')),
         tf('partyB', t('مدعا علیہ / مسئول علیہ', 'Defendant / respondent')),
         tf('title', t('عنوان (خالی ہو تو فریقین سے بن جائے گا)', 'Title (built from parties if empty)')),
         pair(tf('firNo', t('FIR نمبر', 'FIR number'), ltr: true), tf('firYear', t('FIR سال', 'FIR year'), kb: TextInputType.number, ltr: true)),
         tf('policeStation', t('تھانہ', 'Police station')),
-        if (onlineCheckOn && c.province.toLowerCase() == 'punjab')
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              FilledButton.tonalIcon(
-                onPressed: _saveAndCheck,
-                icon: const Icon(Icons.travel_explore),
-                label: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(t('محفوظ کر کے آن لائن تلاش کریں (پنجاب)', 'Save and search online (Punjab)')),
-                ),
-              ),
-              Text(t('اس کے لیے کیس نمبر، یا FIR نمبر اور سال چاہیے۔ captcha آپ خود حل کریں گے۔',
-                      'Needs the case number, or the FIR number and year. You solve the captcha yourself.'),
-                  style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
-            ]),
-          ),
         DateField(
             label: t('دائری کی تاریخ', 'Institution date'),
             value: c.institutionDate,
             onChanged: (v) => setState(() => c.institutionDate = v)),
         const SizedBox(height: 12),
         DateField(label: t('اگلی تاریخ پیشی', 'Next hearing date'), value: c.next, onChanged: (v) => setState(() => c.next = v)),
-        const SizedBox(height: 12),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 12),
+          child: Text(
+              t('یاد نہیں تو خالی چھوڑ دیں۔ آن لائن تلاش میں کسی بھی ایک پیشی کی تاریخ (پچھلی یا اگلی) کافی ہے، اور وہاں دن بدل کر بھی دیکھ سکتے ہیں۔',
+                  'Don\'t remember? Leave it empty. For the online search any one hearing date (last or next) is enough, and you can step day by day there.'),
+              style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+        ),
         StageField(controller: f('stage')),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
@@ -931,14 +958,65 @@ class _CaseFormState extends State<CaseForm> {
         tf('clientName', t('کلائنٹ کا نام', 'Client name')),
         tf('clientPhone', t('کلائنٹ کا موبائل نمبر', 'Client mobile'), hint: '03001234567', kb: TextInputType.phone, ltr: true),
         tf('clientCnic', t('کلائنٹ کا شناختی کارڈ', 'Client CNIC'), hint: '35202-1234567-1', kb: TextInputType.number, ltr: true),
+        for (var i = 0; i < more.length; i++) ...[
+          Row(children: [
+            Expanded(child: Text(t('کلائنٹ ${i + 2}', 'Client ${i + 2}'), style: const TextStyle(fontWeight: FontWeight.bold))),
+            IconButton(
+                tooltip: t('ہٹائیں', 'Remove'),
+                icon: const Icon(Icons.remove_circle_outline),
+                onPressed: () => setState(() => more.removeAt(i))),
+          ]),
+          Padding(padding: const EdgeInsets.only(bottom: 12), child: TextField(controller: more[i][0], decoration: InputDecoration(labelText: t('نام', 'Name')))),
+          Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: TextField(
+                  controller: more[i][1],
+                  keyboardType: TextInputType.phone,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(labelText: t('موبائل نمبر', 'Mobile'), hintText: '03001234567'))),
+          Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: TextField(
+                  controller: more[i][2],
+                  keyboardType: TextInputType.number,
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(labelText: t('شناختی کارڈ', 'CNIC'), hintText: '35202-1234567-1'))),
+        ],
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            icon: const Icon(Icons.person_add_alt),
+            label: Text(t('اسی کیس میں ایک اور کلائنٹ', 'Another client on this case')),
+            onPressed: () => setState(() => more.add([TextEditingController(), TextEditingController(), TextEditingController()])),
+          ),
+        ),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
-          title: Text(t('کلائنٹ کو ایپ میں یہ مقدمہ دیکھنے کی اجازت', 'Allow the client to view this case in the app')),
+          title: Text(more.isEmpty
+              ? t('کلائنٹ کو ایپ میں یہ مقدمہ دیکھنے کی اجازت', 'Allow the client to view this case in the app')
+              : t('سب کلائنٹس کو ایپ میں یہ مقدمہ دیکھنے کی اجازت', 'Allow all clients to view this case in the app')),
           value: allowClient,
           onChanged: (v) => setState(() => allowClient = v),
         ),
         tf('notes', t('نوٹس (صرف آپ کے لیے)', 'Notes (only you see these)'), lines: 3),
-        FilledButton(onPressed: _save, child: Text(t('محفوظ کریں', 'Save'))),
+        if (serverMode && onlineCheckOn && c.province.toLowerCase() == 'punjab' && c.portalId.isEmpty) ...[
+          FilledButton.icon(
+            onPressed: _saveAndFind,
+            icon: const Icon(Icons.travel_explore),
+            label: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(t('محفوظ کریں اور کیس آن لائن ڈھونڈیں', 'Save and find the case online'))),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(
+                t('کیس نمبر ہو تو ایپ سیدھا کیس کھولے گی۔ نمبر نہ ہو تو اوپر سرکاری فہرست سے عدالت چنیں اور فریقین لکھیں، ایپ اس عدالت کی کاز لسٹ میں آپ کا کیس ڈھونڈ کر نمبر، تاریخیں اور کاروائی خود بھر دے گی۔ حساب والا سوال آپ خود حل کریں گے۔',
+                    'With a case number the app opens the case directly. Without it, pick the court from the official list above and fill in the parties: the app finds your case on that court\'s cause list and fills in the number, dates and proceedings. You solve the math question yourself.'),
+                style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+          ),
+          OutlinedButton(onPressed: _save, child: Text(t('صرف محفوظ کریں', 'Save only'))),
+        ] else
+          FilledButton(onPressed: _save, child: Text(t('محفوظ کریں', 'Save'))),
         const SizedBox(height: 24),
       ]),
     );

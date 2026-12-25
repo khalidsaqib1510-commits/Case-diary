@@ -218,19 +218,34 @@ class _CauseListPageState extends State<CauseListPage> {
   CauseRow? chosen; // the row the user picked; its own page is being opened
   String pageUrl = '', pageText = '';
   bool loading = true;
+  late String day = widget.q.date; // the cause list day being looked at (the user can step day by day)
+
+  /// Another working day (Sunday skipped); each new list needs the site's math question again.
+  void _step(int dir) {
+    var d = DateTime.parse(day).add(Duration(days: dir));
+    if (d.weekday == DateTime.sunday) d = d.add(Duration(days: dir));
+    setState(() {
+      day = '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      rows = [];
+      pageText = '';
+      chosen = null;
+    });
+    web.loadRequest(Uri.parse(dsjHome));
+  }
 
   /// Fills district, court and date of the cause list form on the site's home page, wherever its fields are.
   String get _prefill {
     final q = widget.q;
-    final p = q.date.split('-'); // YYYY-MM-DD
-    final dmy = p.length == 3 ? '${p[2]}-${p[1]}-${p[0]}' : q.date;
+    final p = day.split('-'); // YYYY-MM-DD
+    final dmy = p.length == 3 ? '${p[2]}-${p[1]}-${p[0]}' : day;
     return '''(function(){
   var names = ${jsonEncode(dsjDistrictNames(q.district))}, court = ${jsonEncode(q.courtExtId)};
   function pickDistrict(s) { if (!s) return; for (var i = 0; i < s.options.length; i++) {
     var o = s.options[i].text.toLowerCase().replace(/[^a-z]/g, '');
     if (o && names.indexOf(o) >= 0) { s.selectedIndex = i; s.dispatchEvent(new Event('change', {bubbles: true}));
       if (window.jQuery) { try { jQuery(s).trigger('change'); } catch (e) {} } return; } } }
-  var d = document.getElementsByName('district')[0] || document.getElementById('district');
+  var d = document.getElementById('district_id') || document.getElementsByName('district_id')[0]
+    || document.getElementsByName('district')[0] || document.getElementById('district');
   if (d && d.tagName === 'SELECT') pickDistrict(d);
   var tries = 0;
   (function setCourt(){
@@ -241,7 +256,7 @@ class _CauseListPageState extends State<CauseListPage> {
     if (++tries < 20) setTimeout(setCourt, 500);
   })();
   var t = document.getElementsByName('clist_dated')[0] || document.getElementById('clist_dated');
-  if (t) { t.value = (t.type === 'date') ? ${jsonEncode(q.date)} : ${jsonEncode(dmy)}; t.dispatchEvent(new Event('input', {bubbles: true}));
+  if (t) { t.value = (t.type === 'date') ? ${jsonEncode(day)} : ${jsonEncode(dmy)}; t.dispatchEvent(new Event('input', {bubbles: true}));
     t.dispatchEvent(new Event('change', {bubbles: true})); }
   var cap = document.getElementsByName('confirmCaptchaCList')[0];
   if (cap) cap.scrollIntoView({block: 'center'});
@@ -323,14 +338,14 @@ class _CauseListPageState extends State<CauseListPage> {
         ..instituted = r.instituted
         ..nature = r.nature
         ..stage = r.stage
-        ..next = widget.q.date.compareTo(DateTime.now().toIso8601String().substring(0, 10)) >= 0 ? widget.q.date : '');
+        ..next = day.compareTo(DateTime.now().toIso8601String().substring(0, 10)) >= 0 ? day : '');
     }
   }
 
   void _done(CauseListPick p) {
     if (!mounted) return;
-    if (p.next.isEmpty && chosen != null && widget.q.date.compareTo(DateTime.now().toIso8601String().substring(0, 10)) >= 0) {
-      p.next = widget.q.date;
+    if (p.next.isEmpty && chosen != null && day.compareTo(DateTime.now().toIso8601String().substring(0, 10)) >= 0) {
+      p.next = day;
     }
     if (p.stage.isEmpty) p.stage = chosen?.stage ?? '';
     Navigator.pop(context, p);
@@ -352,10 +367,16 @@ class _CauseListPageState extends State<CauseListPage> {
             child: Text(
                 chosen != null
                     ? t('آپ کے کیس کا صفحہ کھل رہا ہے، ایپ اس کی تفصیل خود پڑھ لے گی۔', 'Your case\'s page is opening; the app reads its details itself.')
-                    : t('ایپ نے ضلع، ${widget.q.courtLabel} اور ${showDate(widget.q.date)} بھرنے کی کوشش کی ہے۔ کاز لسٹ والے حصے میں جو خالی ہو خود چنیں، حساب والا سوال حل کریں اور View دبائیں۔ لسٹ آتے ہی ایپ ملتے جلتے کیس نیچے دکھائے گی۔',
-                        'The app tried to fill in the district, ${widget.q.courtLabel} and ${showDate(widget.q.date)}. In the cause list part, pick anything left empty, solve the math question and press View. The app then shows the cases most like yours below.'),
+                    : t('ایپ نے ضلع، ${widget.q.courtLabel} اور ${showDate(day)} بھرنے کی کوشش کی ہے۔ کاز لسٹ والے حصے میں جو خالی ہو خود چنیں، حساب والا سوال حل کریں اور View دبائیں۔ لسٹ آتے ہی ایپ ملتے جلتے کیس نیچے دکھائے گی۔',
+                        'The app tried to fill in the district, ${widget.q.courtLabel} and ${showDate(day)}. In the cause list part, pick anything left empty, solve the math question and press View. The app then shows the cases most like yours below.'),
                 style: const TextStyle(fontSize: 13)),
           ),
+          if (chosen == null)
+            Row(children: [
+              TextButton.icon(onPressed: () => _step(-1), icon: const Icon(Icons.chevron_left), label: Text(t('پچھلا دن', 'Day before'))),
+              Expanded(child: Text('${dayName(day)} ${showDate(day)}', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold))),
+              TextButton.icon(onPressed: () => _step(1), icon: const Icon(Icons.chevron_right), label: Text(t('اگلا دن', 'Day after'))),
+            ]),
           if (loading) const LinearProgressIndicator(),
           Expanded(child: WebViewWidget(controller: web)),
           if (chosen == null && (rows.isNotEmpty || pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty))
@@ -367,7 +388,7 @@ class _CauseListPageState extends State<CauseListPage> {
                   Expanded(
                       child: Text(
                           rows.isEmpty
-                              ? t('اس صفحے پر کوئی کیس نہیں پڑھا جا سکا', 'No case could be read on this page')
+                              ? t('اس صفحے پر کوئی کیس نہیں ملا۔ تاریخ یاد نہیں تو اوپر "اگلا دن" یا "پچھلا دن" دبائیں۔', 'No case on this page. If you are not sure of the date, press "Day after" or "Day before" above.')
                               : t('ملتے جلتے پہلے، کل ${rows.length} کیس', 'Most alike first, ${rows.length} cases'),
                           style: const TextStyle(fontWeight: FontWeight.bold))),
                   TextButton.icon(
@@ -410,7 +431,7 @@ Future<String?> pickCauseListDate(BuildContext context, String next) async {
     initialDate: init.isAfter(now.add(const Duration(days: 60))) ? now : init,
     firstDate: now.subtract(const Duration(days: 730)),
     lastDate: now.add(const Duration(days: 60)),
-    helpText: t('کسی ایک پیشی کی تاریخ (پچھلی یا اگلی)', 'The date of one hearing (last or next)'),
+    helpText: t('کسی ایک پیشی کی تاریخ (پچھلی یا اگلی)۔ یاد نہیں تو اندازے کی تاریخ چنیں، پھر دن بدل کر دیکھیں۔', 'One hearing date (last or next). Not sure? Pick a guess, then step day by day.'),
   );
   if (d == null) return null;
   return '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

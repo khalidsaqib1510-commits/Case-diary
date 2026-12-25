@@ -129,6 +129,14 @@ class CaseRec {
   String officialCaseId = ''; // the shared official record of this case (phase40), '' when not linked
   String side = ''; // which side our client is on: plaintiff, defendant, other
   bool sharedOff = false; // the lawyer took this case off the shared record
+  List<Map<String, String>> moreClients = []; // more clients on the same case: name, phone, cnic
+  bool hadMoreClients = false; // the server row had some (so an empty list must be saved too)
+
+  /// Every client of the case with a name or phone: the main one first.
+  List<({String name, String phone, String cnic})> get allClients => [
+        if (clientName.isNotEmpty || clientPhone.isNotEmpty) (name: clientName, phone: clientPhone, cnic: clientCnic),
+        for (final m in moreClients) (name: m['name'] ?? '', phone: m['phone'] ?? '', cnic: m['cnic'] ?? ''),
+      ];
 
   CaseRec({
     required this.id,
@@ -173,6 +181,7 @@ class CaseRec {
         'institutionDate': institutionDate, 'status': status, 'lastFetched': lastFetched, 'portalId': portalId, 'courtId': courtId, 'clientName': clientName, 'clientPhone': clientPhone, 'clientCnic': clientCnic,
         'next': next, 'stage': stage, 'notes': notes, 'closed': closed,
         'history': history.map((h) => h.toJson()).toList(), 'allowedCnics': allowedCnics, 'created': created,
+        'moreClients': moreClients,
       };
 
   factory CaseRec.fromJson(Map<String, dynamic> j) => CaseRec(
@@ -186,8 +195,15 @@ class CaseRec {
         stage: j['stage'] ?? '', notes: j['notes'] ?? '', closed: j['closed'] == true,
         history: ((j['history'] ?? []) as List).map((e) => Hearing.fromJson(Map<String, dynamic>.from(e))).toList(),
         allowedCnics: List<String>.from(j['allowedCnics'] ?? []), created: j['created'] ?? '',
-      );
+      )..moreClients = clientList(j['moreClients']);
 }
+
+/// The more_clients list as stored (JSON array of {name, phone, cnic}).
+List<Map<String, String>> clientList(dynamic v) => [
+      if (v is List)
+        for (final e in v)
+          if (e is Map) {'name': '${e['name'] ?? ''}', 'phone': '${e['phone'] ?? ''}', 'cnic': '${e['cnic'] ?? ''}'},
+    ];
 
 /// A client's request to follow a case (by court + case number).
 class Follow {

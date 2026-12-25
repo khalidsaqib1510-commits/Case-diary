@@ -478,7 +478,17 @@ class _FollowFormState extends State<FollowForm> {
       if (r.next.isNotEmpty && put(next)) next = r.next;
       _gen++;
     });
-    toast(context, t('کیس نمبر لگ گیا، اب محفوظ کریں', 'Case number filled in, now save'));
+    await _save(); // everything is filled in: save it
+  }
+
+  /// One button at the end: with a number, open the case on the site; without it, find it on the court's cause list.
+  Future<void> _saveAndFind() async {
+    if (no.text.trim().isNotEmpty) return _save(online: true);
+    if (!courtPick.startsWith('off:')) {
+      return toast(context, t('کیس نمبر نہ ہو تو اوپر عدالت سرکاری فہرست والی عدالتوں میں سے چنیں، پھر یہ بٹن دبائیں',
+          'Without a case number, choose the court from the official court list above, then press this again'));
+    }
+    await _findNumber();
   }
 
   Future<void> _save({bool online = false}) async {
@@ -707,15 +717,6 @@ class _FollowFormState extends State<FollowForm> {
             ),
           ]),
           hint(t('معلوم نہیں تو خالی چھوڑ دیں۔', 'Leave empty if you do not know.')),
-          if (serverMode && onlineCheckOn && province == 'punjab')
-            OutlinedButton.icon(
-              icon: const Icon(Icons.manage_search),
-              label: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(t('کیس نمبر معلوم نہیں؟ عدالت کی کاز لسٹ سے ڈھونڈیں', 'No case number? Find it on the court\'s cause list')),
-              ),
-              onPressed: _findNumber,
-            ),
           const SizedBox(height: 8),
         ],
         TextField(controller: title, decoration: InputDecoration(labelText: t('مقدمے کا نام (مثلاً احمد بنام سرکار)', 'Case name (e.g. Ahmed vs State)'))),
@@ -730,19 +731,21 @@ class _FollowFormState extends State<FollowForm> {
         hint(t('وکیل کا نمبر ہو تو جب وہ ایپ پر آئے گا، ایک بٹن سے یہ مقدمہ مکمل کر کے آپ سے جوڑ سکے گا۔',
             'With the lawyer\'s number, when they join the app they can complete this case and link it to you in one tap.')),
         DateField(label: t('اگلی پیشی (اگر معلوم ہو)', 'Next hearing (if you know)'), value: next, onChanged: (v) => setState(() => next = v)),
-        const SizedBox(height: 12),
+        hint(t('یاد نہیں تو خالی چھوڑ دیں۔ آن لائن تلاش میں کسی بھی ایک پیشی کی تاریخ (پچھلی یا اگلی) کافی ہے، اور وہاں دن بدل کر بھی دیکھ سکتے ہیں۔',
+            'Don\'t remember? Leave it empty. For the online search any one hearing date (last or next) is enough, and you can step day by day there.')),
         TextField(controller: notes, maxLines: 3, decoration: InputDecoration(labelText: t('نوٹس', 'Notes'))),
         const SizedBox(height: 16),
         if (onlineCheckOn && province == 'punjab') ...[
           FilledButton.tonalIcon(
-            onPressed: busy ? null : () => _save(online: true),
+            onPressed: busy ? null : _saveAndFind,
             icon: const Icon(Icons.travel_explore),
             label: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(e == null ? t('شامل کر کے آن لائن تلاش کریں (پنجاب)', 'Add and search online (Punjab)') : t('محفوظ کر کے آن لائن تلاش کریں (پنجاب)', 'Save and search online (Punjab)')),
+              child: Text(e == null ? t('شامل کریں اور کیس آن لائن ڈھونڈیں', 'Add and find the case online') : t('محفوظ کریں اور کیس آن لائن ڈھونڈیں', 'Save and find the case online')),
             ),
           ),
-          Text(t('اس کے لیے ضلع اور کیس نمبر چاہیے۔ captcha آپ خود حل کریں گے۔', 'Needs the district and the case number. You solve the captcha yourself.'),
+          Text(t('کیس نمبر ہو تو ایپ سیدھا کیس کھولے گی۔ نمبر نہ ہو تو اوپر سرکاری فہرست سے عدالت چنیں اور مقدمے کا نام لکھیں، ایپ اس عدالت کی کاز لسٹ میں کیس ڈھونڈ کر نمبر اور تاریخ خود بھر دے گی۔ حساب والا سوال آپ خود حل کریں گے۔',
+                  'With a case number the app opens the case directly. Without it, choose the court from the official list above and write the case name: the app finds it on that court\'s cause list and fills in the number and date. You solve the math question yourself.'),
               style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
           const SizedBox(height: 12),
         ],

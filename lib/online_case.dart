@@ -185,6 +185,19 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   function setv(n, v) { var e = document.getElementsByName(n)[0] || document.getElementById(n);
     if (e && v) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }
   setv('case_no', ${js(q.caseNo.startsWith('?') ? '' : q.caseNo)}); setv('fir_no', ${js(q.firNo)}); setv('fir_year', ${js(q.firYear)});
+  // the site needs an FIR number once a police station is chosen: keep the station empty for a case number search
+  var noFir = ${js(q.firNo)} === '';
+  var ps = 0;
+  (function clearStation(){
+    var p = document.getElementById('policestation_id') || document.getElementsByName('policestation_id')[0];
+    if (noFir && p && p.tagName === 'SELECT' && p.options.length > 1) {
+      for (var i = 0; i < p.options.length; i++) { var v = p.options[i].value;
+        if (v === '' || v === '0') { p.selectedIndex = i; p.dispatchEvent(new Event('change', {bubbles: true}));
+          if (window.jQuery) { try { jQuery(p).trigger('change'); } catch (e) {} } break; } }
+      var f = document.getElementsByName('fir_no')[0]; if (f) { f.classList.remove('is-invalid'); }
+    }
+    if (++ps < 12) setTimeout(clearStation, 500);
+  })();
   var c = document.getElementsByName('confirmCaptcha')[0];
   if (c) { c.scrollIntoView({block: 'center'}); }
 })();''';
