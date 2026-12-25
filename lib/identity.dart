@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:crypto/crypto.dart';
 import 'package:local_auth/local_auth.dart';
@@ -32,6 +33,41 @@ class AppLock extends ChangeNotifier with WidgetsBindingObserver {
   void init() {
     WidgetsBinding.instance.addObserver(this);
     locked = on;
+    if (!kIsWeb) {
+      // the phone's screen went off: lock at once (Android tells us; see MainActivity)
+      const MethodChannel('casediary/screen').setMethodCallHandler((call) async {
+        if (call.method == 'screenOff' && on && !locked) {
+          locked = true;
+          notifyListeners();
+        }
+      });
+    }
+  }
+
+  /// Offered once to everyone whose phone has a fingerprint, face or screen lock.
+  Future<void> offerOnce(BuildContext context) async {
+    final p = Store.I.prefs;
+    if (!supported || on || (p.getBool('app_lock_offered') ?? false) || Store.I.me == null) return;
+    try {
+      if (!await _auth.isDeviceSupported()) return;
+    } catch (_) {
+      return;
+    }
+    await p.setBool('app_lock_offered', true);
+    if (!context.mounted) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(t('ایپ لاک لگائیں؟', 'Turn on the app lock?')),
+        content: Text(t('فون کی سکرین بند ہوتے ہی کیس ڈائری لاک ہو جائے گی، اور فنگر پرنٹ، چہرے یا فون کے PIN سے ہی کھلے گی۔ اس طرح فون کسی اور کے ہاتھ میں ہو تو بھی آپ کے کیس محفوظ رہیں گے۔ پیشی کے الارم اور اطلاعات پھر بھی آتی رہیں گی۔ بعد میں سیٹنگز سے بند یا آن کر سکتے ہیں۔',
+            'Case Diary locks as soon as the phone screen goes off, and opens only with your fingerprint, face or phone PIN. So your cases stay safe even if someone else holds the phone. Hearing alarms and notices still come. You can change this later in settings.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('ابھی نہیں', 'Not now'))),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('ہاں، لاک لگائیں', 'Yes, turn it on'))),
+        ],
+      ),
+    );
+    if (yes == true) await turnOn(true);
   }
 
   Future<bool> turnOn(bool v) async {
@@ -116,7 +152,7 @@ class _AppLockTileState extends State<AppLockTile> {
       secondary: const Icon(Icons.fingerprint),
       value: AppLock.I.on,
       title: Text(t('ایپ لاک (فنگر پرنٹ یا فون کا PIN)', 'App lock (fingerprint or phone PIN)')),
-      subtitle: Text(t('کوئی اور آپ کا موبائل کھول کر بھی ایپ نہیں دیکھ سکے گا', 'Nobody else can open the app on your phone')),
+      subtitle: Text(t('سکرین بند ہوتے ہی ایپ لاک ہو جاتی ہے، کوئی اور آپ کا موبائل کھول کر بھی ایپ نہیں دیکھ سکے گا', 'Locks as soon as the screen goes off; nobody else can open the app on your phone')),
       onChanged: (v) async {
         final ok = await AppLock.I.turnOn(v);
         if (!ok && context.mounted) {

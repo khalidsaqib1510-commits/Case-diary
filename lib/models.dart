@@ -131,6 +131,7 @@ class CaseRec {
   bool sharedOff = false; // the lawyer took this case off the shared record
   List<Map<String, String>> moreClients = []; // more clients on the same case: name, phone, cnic
   bool hadMoreClients = false; // the server row had some (so an empty list must be saved too)
+  String lawyerLine = ''; // only for a public user's own case shown as a record: their lawyer's name and number
 
   /// Every client of the case with a name or phone: the main one first.
   List<({String name, String phone, String cnic})> get allClients => [

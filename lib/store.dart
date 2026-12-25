@@ -1786,6 +1786,11 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> unfollow(Follow f) async {
+    if (LocalFiles.supported) {
+      try {
+        await LocalFiles.I.deleteCase(f.id); // its papers on the phone go with it
+      } catch (_) {}
+    }
     if (serverMode) {
       await _db.from('follows').delete().eq('id', f.id);
       return refresh();

@@ -201,6 +201,7 @@ Future<Uint8List> casePdf(CaseRec c) async {
     (t('حالت', 'Status'), statusText(c.status)),
     (t('مرحلہ', 'Stage'), c.stage),
     (t('اگلی پیشی', 'Next hearing'), c.next.isEmpty ? '' : _dmy(c.next)),
+    if (c.lawyerLine.isNotEmpty) (t('وکیل', 'Lawyer'), c.lawyerLine),
     (t('کلائنٹ', 'Client'), c.allClients.map((k) => [k.name, k.phone].where((x) => x.isNotEmpty).join(' ')).join(', ')),
     if (c.firNo.isNotEmpty) ('FIR', [c.firNo, c.firYear, c.policeStation].where((x) => x.isNotEmpty).join(' / ')),
   ].where((e) => e.$2.isNotEmpty).toList();
@@ -484,3 +485,11 @@ Future<void> restoreFromZip(BuildContext context, CaseRec c, VoidCallback done) 
     if (context.mounted) toast(context, '$e');
   }
 }
+
+
+/// A public user's own case as a record, for the same papers, ZIP, PDF and print.
+CaseRec followAsCase(Follow f) => CaseRec(
+      id: f.id, lawyerId: '', title: f.title, caseNo: f.shownNo, caseYear: f.caseYear, caseCategory: f.caseNature,
+      courtType: f.courtType, province: f.province, district: f.district, courtName: f.courtName, next: f.next, stage: f.stage,
+      history: f.history,
+    )..lawyerLine = [f.lawyerName, f.lawyerPhone].where((x) => x.isNotEmpty).join(' ');

@@ -97,7 +97,17 @@ class Root extends StatelessWidget {
   static bool _linkDone = false;
 
   /// On the web, a link like ...?case=CODE or ...?lawyer=CODE (from a QR code) is handled once after sign-in.
+  static bool _lockOffered = false;
+
   Widget _withLink(BuildContext context, Widget child) {
+    if (!kIsWeb && !_lockOffered && Store.I.me != null && !Store.I.isDemo) {
+      _lockOffered = true;
+      // once, on a phone with a fingerprint, face or screen lock: offer the app lock
+      Future.delayed(const Duration(seconds: 3), () {
+        final ctx = navKey.currentContext;
+        if (ctx != null && ctx.mounted) AppLock.I.offerOnce(ctx);
+      });
+    }
     if (kIsWeb && !_linkDone && Store.I.me != null) {
       final q = Uri.base.queryParameters;
       final kind = q.containsKey('case') ? 'case' : (q.containsKey('lawyer') ? 'lawyer' : null);

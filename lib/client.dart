@@ -6,6 +6,7 @@ import 'auth.dart';
 import 'clerk.dart';
 import 'case_types.dart';
 import 'auto_check.dart';
+import 'case_record.dart';
 import 'cause_list.dart';
 import 'identity.dart';
 import 'online_case.dart';
@@ -171,6 +172,23 @@ class OwnCasePage extends StatelessWidget {
                 );
                 if (ok != true || !context.mounted) return;
                 if (!await confirmOwner(context, t('مقدمہ ہٹانے کے لیے تصدیق کریں', 'Confirm to remove the case'))) return;
+                if (await needsZipBeforeDelete(followAsCase(f)) && context.mounted) {
+                  final go = await showDialog<String>(
+                    context: context,
+                    builder: (d) => AlertDialog(
+                      title: Text(t('کاغذات بھی مٹ جائیں گے', 'The papers will be deleted too')),
+                      content: Text(t('اس کیس کے کاغذات موبائل میں ہیں اور ان کی ZIP ابھی نہیں بنی۔ پہلے مکمل فائل ZIP بنا کر محفوظ کر لیں؟',
+                          'This case has papers on the phone and no ZIP of them was made yet. Make and save the full file ZIP first?')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(d, 'back'), child: Text(t('واپس', 'Back'))),
+                        TextButton(onPressed: () => Navigator.pop(d, 'delete'), child: Text(t('ZIP کے بغیر ہٹائیں', 'Remove without ZIP'))),
+                        FilledButton(onPressed: () => Navigator.pop(d, 'zip'), child: Text(t('پہلے ZIP', 'ZIP first'))),
+                      ],
+                    ),
+                  );
+                  if (!context.mounted || go == null || go == 'back') return;
+                  if (go == 'zip') return shareCaseZip(context, followAsCase(f));
+                }
                 await Store.I.unfollow(f);
                 if (context.mounted) Navigator.pop(context);
               },
@@ -236,6 +254,7 @@ class OwnCasePage extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
               ),
               CaseFiles(caseId: f.id),
+              CaseRecordButtons(c: followAsCase(f)),
               const SizedBox(height: 8),
             ],
             FilledButton.tonalIcon(
@@ -257,6 +276,7 @@ class OwnCasePage extends StatelessWidget {
                     Text('${dayName(h.date)} ${showDate(h.date)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                     if (h.proceedings.isNotEmpty) Text(h.proceedings),
                     if (h.next.isNotEmpty) Text('${t('اگلی تاریخ', 'Next date')} ${showDate(h.next)}', style: TextStyle(color: Colors.grey.shade700)),
+                    HearingDocs(key: ValueKey('hd${f.id}${h.date}'), caseId: f.id, date: h.date, label: h.stage),
                   ]),
                 ),
               ),
