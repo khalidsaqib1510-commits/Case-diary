@@ -111,7 +111,8 @@ class CaseCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool showDate_;
   final bool full;
-  const CaseCard(this.c, {super.key, required this.onTap, this.showDate_ = true, this.full = false});
+  final bool isToday; // hearing today: a coloured strip and label, so it stands out in any list
+  const CaseCard(this.c, {super.key, required this.onTap, this.showDate_ = true, this.full = false, this.isToday = false});
 
   @override
   Widget build(BuildContext context) {
@@ -128,8 +129,13 @@ class CaseCard extends StatelessWidget {
     }
     final muted = TextStyle(color: Colors.grey.shade700, fontSize: 13.5);
     final lh = c.lastHearing;
+    if (isToday) tag = Tag(t('آج پیشی', 'Hearing today'), color: Colors.orange.shade800);
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
+      color: isToday ? Colors.orange.shade50 : null,
+      shape: isToday
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.orange.shade400, width: 2))
+          : null,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),

@@ -172,15 +172,29 @@ class AllCases extends StatefulWidget {
 class _AllCasesState extends State<AllCases> {
   String q = '';
   String filter = 'open';
+  String day = ''; // '' = any date, or today / tomorrow / yesterday
+  String cls = ''; // '' = every class, or civil / criminal / family ...
 
   @override
   Widget build(BuildContext context) {
     final mine = Store.I.myCases();
     final open = mine.where((c) => !c.closed).length;
     final ql = q.trim().toLowerCase();
+    final td = today(), tm = addDays(td, 1), yd = addDays(td, -1);
+    // yesterday's cases: the hearing was yesterday, even when the next date has already been written in
+    bool onDay(CaseRec c, String d) => c.next == d || c.history.any((h) => h.date == d);
+    final days = {'today': td, 'tomorrow': tm, 'yesterday': yd};
+    final classes = <String, int>{};
+    for (final c in mine) {
+      if (filter == 'open' && c.closed || filter == 'closed' && !c.closed) continue;
+      final k = caseClass(c);
+      classes[k] = (classes[k] ?? 0) + 1;
+    }
     final list = mine.where((c) {
       if (filter == 'open' && c.closed) return false;
       if (filter == 'closed' && !c.closed) return false;
+      if (day.isNotEmpty && !onDay(c, days[day]!)) return false;
+      if (cls.isNotEmpty && caseClass(c) != cls) return false;
       if (ql.isEmpty) return true;
       return [c.title, c.caseNo, c.caseYear, c.clientName, c.clientPhone, c.partyA, c.partyB, courtText(c), c.stage]
           .join(' ')
@@ -189,6 +203,8 @@ class _AllCasesState extends State<AllCases> {
     }).toList()
       ..sort((a, b) {
         if (a.closed != b.closed) return a.closed ? 1 : -1;
+        // today's hearings first, whatever their class
+        if ((a.next == td) != (b.next == td)) return a.next == td ? -1 : 1;
         return (a.next.isEmpty ? '9' : a.next).compareTo(b.next.isEmpty ? '9' : b.next);
       });
 
@@ -213,6 +229,43 @@ class _AllCasesState extends State<AllCases> {
           IconButton(tooltip: t('پوری لسٹ بھیجیں', 'Share full list'), icon: const Icon(Icons.share), onPressed: () => _share(list)),
         ]),
       ),
+      SizedBox(
+        height: 44,
+        child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+          for (final d in [
+            ('today', t('آج', 'Today'), Colors.orange.shade700),
+            ('tomorrow', t('کل (آنے والا)', 'Tomorrow'), Colors.blue.shade700),
+            ('yesterday', t('گزشتہ کل', 'Yesterday'), Colors.grey.shade700),
+          ])
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: FilterChip(
+                avatar: Icon(Icons.event, size: 18, color: d.$3),
+                label: Text('${d.$2} (${mine.where((c) => onDay(c, days[d.$1]!)).length})'),
+                selected: day == d.$1,
+                onSelected: (v) => setState(() => day = v ? d.$1 : ''),
+              ),
+            ),
+        ]),
+      ),
+      if (classes.length > 1)
+        SizedBox(
+          height: 44,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: ChoiceChip(label: Text(t('سب قسمیں', 'All types')), selected: cls.isEmpty, onSelected: (_) => setState(() => cls = '')),
+            ),
+            for (final e in (classes.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: ChoiceChip(
+                    label: Text('${e.key == 'other' ? t('دیگر', 'Other') : fieldName(e.key)} (${e.value})'),
+                    selected: cls == e.key,
+                    onSelected: (v) => setState(() => cls = v ? e.key : '')),
+              ),
+          ]),
+        ),
       if (Store.I.sharedWithMe().isNotEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -242,7 +295,7 @@ class _AllCasesState extends State<AllCases> {
             : ListView.builder(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 90),
                 itemCount: list.length,
-                itemBuilder: (_, i) => CaseCard(list[i], full: true, onTap: () => openCase(context, list[i])),
+                itemBuilder: (_, i) => CaseCard(list[i], full: true, isToday: list[i].next == td && !list[i].closed, onTap: () => openCase(context, list[i])),
               ),
       ),
     ]);

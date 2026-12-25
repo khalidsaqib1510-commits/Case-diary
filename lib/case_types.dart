@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'common.dart';
+import 'models.dart';
 import 'places.dart';
 
 /// The nature of a case ("case shape"), e.g. specific performance suit or execution in a family court.
@@ -137,4 +138,31 @@ class CaseNatureField extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// The class (field) of a case, worked out by itself from its nature, title, FIR and court:
+/// civil, criminal, family, rent, revenue, banking, constitutional ... or 'other'.
+String caseClass(CaseRec c) {
+  final n = placeNorm(c.caseCategory);
+  if (n.isNotEmpty) {
+    for (final e in caseNatures.entries) {
+      for (final x in e.value) {
+        if (placeNorm(x[0]) == n || placeNorm(x[1]) == n) return e.key;
+      }
+    }
+  }
+  final s = '${c.caseCategory} ${c.title} ${c.stage}'.toLowerCase();
+  bool has(List<String> w) => w.any(s.contains);
+  if (c.courtType == 'fam' || has(['family', 'عائلی', 'khula', 'خلع', 'maintenance', 'نان نفقہ', 'custody', 'حضانت', 'guardian', 'dowry', 'جہیز', 'نکاح', 'طلاق'])) {
+    return 'family';
+  }
+  if (c.firNo.isNotEmpty || has(['criminal', 'فوجداری', 'bail', 'ضمانت', 'fir', 'challan', 'چالان', 'ppc', 'تعزیرات', 'state vs', 'سرکار بنام', 'استغاثہ'])) {
+    return 'criminal';
+  }
+  if (has(['rent', 'کرایہ', 'ejectment', 'بے دخلی'])) return 'rent';
+  if (has(['revenue', 'مال', 'mutation', 'انتقال', 'tehsildar', 'تحصیلدار', 'girdawari'])) return 'revenue';
+  if (has(['bank', 'بینک', 'loan', 'قرضہ'])) return 'banking';
+  if (has(['writ', 'رٹ', 'constitutional', 'آئینی'])) return 'constitutional';
+  if (has(['civil', 'دیوانی', 'suit', 'دعوی', 'دعویٰ', 'execution', 'اجرا', 'specific performance', 'declaration', 'injunction'])) return 'civil';
+  return 'other';
 }
