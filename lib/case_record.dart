@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:open_filex/open_filex.dart';
@@ -15,10 +17,14 @@ import 'common.dart';
 import 'local_files.dart';
 import 'models.dart';
 import 'scan.dart';
+import 'share.dart';
 import 'store.dart';
 
 // Papers per hearing, the whole case file as one zip, and a printable PDF record of all hearings.
 // Everything stays on the phone (storage policy): nothing here goes to our server.
+
+/// Changes when papers are restored, so every hearing's list reloads.
+final docsVersion = ValueNotifier<int>(0);
 
 /// Papers attached to one hearing (by its date), with an attach button. Kept by date, so a refresh of the
 /// hearings from the official site does not lose or move them.
@@ -35,7 +41,14 @@ class _HearingDocsState extends State<HearingDocs> {
   @override
   void initState() {
     super.initState();
+    docsVersion.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    docsVersion.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -92,7 +105,8 @@ class _HearingDocsState extends State<HearingDocs> {
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(leading: const Icon(Icons.open_in_new), title: Text(t('کھولیں', 'Open')), onTap: () => Navigator.pop(c, 'open')),
-          ListTile(leading: const Icon(Icons.share), title: Text(t('بھیجیں', 'Send')), onTap: () => Navigator.pop(c, 'share')),
+          ListTile(leading: const Icon(Icons.download), title: Text(t('ڈاؤن لوڈ یا بھیجیں', 'Download or send')), onTap: () => Navigator.pop(c, 'share')),
+          ListTile(leading: const Icon(Icons.drive_file_rename_outline), title: Text(t('نام بدلیں', 'Rename')), onTap: () => Navigator.pop(c, 'rename')),
           ListTile(
               leading: Icon(Icons.delete_outline, color: Colors.red.shade700),
               title: Text(t('حذف کریں', 'Delete')),
@@ -103,8 +117,29 @@ class _HearingDocsState extends State<HearingDocs> {
     if (what == 'open') {
       await OpenFilex.open(await LocalFiles.I.pathOf(f));
     } else if (what == 'share') {
-      final ext = '${f['file']}'.split('.').last;
-      await SharePlus.instance.share(ShareParams(files: [XFile(await LocalFiles.I.pathOf(f), name: '${f['name']}.$ext')]));
+      final ext = '${f['file']}'.split('.').last.toLowerCase();
+      final path = await LocalFiles.I.pathOf(f);
+      if (!mounted) return;
+      await saveOrSend(context, '${_safe('${f['name']}')}.$ext', await File(path).readAsBytes(),
+          ext == 'pdf' ? 'application/pdf' : (ext == 'png' ? 'image/png' : 'image/jpeg'), path: path);
+    } else if (what == 'rename') {
+      final n = TextEditingController(text: '${f['name']}');
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(t('نیا نام', 'New name')),
+          content: TextField(controller: n, autofocus: true),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(t('واپس', 'Back'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(t('محفوظ کریں', 'Save'))),
+          ],
+        ),
+      );
+      if (ok == true && n.text.trim().isNotEmpty) {
+        await LocalFiles.I.rename(f['id'], n.text.trim());
+        _load();
+      }
     } else if (what == 'delete') {
       await LocalFiles.I.delete(f);
       _load();
@@ -173,9 +208,18 @@ Future<Uint8List> casePdf(CaseRec c) async {
         alignment: pw.Alignment.centerRight,
         child: pw.Text('${ctx.pageNumber} / ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600))),
     build: (ctx) => [
-      tx(_caseName(c), b: true, size: 16),
-      pw.SizedBox(height: 4),
-      tx('${t('کیس کا ریکارڈ', 'Case record')}  ·  ${_dmy(today())}', size: 9),
+      pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        pw.Expanded(
+            child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          tx(_caseName(c), b: true, size: 16),
+          pw.SizedBox(height: 4),
+          tx('${t('کیس کا ریکارڈ', 'Case record')}  ·  ${_dmy(today())}', size: 9),
+        ])),
+        pw.Column(children: [
+          pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: myCaseLink(c.id), width: 64, height: 64),
+          pw.SizedBox(width: 110, child: tx(t('ایپ میں وکیل کے اپنے اکاؤنٹ سے اسکین کریں', "Scan in the app, in the lawyer's own account"), size: 7)),
+        ]),
+      ]),
       pw.SizedBox(height: 10),
       pw.Table(columnWidths: {0: const pw.FixedColumnWidth(95), 1: const pw.FlexColumnWidth()}, children: [
         for (final (k, v) in info)
@@ -224,12 +268,13 @@ Future<void> printCaseRecord(CaseRec c) async {
 }
 
 /// Shares the PDF record (mail, WhatsApp, Bluetooth, Zapya, Drive ...).
-Future<void> shareCaseRecord(CaseRec c) async {
+Future<void> shareCaseRecord(BuildContext context, CaseRec c) async {
   final bytes = await casePdf(c);
   final dir = await getTemporaryDirectory();
   final f = File('${dir.path}/${_safe(_caseName(c))} - ${t('ریکارڈ', 'record')}.pdf');
   await f.writeAsBytes(bytes, flush: true);
-  await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'application/pdf')], text: _caseName(c)));
+  if (!context.mounted) return;
+  await saveOrSend(context, f.path.split('/').last, bytes, 'application/pdf', path: f.path);
 }
 
 /// One zip of the whole case: the PDF record, then a folder per hearing (in order) with its papers, then other papers.
@@ -246,6 +291,7 @@ Future<File> caseZip(CaseRec c) async {
   }
   dates.sort();
   final used = <String>{};
+  final manifest = <Map<String, dynamic>>[];
   Future<void> put(String folder, Map<String, dynamic> f) async {
     final file = File(await LocalFiles.I.pathOf(f));
     if (!await file.exists()) return;
@@ -256,6 +302,7 @@ Future<File> caseZip(CaseRec c) async {
     }
     used.add(name);
     a.add(ArchiveFile.bytes(name, await file.readAsBytes()));
+    manifest.add({'path': name, 'name': f['name'], 'hearing': f['hearing'] ?? '', 'kind': f['kind'] ?? '', 'pages': f['pages'] ?? 0});
   }
 
   for (var i = 0; i < dates.length; i++) {
@@ -268,6 +315,8 @@ Future<File> caseZip(CaseRec c) async {
   for (final f in files.where((f) => '${f['hearing'] ?? ''}'.isEmpty)) {
     await put(t('دیگر کاغذات', 'Other papers'), f);
   }
+  // a list of the papers, so the app can put each one back under its hearing (see restoreFromZip)
+  a.add(ArchiveFile.string('case-diary.json', jsonEncode({'app': 'case-diary', 'case_id': c.id, 'files': manifest})));
   final bytes = ZipEncoder().encodeBytes(a);
   final dir = await getApplicationDocumentsDirectory();
   final out = Directory('${dir.path}/case_zips');
@@ -283,7 +332,8 @@ Future<void> shareCaseZip(BuildContext context, CaseRec c) async {
   toast(context, t('فائل بن رہی ہے…', 'Making the file…'));
   try {
     final f = await caseZip(c);
-    await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'application/zip')], text: _caseName(c)));
+    if (!context.mounted) return;
+    await saveOrSend(context, f.path.split('/').last, await f.readAsBytes(), 'application/zip', path: f.path);
   } catch (e) {
     if (context.mounted) toast(context, '$e');
   }
@@ -314,7 +364,7 @@ class CaseRecordButtons extends StatelessWidget {
           FilledButton.tonalIcon(
               onPressed: () async {
                 try {
-                  await shareCaseRecord(c);
+                  await shareCaseRecord(context, c);
                 } catch (e) {
                   if (context.mounted) toast(context, '$e');
                 }
@@ -331,6 +381,99 @@ class CaseRecordButtons extends StatelessWidget {
               },
               icon: const Icon(Icons.print_outlined),
               label: Text(t('پرنٹ', 'Print'))),
+          if (LocalFiles.supported)
+            OutlinedButton.icon(
+                onPressed: () => restoreFromZip(context, c, () => docsVersion.value++),
+                icon: const Icon(Icons.unarchive_outlined),
+                label: Text(t('ZIP سے کاغذات واپس لائیں', 'Restore papers from ZIP'))),
         ]),
       );
+}
+
+
+/// Asks: save in the phone (a folder the person picks, such as Downloads) or send (mail, Bluetooth, Zapya, WhatsApp ...).
+Future<void> saveOrSend(BuildContext context, String fileName, Uint8List bytes, String mime, {String? path}) async {
+  final what = await showModalBottomSheet<String>(
+    context: context,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(title: Text(fileName, style: const TextStyle(fontWeight: FontWeight.bold))),
+        ListTile(
+            leading: const Icon(Icons.download),
+            title: Text(t('موبائل میں محفوظ کریں (ڈاؤن لوڈ)', 'Save in the phone (download)')),
+            onTap: () => Navigator.pop(c, 'save')),
+        ListTile(
+            leading: const Icon(Icons.share),
+            title: Text(t('بھیجیں: ای میل، بلوٹوتھ، Zapya، WhatsApp وغیرہ', 'Send: email, Bluetooth, Zapya, WhatsApp ...')),
+            onTap: () => Navigator.pop(c, 'send')),
+      ]),
+    ),
+  );
+  try {
+    if (what == 'save') {
+      final r = await FilePicker.saveFile(fileName: fileName, bytes: bytes, mimeType: mime);
+      if (r != null && context.mounted) toast(context, t('موبائل میں محفوظ ہو گئی', 'Saved in the phone'));
+    } else if (what == 'send') {
+      final x = path != null ? XFile(path, mimeType: mime, name: fileName) : XFile.fromData(bytes, mimeType: mime, name: fileName);
+      await SharePlus.instance.share(ShareParams(files: [x]));
+    }
+  } catch (e) {
+    if (context.mounted) toast(context, '$e');
+  }
+}
+
+/// Puts the papers of a saved case ZIP back on the phone, each under its hearing (a lost or new phone).
+Future<void> restoreFromZip(BuildContext context, CaseRec c, VoidCallback done) async {
+  try {
+    final r = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+    if (r.isEmpty) return;
+    final arc = ZipDecoder().decodeBytes(await r.first.readAsBytes());
+    final man = arc.findFile('case-diary.json');
+    var list = <Map<String, dynamic>>[];
+    var fromCase = '';
+    if (man != null) {
+      final j = jsonDecode(utf8.decode(man.content)) as Map;
+      fromCase = '${j['case_id'] ?? ''}';
+      list = [for (final e in (j['files'] as List? ?? [])) Map<String, dynamic>.from(e as Map)];
+    } else {
+      // an older ZIP: the folder name starts with the number and the date (dd-mm-yyyy)
+      for (final f in arc.files) {
+        if (!f.isFile || !f.name.contains('/')) continue;
+        final m = RegExp(r'(\d{2})-(\d{2})-(\d{4})').firstMatch(f.name.split('/').first);
+        final file = f.name.split('/').last;
+        list.add({'path': f.name, 'name': file.contains('.') ? file.substring(0, file.lastIndexOf('.')) : file,
+          'hearing': m == null ? '' : '${m[3]}-${m[2]}-${m[1]}'});
+      }
+    }
+    if (!context.mounted) return;
+    if (fromCase.isNotEmpty && fromCase != c.id) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (d) => AlertDialog(
+          content: Text(t('یہ ZIP کسی اور کیس کی لگتی ہے۔ پھر بھی اس کے کاغذات اس کیس میں ڈالیں؟', 'This ZIP seems to be from another case. Put its papers into this case anyway?')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('نہیں', 'No'))),
+            FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(t('ہاں', 'Yes'))),
+          ],
+        ),
+      );
+      if (go != true) return;
+    }
+    final have = await LocalFiles.I.ofCase(c.id);
+    var added = 0;
+    for (final e in list) {
+      final f = arc.findFile('${e['path']}');
+      if (f == null || !f.isFile) continue;
+      final name = '${e['name'] ?? 'Paper'}', hearing = '${e['hearing'] ?? ''}';
+      if (have.any((x) => x['name'] == name && '${x['hearing'] ?? ''}' == hearing)) continue; // already there
+      final ext = f.name.contains('.') ? f.name.split('.').last.toLowerCase() : 'pdf';
+      await LocalFiles.I.add(c.id, Uint8List.fromList(f.content), name, ext,
+          pages: (e['pages'] as num?)?.toInt() ?? 0, kind: '${e['kind'] ?? 'upload'}', hearing: hearing);
+      added++;
+    }
+    done();
+    if (context.mounted) toast(context, t('$added کاغذات واپس آ گئے', '$added papers restored'));
+  } catch (e) {
+    if (context.mounted) toast(context, '$e');
+  }
 }

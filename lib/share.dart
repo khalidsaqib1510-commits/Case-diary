@@ -7,11 +7,17 @@ import 'messages.dart';
 import 'models.dart';
 import 'status.dart';
 import 'store.dart';
+import 'lawyer.dart';
+import 'local_files.dart';
 
 /// The web address of the app. QR codes hold links to it, so a phone camera without the app also opens something useful.
 const webBase = 'https://khalidsaqib1510-commits.github.io/Case-diary/';
 String caseLink(String code) => '$webBase?case=$code';
 String lawyerLink(String code) => '$webBase?lawyer=$code';
+
+/// The QR on a case record PDF: opens the case only inside the account that owns it (the server shows a case to
+/// nobody else), so the PDF can be shared without giving anyone access.
+String myCaseLink(String id) => '$webBase?mycase=$id';
 
 /// Reads a scanned text: ('case', code), ('lawyer', code), or null when it is not one of ours.
 (String, String)? parseShareCode(String text) {
@@ -21,6 +27,8 @@ String lawyerLink(String code) => '$webBase?lawyer=$code';
   if (c != null && c.isNotEmpty) return ('case', c);
   final l = u.queryParameters['lawyer'];
   if (l != null && l.isNotEmpty) return ('lawyer', l);
+  final m = u.queryParameters['mycase'];
+  if (m != null && m.isNotEmpty) return ('mycase', m);
   return null;
 }
 
@@ -39,6 +47,19 @@ String _err(Object e) {
 Future<void> handleShareCode(BuildContext context, String kind, String code) async {
   final s = Store.I;
   final role = s.me?.role;
+  if (kind == 'mycase') {
+    final c = s.cases.where((x) => x.id == code).firstOrNull;
+    if (c == null) {
+      return toast(context, t('یہ کیس اس اکاؤنٹ میں نہیں ہے۔ جس وکیل کے اکاؤنٹ کا کیس ہے، اسی سے لاگ ان کریں۔',
+          'This case is not in this account. Sign in with the account of the lawyer whose case it is.'));
+    }
+    openCase(context, c);
+    if (LocalFiles.supported && (await LocalFiles.I.ofCase(c.id)).isEmpty && context.mounted) {
+      toast(context, t('کیس کھل گیا۔ کاغذات واپس لانے کے لیے کیس کے صفحے پر "ZIP سے کاغذات واپس لائیں" دبائیں۔',
+          'Case opened. To bring its papers back, press "Restore papers from ZIP" on the case page.'));
+    }
+    return;
+  }
   try {
     if (kind == 'case') {
       final c = await s.caseByCode(code);
