@@ -301,7 +301,32 @@ class CaseDetail extends StatelessWidget {
                   icon: const Icon(Icons.qr_code_2),
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CaseSharePage(caseRec: c))),
                 ),
-              if (isOwner) IconButton(icon: const Icon(Icons.edit), onPressed: () => openCaseForm(context, c)),
+              if (isOwner) IconButton(tooltip: t('ترمیم', 'Edit'), icon: const Icon(Icons.edit), onPressed: () => openCaseForm(context, c)),
+              if (isOwner)
+                IconButton(
+                  tooltip: t('مقدمہ حذف کریں', 'Delete case'),
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (d) => AlertDialog(
+                        title: Text(t('یہ مقدمہ حذف کریں؟', 'Delete this case?')),
+                        content: Text(t('مقدمہ، اس کی پیشیاں اور نوٹس آپ کی ڈائری سے مکمل مٹ جائیں گے۔ یہ واپس نہیں ہو سکتا۔ دوسرے فریقین کا اپنا ریکارڈ نہیں مٹتا۔',
+                            'The case, its hearings and notes are removed from your diary for good. This cannot be undone. Other parties keep their own records.')),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(t('واپس', 'Back'))),
+                          FilledButton(
+                              style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+                              onPressed: () => Navigator.pop(d, true),
+                              child: Text(t('حذف کریں', 'Delete'))),
+                        ],
+                      ),
+                    );
+                    if (ok != true) return;
+                    await Store.I.deleteCase(c);
+                    if (context.mounted) Navigator.popUntil(context, (r) => r.isFirst);
+                  },
+                ),
               if (share != null)
                 IconButton(
                   tooltip: t('یہ شیئر چھوڑ دیں', 'Leave this shared case'),
@@ -375,9 +400,9 @@ class CaseDetail extends StatelessWidget {
                     if (isOwner && c.moreClients.isNotEmpty) ...[
                       // one tap: the same message to every client of this case
                       FilledButton.tonalIcon(
-                          onPressed: () => smsToMany([for (final k in c.allClients) if (k.phone.isNotEmpty) k.phone], defaultMsg(c, lawyer?.name ?? '', name: '')),
+                          onPressed: () => messageAllClients(context, c, defaultMsg(c, lawyer?.name ?? '', name: '')),
                           icon: const Icon(Icons.groups),
-                          label: Text(t('سب کلائنٹس کو SMS', 'SMS to all clients'))),
+                          label: Text(t('سب کلائنٹس کو پیغام', 'Message all clients'))),
                       for (final k in c.moreClients)
                         if ((k['phone'] ?? '').isNotEmpty)
                           OutlinedButton.icon(
@@ -596,6 +621,7 @@ class _CaseFormState extends State<CaseForm> {
   String linkedCourt = '';
   int _gen = 0; // rebuilds the nature field after the app fills it
   Map<String, dynamic>? official; // the court picked from the official list (has the site's court id)
+  CauseListPick? found; // what the official page said, sent to the shared record after saving
 
   /// The case number is usually not on the file: find it on the court's cause list of one day the case was fixed.
   Future<void> _findNumber() async {
@@ -615,6 +641,7 @@ class _CaseFormState extends State<CaseForm> {
             date: picked, partyA: f('partyA').text, partyB: f('partyB').text, nature: f('caseCategory').text, firNo: f('firNo').text,
             instituted: c.institutionDate))));
     if (r == null || !mounted) return;
+    found = r;
     final items = [
       FillItem(t('کیس نمبر', 'Case number'), r.caseNo, f('caseNo').text),
       FillItem(t('سال', 'Year'), r.year, f('caseYear').text),
@@ -826,6 +853,15 @@ class _CaseFormState extends State<CaseForm> {
     }
     c.closed = c.status != 'pending';
     await Store.I.saveCase(c);
+    final r = found;
+    if (serverMode && r != null && r.next.isNotEmpty && c.caseNo.replaceAll(RegExp(r'[^0-9]'), '') == r.caseNo) {
+      // the date read from the official page also goes to the shared record, for everyone linked to this case
+      try {
+        await Store.I.caseFromPortal('case', c.id,
+            caseNo: r.caseNo, next: r.next, stage: r.stage, proc: r.hearings.lastOrNull?.proceedings ?? '', judge: r.judge,
+            portalId: r.pageUrl, raw: 'add ${r.titleEn} ${r.caseNo} next ${r.next} ${r.stage}');
+      } catch (_) {}
+    }
     if (!mounted) return;
     toast(context, t('محفوظ ہو گیا', 'Saved'));
     final nav = Navigator.of(context);
@@ -1192,4 +1228,55 @@ class ReminderLog extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// One message to every client of a case: all are ticked, the lawyer can untick anyone, edit the text, then send.
+Future<void> messageAllClients(BuildContext context, CaseRec c, String text) async {
+  final list = [for (final k in c.allClients) if (k.phone.isNotEmpty) k];
+  final on = List<bool>.filled(list.length, true);
+  final msg = TextEditingController(text: text);
+  await showDialog<void>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) {
+        final picked = [for (var i = 0; i < list.length; i++) if (on[i]) list[i]];
+        return AlertDialog(
+          title: Text(t('اس کیس کے سب کلائنٹس کو پیغام', 'Message to all clients of this case')),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (var i = 0; i < list.length; i++)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: on[i],
+                  onChanged: (v) => set(() => on[i] = v == true),
+                  title: Text(list[i].name.isEmpty ? list[i].phone : list[i].name),
+                  subtitle: Text(list[i].phone, textDirection: TextDirection.ltr),
+                  secondary: IconButton(
+                      tooltip: 'WhatsApp',
+                      icon: const Icon(Icons.chat, color: Color(0xFF1FA855)),
+                      onPressed: () => whatsapp(list[i].phone, msg.text)),
+                ),
+              const SizedBox(height: 8),
+              TextField(controller: msg, maxLines: 5, decoration: InputDecoration(labelText: t('پیغام', 'Message'))),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: Text(t('واپس', 'Back'))),
+            FilledButton.icon(
+              onPressed: picked.isEmpty
+                  ? null
+                  : () {
+                      Navigator.pop(d);
+                      smsToMany([for (final k in picked) k.phone], msg.text);
+                    },
+              icon: const Icon(Icons.sms),
+              label: Text(t('${picked.length} کو SMS', 'SMS to ${picked.length}')),
+            ),
+          ],
+        );
+      },
+    ),
+  );
 }

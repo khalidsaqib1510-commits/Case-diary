@@ -458,6 +458,7 @@ class _FollowFormState extends State<FollowForm> {
         q: CauseListQuery(district: '${court['district'] ?? district.text}', courtExtId: '${court['ext_id']}', courtLabel: '${court['label']}',
             date: picked, partyA: title.text, nature: nature.text))));
     if (r == null || !mounted) return;
+    found = r;
     final items = [
       FillItem(t('کیس نمبر', 'Case number'), r.caseNo, no.text),
       FillItem(t('سال', 'Year'), r.year, year.text),
@@ -491,6 +492,8 @@ class _FollowFormState extends State<FollowForm> {
     await _findNumber();
   }
 
+  CauseListPick? found; // what the official page said, sent to the shared record after saving
+
   Future<void> _save({bool online = false}) async {
     if (online && (no.text.trim().isEmpty || district.text.trim().isEmpty)) {
       return toast(context, t('آن لائن تلاش کے لیے ضلع اور کیس نمبر لکھیں۔ پنجاب کی سرکاری ویب سائٹ کیس نمبر کے بغیر نہیں ڈھونڈتی۔',
@@ -508,6 +511,18 @@ class _FollowFormState extends State<FollowForm> {
         year.text = enDigits(year.text);
         final caseNo = no.text.trim().isEmpty ? '?${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}' : no.text.trim();
         await Store.I.follow(courtType, caseNo, year.text, details: _details(caseNo));
+        final r = found;
+        if (serverMode && r != null && r.next.isNotEmpty && caseNo.replaceAll(RegExp(r'[^0-9]'), '') == r.caseNo) {
+          // the date read from the official page also goes to the shared record of this case
+          final nf = Store.I.myFollows().where((x) => x.caseNo == caseNo && x.courtType == courtType).firstOrNull;
+          if (nf != null) {
+            try {
+              await Store.I.caseFromPortal('follow', nf.id,
+                  caseNo: r.caseNo, next: r.next, stage: r.stage, proc: r.hearings.lastOrNull?.proceedings ?? '', judge: r.judge,
+                  portalId: r.pageUrl, raw: 'add ${r.titleEn} ${r.caseNo} next ${r.next} ${r.stage}');
+            } catch (_) {}
+          }
+        }
         if (papers.isNotEmpty && LocalFiles.supported) {
           final f = Store.I.myFollows().where((x) => x.caseNo == caseNo && x.courtType == courtType).firstOrNull;
           if (f != null) {
