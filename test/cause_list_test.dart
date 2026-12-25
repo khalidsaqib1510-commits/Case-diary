@@ -1,3 +1,4 @@
+import 'package:case_diary/auto_check.dart';
 import 'package:case_diary/cause_list.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -65,5 +66,20 @@ void main() {
     expect(p.hearings.first.next, '2026-11-25');
     expect(p.judge, contains('Adnan Qamar'));
     expect(p.titleUr, contains('بنام'));
+  });
+
+  test('reads the case page from plain HTML', () {
+    const html = '''<html><body><h3>muhammad usman VS muhammad nawaz</h3><h4>محمد عثمان بنام محمد نواز</h4>
+<table><tr><th>Case Status</th><th>Case No.</th><th>Institution No. &amp; Date</th><th>Case Category</th></tr>
+<tr><td><span class="badge">Pending</span></td><td>119301125</td><td>0 / 25-03-2025</td><td>Regular Civil Suit</td></tr></table>
+<table><tr><td colspan="4">Mr. Muhammad Adnan Qamar, Civil Judge Ist Class</td></tr>
+<tr><th>Sr. #</th><th>Proceeding Date</th><th>Stage</th><th>Short Order</th></tr>
+<tr><td>19</td><td>18-01-2099</td><td>Cross Examination of Witnesses</td><td></td></tr>
+<tr><td>18</td><td>25-11-2026</td><td>Evidence</td><td>Now to come up<br>for evidence</td></tr></table></body></html>''';
+    final d = parseCaseDetail(htmlPage(html, 'https://dsj.punjab.gov.pk/casedetail/abc'))!;
+    expect(d.caseNo, '119301125');
+    expect(d.next, '2099-01-18');
+    expect(d.hearings.single.proceedings, 'Now to come up for evidence');
+    expect(d.titleEn, contains('VS'));
   });
 }

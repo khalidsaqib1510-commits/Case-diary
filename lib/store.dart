@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'i18n.dart';
 import 'local_files.dart';
+import 'auto_check.dart';
 import 'captcha.dart';
 import 'countries.dart';
 import 'models.dart';
@@ -272,6 +273,8 @@ class Store extends ChangeNotifier {
     }
     loading = false;
     notifyListeners();
+    // cases whose hearing date has passed refresh themselves from their saved official page
+    AutoCheck.run().catchError((_) {});
   }
 
   void _addUser(AppUser u) {
