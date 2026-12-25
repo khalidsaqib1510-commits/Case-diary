@@ -9,6 +9,7 @@ import 'identity.dart';
 import 'models.dart';
 import 'status.dart';
 import 'store.dart';
+import 'team_call.dart';
 
 /// First screen: choose language, then sign in or create one of the account types.
 class WelcomeScreen extends StatelessWidget {
@@ -531,6 +532,7 @@ class AccountCard extends StatelessWidget {
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyPersonPage())),
             ),
           const AppLockTile(),
+          if (serverMode && me.role != Role.admin) const TeamCallTile(),
           if (serverMode && !Store.I.isGoogleUser)
             ListTile(
               contentPadding: EdgeInsets.zero,

@@ -9,6 +9,7 @@ import 'common.dart';
 import 'models.dart';
 import 'online_case.dart';
 import 'store.dart';
+import 'team_call.dart';
 
 /// After a hearing date has passed, the app refreshes the case by itself from the case's own page on the Punjab
 /// case management site (dsj.punjab.gov.pk/casedetail/...), the address the site gave when the user found the case.
@@ -61,6 +62,7 @@ class AutoCheck {
               await s.prefs.setString('officialwarn_told_$id', warn);
               await notify(id.hashCode & 0x3fffffff, urgent: true,
                   title: t('⚠️ سرکاری ریکارڈ میں انتباہ: $name', '⚠️ Warning in the official record: $name'), body: warn);
+              await reportUrgent(kind: 'warning', caseKind: kind, caseId: id, title: name, caseNo: d.caseNo, court: d.judge, text: warn, next: d.next);
             }
           }
           if (d.next.isEmpty || d.next == myNext) continue; // no new date on the site yet
@@ -70,6 +72,9 @@ class AutoCheck {
               raw: 'auto ${d.titleEn} ${d.caseNo} next ${d.next} ${d.stage}');
           changed = true;
           final close = unusuallyClose(d);
+          if (close) {
+            await reportUrgent(kind: 'soon', caseKind: kind, caseId: id, title: name, caseNo: d.caseNo, court: d.judge, text: d.stage, next: d.next);
+          }
           await notify((id.hashCode + 1) & 0x3fffffff, urgent: close,
               title: close
                   ? t('⏰ بہت قریب پیشی: ${dayName(d.next)} ${showDate(d.next)}', '⏰ Hearing very soon: ${dayName(d.next)} ${showDate(d.next)}')

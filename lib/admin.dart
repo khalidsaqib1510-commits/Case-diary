@@ -16,6 +16,7 @@ import 'online_case.dart';
 import 'roster_import.dart';
 import 'places.dart';
 import 'store.dart';
+import 'team_call.dart';
 import 'team.dart';
 
 /// App team interface: approve lawyers and see everything.
@@ -113,6 +114,8 @@ class _AdminMenu extends StatelessWidget {
           if (serverMode && s.can('courts')) item(Icons.groups_outlined, t('ججوں کی سرکاری فہرستیں', 'Official judge lists'), () => const RosterImportPage()),
           if (serverMode && (s.can('courts') || s.can('search')))
             item(Icons.rule, t('آن لائن چیک میں اختلاف', 'Online check conflicts'), () => const OfficialConflictsPage()),
+          if (serverMode && (s.can('public') || s.can('lawyers')))
+            item(Icons.support_agent, t('فوری کیس: کال کی فہرست', 'Urgent cases to call'), () => const UrgentCallsPage()),
           if (serverMode && s.can('broadcast')) item(Icons.campaign, t('اعلان بھیجیں', 'Send announcement'), () => const BroadcastPage()),
           if (serverMode && (s.can('bars') || s.can('posts')))
             item(Icons.flag_outlined, t('پیغامات اور پوسٹوں کی شکایات', 'Reported messages and posts'), () => const MessageReportsPage()),
@@ -775,6 +778,14 @@ void openPersonForTeam(BuildContext context, String id, {required bool lawyer}) 
             onTap: () {
               Navigator.pop(c);
               Navigator.push(context, MaterialPageRoute(builder: (_) => IdDocsPage(userId: id)));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.support_agent),
+            title: Text(t('ٹیم کال سروس (ایمرجنسی)', 'Team call service (emergency)')),
+            onTap: () {
+              Navigator.pop(c);
+              editCallService(context, id, Store.I.users.where((u) => u.id == id).firstOrNull?.name ?? '');
             },
           ),
         ]),
