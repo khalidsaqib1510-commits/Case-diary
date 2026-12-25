@@ -178,7 +178,7 @@ Future<pw.Font> _font(String name) async => pw.Font.ttf(await rootBundle.load('a
 bool _rtl(String s) => RegExp(r'[\u0600-\u06FF]').hasMatch(s);
 
 /// The PDF record: case details on top, then every hearing in order (oldest first), with the papers attached to each.
-Future<Uint8List> casePdf(CaseRec c) async {
+Future<Uint8List> casePdf(CaseRec c, {bool withClients = false}) async {
   final base = await _font('NotoSans-Regular.ttf'), bold = await _font('NotoSans-Bold.ttf');
   final ur = await _font('NotoNaskhArabic-Regular.ttf'), urBold = await _font('NotoNaskhArabic-Bold.ttf');
   var files = <Map<String, dynamic>>[];
@@ -202,7 +202,7 @@ Future<Uint8List> casePdf(CaseRec c) async {
     (t('مرحلہ', 'Stage'), c.stage),
     (t('اگلی پیشی', 'Next hearing'), c.next.isEmpty ? '' : _dmy(c.next)),
     if (c.lawyerLine.isNotEmpty) (t('وکیل', 'Lawyer'), c.lawyerLine),
-    (t('کلائنٹ', 'Client'), c.allClients.map((k) => [k.name, k.phone].where((x) => x.isNotEmpty).join(' ')).join(', ')),
+    if (withClients) (t('کلائنٹ', 'Client'), c.allClients.map((k) => [k.name, k.phone].where((x) => x.isNotEmpty).join(' ')).join(', ')),
     if (c.firNo.isNotEmpty) ('FIR', [c.firNo, c.firYear, c.policeStation].where((x) => x.isNotEmpty).join(' / ')),
   ].where((e) => e.$2.isNotEmpty).toList();
   doc.addPage(pw.MultiPage(
@@ -266,15 +266,18 @@ Future<Uint8List> casePdf(CaseRec c) async {
 }
 
 /// Opens the phone's print screen (it can also save as PDF).
-Future<void> printCaseRecord(CaseRec c) async {
-  final bytes = await casePdf(c);
+Future<void> printCaseRecord(CaseRec c, {bool withClients = false}) async {
+  final bytes = await casePdf(c, withClients: withClients);
   await Printing.layoutPdf(name: _safe('${_caseName(c)} record'), onLayout: (_) async => bytes);
 }
 
 /// Shares the PDF record (mail, WhatsApp, Bluetooth, Zapya, Drive ...).
 Future<void> shareCaseRecord(BuildContext context, CaseRec c) async {
   if (!await confirmOwner(context, t('کیس ریکارڈ بھیجنے کے لیے تصدیق کریں', 'Confirm to send the case record'))) return;
-  final bytes = await casePdf(c);
+  if (!context.mounted) return;
+  final withClients = await askClientDetails(context, c);
+  if (withClients == null) return;
+  final bytes = await casePdf(c, withClients: withClients);
   final dir = await getTemporaryDirectory();
   final f = File('${dir.path}/${_safe(_caseName(c))} - ${t('ریکارڈ', 'record')}.pdf');
   await f.writeAsBytes(bytes, flush: true);
@@ -283,9 +286,9 @@ Future<void> shareCaseRecord(BuildContext context, CaseRec c) async {
 }
 
 /// One zip of the whole case: the PDF record, then a folder per hearing (in order) with its papers, then other papers.
-Future<File> caseZip(CaseRec c) async {
+Future<File> caseZip(CaseRec c, {bool withClients = false}) async {
   final a = Archive();
-  a.add(ArchiveFile.bytes('00 ${t('کیس کا ریکارڈ', 'Case record')}.pdf', await casePdf(c)));
+  a.add(ArchiveFile.bytes('00 ${t('کیس کا ریکارڈ', 'Case record')}.pdf', await casePdf(c, withClients: withClients)));
   final files = await LocalFiles.I.ofCase(c.id);
   final hearings = [...c.history]..sort((a, b) => a.date.compareTo(b.date));
   final dates = [for (final h in hearings) h.date];
@@ -336,9 +339,11 @@ Future<File> caseZip(CaseRec c) async {
 Future<void> shareCaseZip(BuildContext context, CaseRec c) async {
   if (!await confirmOwner(context, t('کیس فائل بنانے اور بھیجنے کے لیے تصدیق کریں', 'Confirm to make and send the case file'))) return;
   if (!context.mounted) return;
+  final withClients = await askClientDetails(context, c);
+  if (withClients == null || !context.mounted) return;
   toast(context, t('فائل بن رہی ہے…', 'Making the file…'));
   try {
-    final f = await caseZip(c);
+    final f = await caseZip(c, withClients: withClients);
     if (!context.mounted) return;
     await saveOrSend(context, f.path.split('/').last, await f.readAsBytes(), 'application/zip', path: f.path);
   } catch (e) {
@@ -381,8 +386,11 @@ class CaseRecordButtons extends StatelessWidget {
           OutlinedButton.icon(
               onPressed: () async {
                 if (!await confirmOwner(context, t('کیس ریکارڈ پرنٹ کرنے کے لیے تصدیق کریں', 'Confirm to print the case record'))) return;
+                if (!context.mounted) return;
+                final withClients = await askClientDetails(context, c);
+                if (withClients == null) return;
                 try {
-                  await printCaseRecord(c);
+                  await printCaseRecord(c, withClients: withClients);
                 } catch (e) {
                   if (context.mounted) toast(context, '$e');
                 }
@@ -493,3 +501,39 @@ CaseRec followAsCase(Follow f) => CaseRec(
       courtType: f.courtType, province: f.province, district: f.district, courtName: f.courtName, next: f.next, stage: f.stage,
       history: f.history,
     )..lawyerLine = [f.lawyerName, f.lawyerPhone].where((x) => x.isNotEmpty).join(' ');
+
+
+/// Asks whether the clients' names and numbers go into the file. Starts with "no", since these files get shared.
+/// null = cancelled. A case without clients is not asked.
+Future<bool?> askClientDetails(BuildContext context, CaseRec c) async {
+  if (c.allClients.isEmpty) return false;
+  var withClients = false;
+  return showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: Text(t('فائل میں کیا شامل ہو؟', 'What goes into the file?')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          RadioListTile<bool>(
+            contentPadding: EdgeInsets.zero,
+            value: false,
+            groupValue: withClients,
+            onChanged: (v) => set(() => withClients = v!),
+            title: Text(t('صرف کیس ریکارڈ اور کاغذات', 'Only the case record and papers')),
+          ),
+          RadioListTile<bool>(
+            contentPadding: EdgeInsets.zero,
+            value: true,
+            groupValue: withClients,
+            onChanged: (v) => set(() => withClients = v!),
+            title: Text(t('کلائنٹ کا نام اور نمبر بھی', "Also the clients' names and numbers")),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(t('واپس', 'Back'))),
+          FilledButton(onPressed: () => Navigator.pop(d, withClients), child: Text(t('آگے', 'Next'))),
+        ],
+      ),
+    ),
+  );
+}
