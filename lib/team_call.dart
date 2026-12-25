@@ -1,6 +1,10 @@
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auto_check.dart';
+import 'cause_list.dart';
 import 'common.dart';
 import 'lawyer.dart' show DateField;
 import 'store.dart';
@@ -52,8 +56,8 @@ class _TeamCallTileState extends State<TeamCallTile> {
           title: Text(t('ایمرجنسی میں ٹیم کال', 'Team call in an emergency')),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(t(
-                'اگر سرکاری ریکارڈ میں آپ کے کیس میں غیر حاضری، یکطرفہ کاروائی یا خارج ہونا لکھا آئے، یا پیشی اچانک بہت قریب لگ جائے، تو ہماری ٹیم آپ کو فون کر کے بتائے گی۔ یہ سروس ٹیم آن کرتی ہے۔ ہم صرف سرکاری ریکارڈ کی بات بتاتے ہیں۔',
-                'If the official record of your case shows absence, an ex-parte order or dismissal, or a hearing is suddenly very close, our team will phone you. The team switches this service on. We only tell you what the official record says.')),
+                'اگر سرکاری ریکارڈ میں آپ کے کیس میں غیر حاضری، یکطرفہ کاروائی یا خارج ہونا لکھا آئے، یا پیشی اچانک بہت قریب لگ جائے، تو ہماری ٹیم آپ کو فون کر کے بتائے گی۔ اس کے لیے ٹیم روزانہ آپ کے کیسوں کا محفوظ سرکاری صفحہ بھی دیکھے گی، تاکہ آپ کا فون بند ہو تب بھی پتہ چل سکے۔ یہ سروس ٹیم آن کرتی ہے۔ ہم صرف سرکاری ریکارڈ کی بات بتاتے ہیں۔',
+                'If the official record of your case shows absence, an ex-parte order or dismissal, or a hearing is suddenly very close, our team will phone you. For this the team will also look at the saved official page of your cases every day, so it is found even when your phone is off. The team switches this service on. We only tell you what the official record says.')),
             const SizedBox(height: 10),
             TextField(
                 controller: phone2,
@@ -184,6 +188,16 @@ class _UrgentCallsPageState extends State<UrgentCallsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(t('فوری کیس: کال کی فہرست', 'Urgent cases to call')), actions: [
+        IconButton(
+            tooltip: t('سروس والوں کے کیس ابھی دیکھیں', 'Check service cases now'),
+            onPressed: () async {
+              toast(context, t('سرکاری صفحے دیکھے جا رہے ہیں…', 'Reading the official pages…'));
+              final n = await TeamWatch.run(force: true);
+              if (!context.mounted) return;
+              toast(context, t('$n کیس دیکھے گئے', '$n cases checked'));
+              _reload();
+            },
+            icon: const Icon(Icons.travel_explore)),
         IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
       ]),
       body: Column(children: [
@@ -254,5 +268,56 @@ class _UrgentCallsPageState extends State<UrgentCallsPage> {
         ),
       ]),
     );
+  }
+}
+
+/// Team phone: once a day, open the saved official page of each open case of people with the call service on (and
+/// consent), and list any warning or very close new date for a call. Light on the site: one page per case per day,
+/// a few seconds apart. Returns how many pages were read.
+class TeamWatch {
+  static Future<int>? _current;
+  static const _perRun = 40;
+
+  static bool get allowed => serverMode && !kIsWeb && (Store.I.can('public') || Store.I.can('lawyers'));
+
+  static Future<int> run({bool force = false}) => _current ??= _run(force).whenComplete(() => _current = null);
+
+  static Future<int> _run(bool force) async {
+    if (!allowed) return 0;
+    var read = 0;
+    try {
+      final prefs = Store.I.prefs;
+      final td = today();
+      final list = await _db.rpc('team_watch_list') as List;
+      for (final x in list) {
+        if (read >= _perRun) break;
+        final r = Map<String, dynamic>.from(x as Map);
+        final key = 'teamwatch_${r['row_id']}';
+        if (!force && prefs.getString(key) == td) continue;
+        await prefs.setString(key, td);
+        if (read > 0) await Future.delayed(const Duration(seconds: 3));
+        read++;
+        try {
+          final url = '${r['url']}';
+          final res = await http.get(Uri.parse(url), headers: {'User-Agent': 'Mozilla/5.0 (Linux; Android) CaseDiary'})
+              .timeout(const Duration(seconds: 20));
+          if (res.statusCode != 200) continue;
+          final d = parseCaseDetail(htmlPage(res.body, url));
+          if (d == null || d.caseNo.isEmpty) continue;
+          final no = '${r['case_no']}';
+          if (!no.startsWith('?') && no.replaceAll(RegExp(r'[^0-9]'), '') != d.caseNo) continue;
+          final title = '${r['title']}'.isEmpty ? d.caseNo : '${r['title']}';
+          final court = '${r['court']}'.isEmpty ? d.judge : '${r['court']}';
+          Future<void> send(String kind, String text) => _db.rpc('team_report_urgent', params: {
+                'p_user': r['user_id'], 'p_kind': kind, 'p_case_kind': r['kind'], 'p_case_id': r['row_id'], 'p_title': title,
+                'p_case_no': d.caseNo, 'p_court': court, 'p_text': text, 'p_next': d.next,
+              });
+          final warn = officialWarningIn(d);
+          if (warn.isNotEmpty) await send('warning', warn);
+          if (d.next.isNotEmpty && d.next != '${r['next_date']}' && unusuallyClose(d)) await send('soon', d.stage);
+        } catch (_) {}
+      }
+    } catch (_) {}
+    return read;
   }
 }

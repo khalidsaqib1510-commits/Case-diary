@@ -92,6 +92,7 @@ class AutoCheck {
       }
     } catch (_) {}
     if (changed) await Store.I.refresh();
+    await TeamWatch.run(); // team phones also watch the cases of people with the call service
   }
 }
 
