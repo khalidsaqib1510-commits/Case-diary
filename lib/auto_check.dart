@@ -90,6 +90,26 @@ class AutoCheck {
           // keep the old data; the manual check stays available
         }
       }
+      // High Court cases: repeat the person's own cause list searches, once a day per case
+      for (final (_, id, title) in [
+        for (final c in s.cases) if (c.lawyerId == s.diaryOwnerId && !c.closed) ('case', c.id, c.title),
+        for (final f in s.myFollows()) ('follow', f.id, f.title),
+      ]) {
+        if (LhcWatch.of(id).isEmpty || s.prefs.getString('lhccheck_$id') == td) continue;
+        final r = await LhcWatch.check(id);
+        if (r == null) continue; // the site did not answer or read differently: try again on the next run
+        await s.prefs.setString('lhccheck_$id', td);
+        if (r.isEmpty) {
+          await s.prefs.remove('lhcfound_$id');
+          continue;
+        }
+        await s.prefs.setString('lhcfound_$id', r);
+        if (s.prefs.getString('lhcseen_$id') == r) continue;
+        await s.prefs.setString('lhcseen_$id', r);
+        await notify((id.hashCode + 2) & 0x3fffffff, urgent: true,
+            title: t('⚖️ ہائی کورٹ: کیس کاز لسٹ میں آ گیا', '⚖️ High Court: your case is in the cause list'),
+            body: t('$title\nپیشی قریب ہے، تاریخ اور عدالت دیکھ لیں۔', '$title\nA hearing is near: check the date and court.'));
+      }
     } catch (_) {}
     if (changed) await Store.I.refresh();
     await TeamWatch.run(); // team phones also watch the cases of people with the call service

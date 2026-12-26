@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -277,6 +278,38 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
 })();''';
   }
 
+  /// On an LHC cause list form: when the person presses Submit, tell the app what was searched (address, method and
+  /// the form's fields), so the app can repeat this same search for this case once a day.
+  static const _lhcHook = '''(function(){
+  if (location.pathname.indexOf('cause') < 0) return;
+  document.querySelectorAll('form').forEach(function(f){
+    if (f.__cd) return; f.__cd = 1;
+    f.addEventListener('submit', function(){
+      var fields = [];
+      try { new FormData(f).forEach(function(v, k){ if (typeof v === 'string') fields.push([k, v]); }); } catch (e) {}
+      var hasCase = fields.some(function(p){ return /case|part/i.test(p[0]) && p[1].trim(); });
+      if (hasCase) App.postMessage(JSON.stringify({recipe: {action: f.action || location.href, method: (f.method || 'get').toLowerCase(), fields: fields, page: location.pathname}}));
+    }, true);
+  });
+})();''';
+
+  /// A cause list search that went by GET: its address alone repeats it.
+  void _maybeKeepGet(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null || !u.path.contains('cause') || u.query.isEmpty) return;
+    if (!u.queryParameters.entries.any((e) => RegExp('case|part', caseSensitive: false).hasMatch(e.key) && e.value.trim().isNotEmpty)) return;
+    _keep({'action': url, 'method': 'get', 'fields': <List<String>>[], 'page': u.path});
+  }
+
+  Future<void> _keep(Map<String, dynamic> r) async {
+    if (widget.q.rowId.isEmpty || widget.q.kind == 'watch') return;
+    final added = await LhcWatch.keep(widget.q.rowId, r);
+    if (added && mounted) {
+      setState(() => lhcNote = t('ایپ یہی تلاش اس کیس کے لیے روزانہ خود دہرائے گی، اور جیسے ہی کیس فہرست میں آئے گا آپ کو اطلاع دے گی۔',
+          'The app will repeat this same search for this case every day and tell you as soon as the case appears in the list.'));
+    }
+  }
+
   static const _read = '''(function(){
   var out = {url: location.href, text: (document.body ? document.body.innerText : '').slice(0, 20000), tables: []};
   document.querySelectorAll('table').forEach(function(t){ var rows = [];
@@ -308,7 +341,9 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
             if (_lhc) {
               // the result may come on the same address as the form: fill the form, and read whatever table is there
               await web.runJavaScript(_lhcPrefill);
+              await web.runJavaScript(_lhcHook);
               await web.runJavaScript(_read);
+              _maybeKeepGet(url);
             } else {
               await web.runJavaScript(home ? _prefill : _read);
             }
@@ -323,6 +358,10 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   void _got(String msg) {
     try {
       final page = Map<String, dynamic>.from(jsonDecode(msg));
+      if (page['recipe'] is Map) {
+        _keep(Map<String, dynamic>.from(page['recipe']));
+        return;
+      }
       var h = readHits(page);
       // a case's own page (casedetail): read its number, stage, latest order and next date exactly
       final d = parseCaseDetail(page);
@@ -452,8 +491,8 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
             padding: const EdgeInsets.all(8),
             child: Text(
                 _lhc
-                    ? t('ایپ نے بینچ اور کیس نمبر (یا پہلے فریق کا نام) بھر دیا ہے۔ ضرورت ہو تو درست کریں اور Submit دبائیں۔ نتیجہ آتے ہی ایپ آپ کا کیس نیچے دکھائے گی۔ صرف اپنا کیس تلاش کریں۔',
-                        'The app filled in the bench and the case number (or the first party\'s name). Correct it if needed and press Submit. The app shows your case below when the result comes. Search only your own case.')
+                    ? t('ایپ بینچ اور کیس نمبر (یا پہلے فریق کا نام) بھر دیتی ہے، آپ Submit دبائیں۔ روزانہ نظر کے لیے صفحے میں Case Management سے Regular Cause List کھولیں اور وہاں اپنا کیس تلاش کریں، ایپ وہی تلاش روزانہ دہرائے گی۔ صرف اپنا کیس تلاش کریں۔',
+                        'The app fills in the bench and the case number (or the first party\'s name); you press Submit. For the daily watch, open Case Management then Regular Cause List on the page and search your case there; the app repeats that search daily. Search only your own case.')
                     : widget.q.portalUrl.startsWith(dsjHome)
                     ? t('ایپ اس کیس کا محفوظ صفحہ کھول رہی ہے، اس پر captcha نہیں آتا۔ اگر یہ صفحہ نہ کھلے تو اوپر دوبارہ والا بٹن دبا کر عام تلاش کریں، آپ کا پرانا ڈیٹا ویسے ہی رہے گا۔',
                         'The app is opening this case\'s saved page, which needs no captcha. If it does not open, press reload above for the normal search; your saved data stays as it is.')
@@ -597,4 +636,125 @@ List<String> dsjDistrictNames(String district) {
   var d = district.trim();
   d = newDistrictParent[d] ?? d;
   return {_norm(d).replaceAll(RegExp(r'[0-9]'), ''), ...?_dsjAliases[d]}.toList();
+}
+
+
+/// The daily High Court cause list watch. A High Court case shows in the LHC cause lists only once a hearing is fixed,
+/// about a week ahead. When the person searches a cause list for their own case in the app, the app keeps that one
+/// search (prefs lhcwatch_<row>) and repeats it on the phone once a day (AutoCheck), then tells them when the list
+/// has the case. Only the person's own searches are repeated; nothing else on the site is read.
+class LhcWatch {
+  static String _key(String row) => 'lhcwatch_$row';
+
+  static List<Map<String, dynamic>> of(String row) {
+    try {
+      return [for (final x in jsonDecode(Store.I.prefs.getString(_key(row)) ?? '[]') as List) Map<String, dynamic>.from(x)];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Keeps a search (one per cause list page). True when it is new or changed.
+  static Future<bool> keep(String row, Map<String, dynamic> r) async {
+    final action = '${r['action'] ?? ''}';
+    if (!action.startsWith(lhcHost)) return false;
+    final list = of(row);
+    final page = '${r['page'] ?? ''}';
+    final old = list.where((x) => x['page'] == page).firstOrNull;
+    final neu = {'action': action, 'method': '${r['method'] ?? 'get'}', 'fields': r['fields'] ?? [], 'page': page};
+    if (old != null && jsonEncode(old) == jsonEncode(neu)) return false;
+    list.removeWhere((x) => x['page'] == page);
+    list.add(neu);
+    await Store.I.prefs.setString(_key(row), jsonEncode(list.take(3).toList()));
+    return true;
+  }
+
+  static Future<void> stop(String row) async {
+    for (final k in [_key(row), 'lhcfound_$row', 'lhcseen_$row', 'lhccheck_$row']) {
+      await Store.I.prefs.remove(k);
+    }
+  }
+
+  /// Runs this row's searches; returns the list text when the case is in a list, '' when not, null when unsure.
+  static Future<String?> check(String row) async {
+    String? result = '';
+    for (final r in of(row)) {
+      try {
+        final fields = [for (final p in (r['fields'] as List? ?? const [])) MapEntry('${(p as List)[0]}', '${p[1]}')];
+        final uri = Uri.parse('${r['action']}');
+        const head = {'User-Agent': 'Mozilla/5.0 (Linux; Android) CaseDiary'};
+        final res = r['method'] == 'post'
+            ? await http.post(uri, headers: {...head, 'Content-Type': 'application/x-www-form-urlencoded'},
+                body: fields.map((e) => '${Uri.encodeQueryComponent(e.key)}=${Uri.encodeQueryComponent(e.value)}').join('&'))
+                .timeout(const Duration(seconds: 30))
+            : await http.get(fields.isEmpty ? uri : uri.replace(queryParameters: {...uri.queryParameters, for (final e in fields) e.key: e.value}),
+                headers: head).timeout(const Duration(seconds: 30));
+        if (res.statusCode != 200) {
+          result = null;
+          continue;
+        }
+        final text = res.body.replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ')
+            .replaceAll(RegExp(r'<[^>]+>'), ' ').replaceAll('&nbsp;', ' ').replaceAll(RegExp(r'\s+'), ' ');
+        final m = RegExp(r'Total Cases\s*\(\s*(\d+)\s*\)').firstMatch(text);
+        if (m == null) {
+          result = null; // the page did not read as a cause list: say nothing either way
+          continue;
+        }
+        if (int.parse(m[1]!) > 0) {
+          final title = r['page'].toString().contains('urgent') ? 'Urgent' : r['page'].toString().contains('supp') ? 'Supplementary' : 'Regular';
+          final i = text.indexOf(m[0]!);
+          return '$title cause list: ${text.substring(i, (i + 600).clamp(0, text.length))}';
+        }
+      } catch (_) {
+        result = null;
+      }
+    }
+    return result;
+  }
+}
+
+/// On a High Court case page: the daily cause list watch and what it last found.
+class LhcWatchCard extends StatefulWidget {
+  const LhcWatchCard({super.key, required this.row});
+  final String row;
+  @override
+  State<LhcWatchCard> createState() => _LhcWatchCardState();
+}
+
+class _LhcWatchCardState extends State<LhcWatchCard> {
+  @override
+  Widget build(BuildContext context) {
+    final p = Store.I.prefs;
+    final w = LhcWatch.of(widget.row);
+    if (w.isEmpty) return const SizedBox.shrink();
+    final found = p.getString('lhcfound_${widget.row}') ?? '';
+    final checked = p.getString('lhccheck_${widget.row}') ?? '';
+    return Card(
+      color: found.isEmpty ? null : Colors.green.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t('ہائی کورٹ کاز لسٹ پر روزانہ نظر', 'Daily High Court cause list watch'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+          const SizedBox(height: 4),
+          Text(found.isEmpty
+              ? t('ابھی کیس کسی فہرست میں نہیں ملا${checked.isEmpty ? '' : '، آخری بار ${showDate(checked)} کو دیکھا'}۔ پیشی لگنے پر کیس تقریباً ایک ہفتہ پہلے فہرست میں آتا ہے۔',
+                  'The case is not in a list yet${checked.isEmpty ? '' : ', last looked ${showDate(checked)}'}. A case shows in the list about a week before its hearing.')
+              : '${t('کیس کاز لسٹ میں آ گیا ہے، پیشی قریب ہے۔ تاریخ اور عدالت سائٹ پر دیکھیں۔', 'The case is in the cause list: a hearing is near. See the date and court on the site.')}\n$found',
+              style: const TextStyle(fontSize: 13)),
+          Text(t('یہ فون سے ہوتا ہے۔ اگر فون بند رہے یا ایپ کئی دن نہ کھلے تو دیر ہو سکتی ہے، اس لیے ہفتے میں ایک بار خود بھی دیکھ لیں۔',
+              'This runs on your phone. If the phone is off or the app is not opened for days it can be late, so also look yourself once a week.'),
+              style: TextStyle(fontSize: 11, color: Colors.grey.shade700)),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+                onPressed: () async {
+                  await LhcWatch.stop(widget.row);
+                  if (mounted) setState(() {});
+                },
+                child: Text(t('نظر رکھنا بند کریں', 'Stop watching'))),
+          ),
+        ]),
+      ),
+    );
+  }
 }

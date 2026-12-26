@@ -490,6 +490,7 @@ class CaseDetail extends StatelessWidget {
                           firNo: c.firNo, firYear: c.firYear, title: c.title, nature: c.caseCategory, judge: c.courtName, portalUrl: c.portalId)))),
                 ),
               ),
+            if (isHighCourt(c.courtType, c.courtName)) LhcWatchCard(row: c.id),
             OfficialBox(
               kind: 'case', rowId: c.id, officialId: c.officialCaseId, myNext: c.next, off: c.sharedOff, canChange: isOwner,
               onCheck: isOwner && onlineCheckOn

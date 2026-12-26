@@ -211,6 +211,7 @@ class OwnCasePage extends StatelessWidget {
           ]),
           body: ListView(padding: const EdgeInsets.all(12), children: [
             if (officialWarningFor(f.id, const []).isNotEmpty) OfficialWarningCard(text: officialWarningFor(f.id, const [])),
+            if (isHighCourt(f.courtType, f.courtName)) LhcWatchCard(row: f.id),
             OfficialBox(
               kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff,
               onCheck: onlineCheckOn
