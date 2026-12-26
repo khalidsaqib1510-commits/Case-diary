@@ -12,6 +12,7 @@ import 'auto_check.dart';
 import 'captcha.dart';
 import 'countries.dart';
 import 'models.dart';
+import 'places.dart' show enDigits;
 
 /// Server settings come from the build (--dart-define). Without them the app
 /// runs in demo mode and keeps everything on the device.
@@ -65,6 +66,21 @@ class AuthError implements Exception {
 /// Sign-in identity used with Supabase Auth until SMS OTP is connected:
 /// the mobile number as a login name, and a 6 digit PIN the person chooses.
 String _loginEmail(String phone) => '${cleanPhone(phone)}@phone.casediary.app';
+
+/// Sign-in addresses to try: the number as the phone's country setting reads it, and, when it looks like a Pakistani
+/// mobile number (03xx..., 92..., 0092...), as that too. A phone left on another country used to turn
+/// 03xxxxxxxxx into a foreign number, so a correct PIN or password was refused.
+List<String> _loginEmails(String phone) {
+  final out = <String>[];
+  final a = cleanPhone(phone);
+  if (a.isNotEmpty) out.add('$a@phone.casediary.app');
+  var d = enDigits(phone).replaceAll(RegExp(r'[^0-9]'), '');
+  if (d.startsWith('0092')) d = '0${d.substring(4)}';
+  if (d.startsWith('92') && d.length == 12) d = '0${d.substring(2)}';
+  if (d.length == 10 && d.startsWith('3')) d = '0$d';
+  if (RegExp(r'^03\d{9}$').hasMatch(d) && !out.contains('$d@phone.casediary.app')) out.insert(0, '$d@phone.casediary.app');
+  return out;
+}
 
 Map<String, dynamic> _caseToRow(CaseRec c) => {
       'id': c.id, 'lawyer_id': c.lawyerId, 'title': c.title, 'case_no': c.caseNo, 'case_year': c.caseYear,
@@ -706,7 +722,20 @@ class Store extends ChangeNotifier {
   Future<AppUser> verifyLogin(String phone, String code) async {
     if (serverMode) {
       try {
-        await _db.auth.signInWithPassword(email: _loginEmail(phone), password: code.trim(), captchaToken: Captcha.take());
+        final emails = _loginEmails(phone);
+        if (emails.isEmpty) throw AuthError('درست موبائل نمبر لکھیں', 'Enter a valid mobile number');
+        for (var i = 0; i < emails.length; i++) {
+          try {
+            await _db.auth.signInWithPassword(email: emails[i], password: code.trim(), captchaToken: i == 0 ? Captcha.take() : null);
+            break;
+          } on AuthException catch (e) {
+            final m = e.message.toLowerCase();
+            final wrong = m.contains('invalid login') || m.contains('invalid credentials');
+            if (!wrong || i == emails.length - 1) rethrow;
+          }
+        }
+      } on AuthError {
+        rethrow;
       } on AuthException catch (e) {
         final m = e.message.toLowerCase();
         if (m.contains('captcha')) throw AuthError('پہلے "میں انسان ہوں" والا خانہ مکمل کریں', 'Complete the "I am human" check first');
@@ -1177,18 +1206,22 @@ class Store extends ChangeNotifier {
 
   /// Signs in with an ID card number and PIN through the login-id server function.
   Future<void> loginWithId(String cnic, String pin) async {
-    if (!RegExp(r'^\d{6}$').hasMatch(pin.trim())) throw AuthError('6 ہندسوں کا PIN لکھیں', 'Enter your 6 digit PIN');
+    // old accounts: the 6 digit PIN; new and reset accounts: a password (the server takes 6 to 72 characters)
+    final pw = pin.trim();
+    if (pw.length < 6 || pw.length > 72) {
+      throw AuthError('پاس ورڈ لکھیں (پرانے اکاؤنٹ میں 6 ہندسوں کا PIN)', 'Enter your password (old accounts: the 6 digit PIN)');
+    }
     final id = cnic.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
     if (id.length < 5) throw AuthError('شناختی کارڈ نمبر لکھیں', 'Enter the ID card number');
     try {
-      final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pin.trim(), 'captcha': Captcha.take() ?? ''});
+      final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pw, 'captcha': Captcha.take() ?? ''});
       final token = (r.data as Map?)?['refresh_token'] as String?;
-      if (token == null) throw AuthError('شناختی کارڈ یا PIN غلط ہے', 'Wrong ID card number or PIN');
+      if (token == null) throw AuthError('شناختی کارڈ نمبر یا پاس ورڈ غلط ہے', 'Wrong ID card number or password');
       await _db.auth.setSession(token);
     } on FunctionException catch (e) {
       if (e.status == 429) throw AuthError('بہت زیادہ غلط کوششیں، 15 منٹ بعد دوبارہ کوشش کریں', 'Too many wrong tries, try again in 15 minutes');
       if (e.status == 404) throw AuthError('یہ سہولت ابھی سرور پر شروع نہیں ہوئی', 'This is not switched on on the server yet');
-      throw AuthError('شناختی کارڈ یا PIN غلط ہے', 'Wrong ID card number or PIN');
+      throw AuthError('شناختی کارڈ نمبر یا پاس ورڈ غلط ہے', 'Wrong ID card number or password');
     } on AuthError {
       rethrow;
     } catch (e) {
