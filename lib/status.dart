@@ -8,6 +8,8 @@ import 'countries.dart';
 import 'demo.dart';
 import 'community.dart';
 import 'share_card.dart';
+import 'models.dart' show showCnic;
+import 'social.dart';
 import 'store.dart';
 
 String _ago(String iso) {
@@ -327,8 +329,8 @@ class _MyPersonPageState extends State<MyPersonPage> {
                     contentPadding: EdgeInsets.zero,
                     value: isPublic,
                     title: Text(t('میرا پروفائل عوامی ہو', 'Make my profile public'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(t('آن کریں تو "لوگ" کی تلاش میں سب کو نظر آئیں گے۔ شناختی کارڈ اور لاگ ان کی تفصیل کبھی عوامی نہیں ہوتی۔',
-                        'When on, everyone can find you in the "People" search. Your ID card and login details are never public.')),
+                    subtitle: Text(t('آن کریں تو "لوگ" کی تلاش میں سب کو نظر آئیں گے۔ شناختی کارڈ نمبر صرف تب دکھے گا جب آپ نیچے خود چنیں، لاگ ان کی تفصیل کبھی نہیں۔',
+                        'When on, everyone can find you in the "People" search. Your ID card number shows only if you tick it below; login details never.')),
                     onChanged: (v) => setState(() => isPublic = v),
                   ),
                   if (isPublic) ...[
@@ -346,6 +348,7 @@ class _MyPersonPageState extends State<MyPersonPage> {
                         onChanged: (v) => setState(() => pubEmail = v ?? false)),
                     CheckboxListTile(contentPadding: EdgeInsets.zero, value: pubAddress, title: Text(t('پتہ', 'Address')),
                         onChanged: (v) => setState(() => pubAddress = v ?? false)),
+                    const PubCnicTile(),
                   ],
                 ] else
                   Text(t('آپ کا پروفائل اور اسٹیٹس صرف وہ وکیل دیکھ سکتے ہیں جن سے آپ جڑے ہیں، عام لوگ نہیں۔', 'Only lawyers you are connected with see your profile and status, not the general public.'),
@@ -358,6 +361,12 @@ class _MyPersonPageState extends State<MyPersonPage> {
                   icon: const Icon(Icons.share),
                   label: Text(t('کیس ڈائری ایپ Facebook / WhatsApp پر شیئر کریں', 'Share Case Diary on Facebook / WhatsApp')),
                 ),
+                if (serverMode)
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FollowListsPage())),
+                    icon: const Icon(Icons.people_outline),
+                    label: Text(t('فالورز اور فالونگ', 'Followers and following')),
+                  ),
                 StatusBox(userId: Store.I.currentId ?? ''),
               ]),
       );
@@ -382,7 +391,10 @@ class PersonPage extends StatelessWidget {
               const SizedBox(height: 8),
               Center(child: Text(p['name'] ?? '', style: Theme.of(context).textTheme.titleLarge)),
               if ((p['city'] ?? '').toString().isNotEmpty) Center(child: Text(p['city'])),
+              const SizedBox(height: 8),
+              PersonActions(userId: userId, name: '${p['name'] ?? ''}', canFollow: p['is_public'] == true || p['role'] == 'lawyer'),
               if ((p['bio'] ?? '').toString().isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(p['bio'])),
+              if ('${p['cnic'] ?? ''}'.isNotEmpty) ListTile(leading: const Icon(Icons.badge_outlined), title: Text(showCnic('${p['cnic']}'))),
               if ((p['email'] ?? '').toString().isNotEmpty)
                 ListTile(leading: const Icon(Icons.email_outlined), title: Text(p['email']), onTap: () => openUri('mailto:${p['email']}')),
               if ((p['address'] ?? '').toString().isNotEmpty) ListTile(leading: const Icon(Icons.place_outlined), title: Text(p['address'])),
@@ -427,6 +439,7 @@ class _PeopleTabState extends State<PeopleTab> {
 
   @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
+        const ExactFindBox(),
         TextField(
           controller: q,
           decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام، شہر یا تعارف', 'Name, city or about')),

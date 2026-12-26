@@ -230,12 +230,11 @@ class _InboxPageState extends State<InboxPage> {
 
   @override
   Widget build(BuildContext context) {
-    final isLawyer = Store.I.me?.role == Role.lawyer;
     return Scaffold(
       appBar: AppBar(title: Text(t('پیغامات', 'Messages')), actions: [
-        if (isLawyer)
+        if (Store.I.me?.role != Role.admin)
           IconButton(
-            tooltip: t('وکلاء سے رابطے', 'Lawyer connections'),
+            tooltip: t('رابطے اور درخواستیں', 'Connections and requests'),
             icon: const Icon(Icons.group_add_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LinksPage())),
           ),
@@ -338,16 +337,16 @@ class _LinksPageState extends State<LinksPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: Text(t('وکیل سے جڑیں', 'Connect with a lawyer')),
+        title: Text(t('رابطہ کریں', 'Connect')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
             controller: phone,
             keyboardType: TextInputType.phone,
             textDirection: TextDirection.ltr,
-            decoration: InputDecoration(labelText: t('وکیل کا موبائل نمبر', 'Lawyer\'s mobile number')),
+            decoration: InputDecoration(labelText: t('پورا موبائل نمبر', 'Full mobile number')),
           ),
           const SizedBox(height: 8),
-          Text(t('یا وکیل کا QR code ایپ کے QR بٹن سے اسکین کریں۔', 'Or scan their QR code with the app\'s QR button.'),
+          Text(t('یا ان کا QR code ایپ کے QR بٹن سے اسکین کریں، یا "لوگ" اور "وکلاء تلاش کریں" میں ڈھونڈیں۔', 'Or scan their QR code with the app\'s QR button, or find them under "People" and "Find a lawyer".'),
               style: TextStyle(color: Colors.grey.shade700)),
         ]),
         actions: [
@@ -369,7 +368,7 @@ class _LinksPageState extends State<LinksPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(t('وکلاء سے رابطے', 'Lawyer connections'))),
+      appBar: AppBar(title: Text(t('رابطے اور درخواستیں', 'Connections and requests'))),
       floatingActionButton:
           FloatingActionButton.extended(onPressed: add, icon: const Icon(Icons.person_add_alt), label: Text(t('نیا رابطہ', 'Connect'))),
       body: FutureBuilder<List<Map<String, dynamic>>>(
@@ -380,8 +379,8 @@ class _LinksPageState extends State<LinksPage> {
           final list = snap.data!;
           return ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
             Text(
-                t('دوسرے وکیل سے پیغامات تبھی ہو سکتے ہیں جب وہ آپ کی درخواست قبول کرے۔ کسی کو بھی بلاک کر سکتے ہیں۔',
-                    'You can message another lawyer only after they accept your request. You can block anyone.'),
+                t('کسی سے پیغامات تبھی ہو سکتے ہیں جب وہ آپ کی درخواست قبول کرے۔ کسی کو بھی بلاک کر سکتے ہیں۔ رابطے سے کسی مقدمے تک رسائی نہیں ملتی۔',
+                    'You can message someone only after they accept your request. You can block anyone. A connection gives no access to any case.'),
                 style: TextStyle(color: Colors.grey.shade700)),
             if (list.isEmpty) Empty(t('ابھی کوئی رابطہ نہیں۔', 'No connections yet.')),
             for (final l in list)
@@ -390,6 +389,7 @@ class _LinksPageState extends State<LinksPage> {
                   title: Text('${l['name']}  ·  ${l['phone']}'),
                   subtitle: Text([
                     if ((l['bar'] ?? '').toString().isNotEmpty) l['bar'],
+                    if (l['status'] == 'pending' && l['incoming'] == true && '${l['first_message'] ?? ''}'.isNotEmpty) '"${l['first_message']}"',
                     switch (l['status']) {
                       'accepted' => t('جڑے ہوئے', 'Connected'),
                       'blocked' => t('آپ نے بلاک کیا', 'Blocked by you'),

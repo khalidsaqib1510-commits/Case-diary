@@ -14,6 +14,7 @@ import 'scan.dart';
 import 'share_card.dart';
 import 'status.dart';
 import 'share.dart';
+import 'social.dart';
 import 'store.dart';
 
 /// Fields of practice, in Urdu and English.
@@ -139,6 +140,7 @@ class _DirectoryTabState extends State<DirectoryTab> {
   Widget build(BuildContext context) {
     final barItems = land.isEmpty ? <Map<String, dynamic>>[] : bars;
     return ListView(padding: const EdgeInsets.all(12), children: [
+      const ExactFindBox(),
       TextField(
         controller: q,
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: t('نام، مہارت یا پورا موبائل نمبر', 'Name, expertise or full mobile number')),
@@ -508,6 +510,8 @@ class LawyerProfilePage extends StatelessWidget {
         Center(child: Avatar(path: l['photo'] ?? '', name: l['name'] ?? '', radius: 56)),
         const SizedBox(height: 10),
         Center(child: Text(l['name'] ?? '', style: Theme.of(context).textTheme.titleLarge)),
+        if (!mine && l['is_demo'] != true && '${l['id'] ?? ''}'.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(top: 8), child: PersonActions(userId: '${l['id']}', name: '${l['name'] ?? ''}')),
         if (l['is_demo'] == true)
           Padding(
             padding: const EdgeInsets.only(top: 6),
