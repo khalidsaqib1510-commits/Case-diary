@@ -731,7 +731,11 @@ class Store extends ChangeNotifier {
           } on AuthException catch (e) {
             final m = e.message.toLowerCase();
             final wrong = m.contains('invalid login') || m.contains('invalid credentials');
-            if (!wrong || i == emails.length - 1) rethrow;
+            if (!wrong) rethrow;
+            if (i < emails.length - 1) continue;
+            // the account may sign in with another address (made with Gmail, or sharing a number): the server
+            // looks up its real address and tries it, without showing it to the app
+            if (!await _loginByServer(emails.first.split('@').first, code.trim())) rethrow;
           }
         }
       } on AuthError {
@@ -740,7 +744,8 @@ class Store extends ChangeNotifier {
         final m = e.message.toLowerCase();
         if (m.contains('captcha')) throw AuthError('پہلے "میں انسان ہوں" والا خانہ مکمل کریں', 'Complete the "I am human" check first');
         if (m.contains('invalid login') || m.contains('invalid credentials')) {
-          throw AuthError('موبائل نمبر یا پاس ورڈ غلط ہے', 'Wrong mobile number or password');
+          throw AuthError('موبائل نمبر یا پاس ورڈ غلط ہے۔ اگر اکاؤنٹ Gmail سے بنایا تھا تو نیچے Google والا بٹن دبائیں۔',
+              'Wrong mobile number or password. If you made the account with Gmail, tap the Google button below.');
         }
         if (m.contains('rate limit') || m.contains('too many')) {
           throw AuthError('بہت زیادہ کوششیں ہو گئیں، چند منٹ بعد دوبارہ کوشش کریں', 'Too many tries, wait a few minutes and try again');
@@ -1205,6 +1210,22 @@ class Store extends ChangeNotifier {
   // ---------------- login by ID card, ID copies, suggestions ----------------
 
   /// Signs in with an ID card number and PIN through the login-id server function.
+  /// Mobile number sign-in through the server function, which knows each account's real login address.
+  Future<bool> _loginByServer(String phone, String pw) async {
+    try {
+      final r = await _db.functions.invoke('login-id', body: {'phone': phone, 'pin': pw, 'captcha': ''});
+      final token = (r.data as Map?)?['refresh_token'] as String?;
+      if (token == null) return false;
+      await _db.auth.setSession(token);
+      return true;
+    } on FunctionException catch (e) {
+      if (e.status == 429) throw AuthError('بہت زیادہ غلط کوششیں، 15 منٹ بعد دوبارہ کوشش کریں', 'Too many wrong tries, try again in 15 minutes');
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> loginWithId(String cnic, String pin) async {
     // old accounts: the 6 digit PIN; new and reset accounts: a password (the server takes 6 to 72 characters)
     final pw = pin.trim();
@@ -1216,12 +1237,12 @@ class Store extends ChangeNotifier {
     try {
       final r = await _db.functions.invoke('login-id', body: {'cnic': id, 'pin': pw, 'captcha': Captcha.take() ?? ''});
       final token = (r.data as Map?)?['refresh_token'] as String?;
-      if (token == null) throw AuthError('شناختی کارڈ نمبر یا پاس ورڈ غلط ہے', 'Wrong ID card number or password');
+      if (token == null) throw AuthError('شناختی کارڈ نمبر یا پاس ورڈ غلط ہے۔ اگر اکاؤنٹ Gmail سے بنایا تھا تو Google والا بٹن دبائیں۔', 'Wrong ID card number or password. If you made the account with Gmail, tap the Google button.');
       await _db.auth.setSession(token);
     } on FunctionException catch (e) {
       if (e.status == 429) throw AuthError('بہت زیادہ غلط کوششیں، 15 منٹ بعد دوبارہ کوشش کریں', 'Too many wrong tries, try again in 15 minutes');
       if (e.status == 404) throw AuthError('یہ سہولت ابھی سرور پر شروع نہیں ہوئی', 'This is not switched on on the server yet');
-      throw AuthError('شناختی کارڈ نمبر یا پاس ورڈ غلط ہے', 'Wrong ID card number or password');
+      throw AuthError('شناختی کارڈ نمبر یا پاس ورڈ غلط ہے۔ اگر اکاؤنٹ Gmail سے بنایا تھا تو Google والا بٹن دبائیں۔', 'Wrong ID card number or password. If you made the account with Gmail, tap the Google button.');
     } on AuthError {
       rethrow;
     } catch (e) {

@@ -981,6 +981,14 @@ class _ResetRequestsPageState extends State<ResetRequestsPage> {
                       Text('${r['phone']}  ·  ${r['cnic']}', textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.bold)),
                       Text('${r['user_id'] == null ? t('اس نمبر اور شناختی کارڈ کا کوئی اکاؤنٹ نہیں ملا', 'No account matches this number and ID card') : '${r['name']} (${r['role']})'}'
                           '${r['has_id_photos'] == true ? t('  ·  شناختی کارڈ کی تصویریں موجود ہیں', '  ·  ID card photos on file') : ''}'),
+                      if (r['google'] == true)
+                        Container(
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          padding: const EdgeInsets.all(8),
+                          color: Colors.amber.shade50,
+                          child: Text(t('یہ اکاؤنٹ Google (Gmail) سے بنا ہے۔ تصدیق کے بعد انہیں بتائیں کہ لاگ ان کے صفحے پر Google والا بٹن دبائیں، پاس ورڈ کی ضرورت نہیں۔',
+                              'This account was made with Google (Gmail). After checking it is them, tell them to tap the Google button on the sign-in page; no password is needed.')),
+                        ),
                       if ('${r['contact']}'.isNotEmpty) Text('${t('دوسرا رابطہ', 'Other contact')}: ${r['contact']}'),
                       if ('${r['note']}'.isNotEmpty) Text('${r['note']}'),
                       Text('${r['created_at']}'.split('.').first.replaceAll('T', ' '), style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
