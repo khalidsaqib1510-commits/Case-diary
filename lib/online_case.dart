@@ -22,6 +22,12 @@ const dsjHome = 'https://dsj.punjab.gov.pk/';
 const lhcHome = 'https://data.lhc.gov.pk/case_management/last_hearing_status';
 const lhcHost = 'https://data.lhc.gov.pk/';
 
+/// Any page of the Lahore High Court's own sites (www.lhc.gov.pk, data.lhc.gov.pk): its cause lists live there too.
+bool _lhcSite(String url) {
+  final h = Uri.tryParse(url)?.host ?? '';
+  return url.startsWith('https://') && (h == 'lhc.gov.pk' || h.endsWith('.lhc.gov.pk'));
+}
+
 bool isHighCourt(String courtType, String courtName) {
   final n = courtName.toLowerCase();
   return courtType == 'hc' || n.contains('high court') || courtName.contains('ہائی کورٹ') || n.contains('lhc');
@@ -309,7 +315,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
           } catch (_) {}
         },
         // stay on the official site
-        onNavigationRequest: (r) => r.url.startsWith(_lhc ? lhcHost : dsjHome) ? NavigationDecision.navigate : NavigationDecision.prevent,
+        onNavigationRequest: (r) => (_lhc ? _lhcSite(r.url) : r.url.startsWith(dsjHome)) ? NavigationDecision.navigate : NavigationDecision.prevent,
       ))
       ..loadRequest(Uri.parse(widget.q.portalUrl.startsWith(_lhc ? lhcHost : dsjHome) ? widget.q.portalUrl : _home));
   }
