@@ -93,7 +93,8 @@ class _FollowCard extends StatelessWidget {
   const _FollowCard(this.f);
   @override
   Widget build(BuildContext context) {
-    final link = Store.I.linksOfFollow(f.id).where((l) => l['status'] == 'active').firstOrNull;
+    final linked = Store.I.linksOfFollow(f.id).where((l) => l['status'] == 'active').toList();
+    final link = linked.firstOrNull;
     final exists = Store.I.caseExists(f);
     final court = Store.I.courtDates[f.id];
     final head = f.title.isNotEmpty ? f.title : '${courtName(f.courtType)}  ·  ${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}';
@@ -115,8 +116,9 @@ class _FollowCard extends StatelessWidget {
               Text('${t('عدالت کی cause list', 'Court cause list')} (${court.$3}): ${showDate(court.$1)} ${court.$2}',
                   style: TextStyle(color: Colors.green.shade800)),
             if (link != null) ...[
-              Text('${t('ایپ میں جڑے وکیل', 'Lawyer linked in the app')}: ${link['other_name']}', style: TextStyle(color: Colors.green.shade800)),
-              LawyerDateLine(f: f, link: link),
+              Text('${t('ایپ میں جڑے وکیل', 'Lawyers linked in the app')}: ${linked.map((l) => l['other_name']).join('، ')}',
+                  style: TextStyle(color: Colors.green.shade800)),
+              for (final l in linked) LawyerDateLine(f: f, link: l),
             ] else if (f.lawyerName.isNotEmpty || f.lawyerPhone.isNotEmpty)
               Text('${t('وکیل', 'Lawyer')}: ${f.lawyerName} ${f.lawyerPhone}'),
             const SizedBox(height: 4),

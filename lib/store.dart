@@ -1745,7 +1745,7 @@ class Store extends ChangeNotifier {
       }
       if (m.contains('too many')) throw AuthError('آج کی حد پوری ہو گئی، کل دوبارہ کوشش کریں', 'Today\'s limit is reached, try again tomorrow');
       if (m.contains('already linked')) {
-        throw AuthError('یہ مقدمہ پہلے سے کسی اور وکیل سے جڑا ہے، پہلے وہ تعلق ختم کریں', 'This case is already linked to another lawyer; end that link first');
+        throw AuthError('یہ وکیل اس مقدمے سے پہلے ہی جڑے ہوئے ہیں', 'This lawyer is already linked to that case');
       }
       throw AuthError(m, m);
     } catch (e) {

@@ -100,7 +100,7 @@ class LinkRequestsCard extends StatelessWidget {
       (null, client ? t('نئے مقدمے کے طور پر شامل کریں', 'Add as a new case') : t('ان کی تفصیل سے نیا کیس بنائیں', 'Make a new case from their details')),
       if (client)
         for (final f in s.myFollows())
-          if (s.linksOfFollow(f.id).every((x) => x['status'] != 'active')) (f.id, f.title.isEmpty ? f.shownNo : f.title)
+          if (s.linksOfFollow(f.id).every((x) => x['status'] != 'active' || x['other_id'] != l['other_id'])) (f.id, f.title.isEmpty ? f.shownNo : f.title)
       else
         for (final c in s.myCases()) (c.id, c.title.isEmpty ? caseNoText(c) : '${c.title}  ·  ${caseNoText(c)}'),
     ];
@@ -198,14 +198,15 @@ class LinkLawyerBox extends StatelessWidget {
     final s = Store.I;
     if (!serverMode || !s.linksReady) return const SizedBox.shrink();
     final links = s.linksOfFollow(f.id);
-    final active = links.where((l) => l['status'] == 'active').firstOrNull;
+    final actives = links.where((l) => l['status'] == 'active').toList();
     final waiting = links.where((l) => l['status'] == 'pending' && l['mine_started'] == true).toList();
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t('ایپ میں میرا وکیل', 'My lawyer in the app'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
-          if (active != null) ...[
+          Text(t('ایپ میں میرے وکیل', 'My lawyers in the app'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+          for (final active in actives) ...[
+            const Divider(height: 12),
             Text('${active['other_name']}  ·  ${active['other_phone']}'),
             LawyerDateLine(f: f, link: active),
             Wrap(spacing: 8, children: [
@@ -226,19 +227,21 @@ class LinkLawyerBox extends StatelessWidget {
                 child: Text(t('تعلق ختم کریں', 'End link')),
               ),
             ]),
-          ] else ...[
+          ],
+          ...[
             for (final w in waiting)
               Row(children: [
                 Expanded(child: Text(t('${w['other_name']} کی ہاں کا انتظار', 'Waiting for ${w['other_name']} to say yes'))),
                 TextButton(onPressed: () => _guard(context, () => s.linkEnd('${w['id']}')), child: Text(t('واپس لیں', 'Take back'))),
               ]),
-            Text(t('وکیل جڑ جائے تو اس کیس کی سرکاری تاریخیں خود آتی رہیں گی۔ آپ کے نوٹ اور کاغذات وکیل کو نظر نہیں آئیں گے۔',
-                'Once your lawyer is linked, the case\'s official dates keep coming by themselves. Your notes and papers stay hidden from the lawyer.'),
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+            if (actives.isEmpty)
+              Text(t('وکیل جڑ جائے تو اس کیس کی سرکاری تاریخیں خود آتی رہیں گی۔ آپ کے نوٹ اور کاغذات وکیل کو نظر نہیں آئیں گے۔',
+                  'Once your lawyer is linked, the case\'s official dates keep coming by themselves. Your notes and papers stay hidden from the lawyer.'),
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
             TextButton.icon(
               onPressed: () => askToLink(context, followId: f.id),
               icon: const Icon(Icons.link),
-              label: Text(t('وکیل کو جوڑیں', 'Link a lawyer')),
+              label: Text(actives.isEmpty ? t('وکیل کو جوڑیں', 'Link a lawyer') : t('ایک اور وکیل جوڑیں', 'Link another lawyer')),
             ),
           ],
         ]),
@@ -258,7 +261,7 @@ class LawyerDateLine extends StatelessWidget {
     final d = '${link['lawyer_next'] ?? ''}', off = '${link['official_next'] ?? ''}';
     if (d.isEmpty || d == f.next || d == off) return const SizedBox.shrink();
     return Text(
-        '${t('وکیل کی لکھی تاریخ (سرکاری طور پر تصدیق شدہ نہیں)', 'Date from the lawyer (not officially confirmed)')}  ${dayName(d)} ${showDate(d)}'
+        '${t('وکیل ${link['other_name']} کی لکھی تاریخ (سرکاری طور پر تصدیق شدہ نہیں)', 'Date from lawyer ${link['other_name']} (not officially confirmed)')}  ${dayName(d)} ${showDate(d)}'
         '${'${link['lawyer_stage'] ?? ''}'.isEmpty ? '' : '  ·  ${link['lawyer_stage']}'}',
         style: TextStyle(color: Colors.amber.shade900, fontSize: 12));
   }
