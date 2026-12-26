@@ -12,7 +12,7 @@ import 'auto_check.dart';
 import 'captcha.dart';
 import 'countries.dart';
 import 'models.dart';
-import 'places.dart' show enDigits;
+import 'places.dart' show enDigits, placeHit, placeNorm;
 
 /// Server settings come from the build (--dart-define). Without them the app
 /// runs in demo mode and keeps everything on the device.
@@ -246,6 +246,7 @@ class Store extends ChangeNotifier {
             history: [for (final h in (r['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))])
           ..officialCaseId = '${r['official_case_id'] ?? ''}'
           ..side = '${r['party_side'] ?? ''}'
+          ..linkedCase = '${r['linked_case'] ?? ''}'
           ..sharedOff = r['official_unlinked'] == true)
         .toList();
     await loadMyTeam();
@@ -1896,15 +1897,81 @@ class Store extends ChangeNotifier {
     await _save();
   }
 
-  /// The case behind a follow, only when its lawyer has allowed this client.
+  /// The case behind a follow, only when its lawyer has allowed this client: the one the client linked, else the
+  /// same court and number, else the same shared official record.
   CaseRec? visibleCase(Follow f) {
-    final cnic = me?.cnic ?? '';
-    for (final c in cases) {
-      if (sameCase(c.courtType, c.caseNo, c.caseYear, f.courtType, f.caseNo, f.caseYear) && c.allowedCnics.contains(cnic)) {
-        return c;
+    final shared = sharedToMe();
+    if (f.linkedCase.isNotEmpty) {
+      final c = shared.where((c) => c.id == f.linkedCase).firstOrNull;
+      if (c != null) return c;
+    }
+    for (final c in shared) {
+      if (sameCase(c.courtType, c.caseNo, c.caseYear, f.courtType, f.caseNo, f.caseYear)) return c;
+    }
+    if (f.officialCaseId.isNotEmpty) {
+      for (final c in shared) {
+        if (c.officialCaseId == f.officialCaseId) return c;
       }
     }
     return null;
+  }
+
+  /// Every lawyer's case that allows my ID card number, whether or not I added the case myself.
+  List<CaseRec> sharedToMe() {
+    final cnic = me?.cnic ?? '';
+    if (cnic.isEmpty) return [];
+    return [for (final c in cases) if (c.lawyerId != currentId && c.allowedCnics.contains(cnic)) c];
+  }
+
+  /// Shared cases that none of my own records points to: they show on my home by themselves.
+  List<CaseRec> sharedNotLinked() {
+    final linked = {for (final f in myFollows()) visibleCase(f)?.id};
+    return [for (final c in sharedToMe()) if (!linked.contains(c.id)) c];
+  }
+
+  /// My own records (not yet linked) that look like a shared case: the client is asked whether they are the same.
+  List<(CaseRec, Follow)> linkOffers() {
+    final out = <(CaseRec, Follow)>[];
+    final free = [for (final f in myFollows()) if (visibleCase(f) == null) f];
+    for (final c in sharedNotLinked()) {
+      for (final f in free) {
+        if (_p.getBool('nolink_${c.id}_${f.id}') == true) continue;
+        if (_looksSame(c, f)) out.add((c, f));
+      }
+    }
+    return out;
+  }
+
+  static Set<String> _words(String s) => {
+        for (final w in placeNorm(s).split(RegExp(r'[\s,./()-]+')))
+          if (w.length >= 3 && !{'muhammad', 'محمد', 'vs', 'versus', 'بنام', 'others', 'وغیرہ', 'the', 'and'}.contains(w)) w
+      };
+
+  bool _looksSame(CaseRec c, Follow f) {
+    final noF = f.caseNo.startsWith('?') ? '' : f.caseNo.trim(), noC = c.caseNo.trim();
+    if (noF.isNotEmpty && noC.isNotEmpty && noF != noC) return false; // two different numbers
+    final names = _words(c.title).intersection(_words(f.title)).length;
+    final place = (c.district.isNotEmpty && placeHit(f.district, c.district)) || _words(c.courtName).intersection(_words(f.courtName)).length >= 2;
+    return names >= 2 || (names >= 1 && place) || (noF.isNotEmpty && noF == noC);
+  }
+
+  Future<void> linkFollow(Follow f, CaseRec c) async {
+    if (serverMode) {
+      try {
+        await _db.from('follows').update({'linked_case': c.id}).eq('id', f.id);
+      } catch (e) {
+        if ('$e'.contains('linked_case')) throw AuthError('server پر phase50 چلانا باقی ہے', 'Run phase50 on the server first');
+        throw _netError(e);
+      }
+    }
+    f.linkedCase = c.id;
+    if (!serverMode) await _save();
+    notifyListeners();
+  }
+
+  Future<void> declineLink(Follow f, CaseRec c) async {
+    await _p.setBool('nolink_${c.id}_${f.id}', true);
+    notifyListeners();
   }
 
   bool caseExists(Follow f) => serverMode

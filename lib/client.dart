@@ -34,16 +34,15 @@ class ClientHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final follows = Store.I.myFollows();
+    final shared = Store.I.sharedNotLinked();
+    final offers = Store.I.linkOffers();
     return Scaffold(
-      appBar: AppBar(title: Text(t('میرے مقدمات', 'My cases')), actions: [
+      appBar: AppBar(
+          title: FittedBox(fit: BoxFit.scaleDown, child: Text(t('میرے مقدمات', 'My cases'))),
+          titleSpacing: 8,
+          actions: [
         if (serverMode) const CommunityButton(),
         if (serverMode) const InboxButton(),
-        if (serverMode)
-          IconButton(
-            tooltip: t('وکیل یا مقدمے کا QR اسکین کریں', 'Scan a lawyer or case QR'),
-            icon: const Icon(Icons.qr_code_scanner),
-            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QrScanPage())),
-          ),
         if (serverMode)
           IconButton(
             tooltip: t('اطلاعات', 'Notices'),
@@ -58,11 +57,56 @@ class ClientHome extends StatelessWidget {
         label: Text(t('مقدمہ شامل کریں', 'Add case')),
       ),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        if (follows.isEmpty)
+        // "is this the same case?": the client's own record and the case the lawyer shared
+        for (final (c, f) in offers)
+          Card(
+            color: Colors.amber.shade50,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t('کیا یہ ایک ہی مقدمہ ہے؟', 'Is this the same case?'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('${t('وکیل کا ریکارڈ', 'Lawyer\'s record')}  ${c.title.isEmpty ? c.caseNo : c.title}  ·  ${c.courtName}'),
+                Text('${t('آپ کا اپنا ریکارڈ', 'Your own record')}  ${f.title.isEmpty ? f.shownNo : f.title}  ·  ${f.courtName}'),
+                Text(t('جوڑنے سے یہ ایک ہی جگہ دکھے گا، آپ کے اپنے نوٹ اور کاغذات ویسے ہی رہیں گے۔', 'Linking shows them as one; your own notes and papers stay as they are.'),
+                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
+                Wrap(spacing: 8, children: [
+                  FilledButton(
+                    onPressed: () async {
+                      try {
+                        await Store.I.linkFollow(f, c);
+                      } on AuthError catch (e) {
+                        if (context.mounted) toast(context, t(e.ur, e.en));
+                      }
+                    },
+                    child: Text(t('ہاں، جوڑ دیں', 'Yes, link them')),
+                  ),
+                  OutlinedButton(onPressed: () => Store.I.declineLink(f, c), child: Text(t('نہیں، الگ ہیں', 'No, they differ'))),
+                ]),
+              ]),
+            ),
+          ),
+        if (shared.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Text(t('آپ کے وکیل نے آپ کو دکھائے', 'Shared with you by your lawyer'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
+          ),
+          for (final c in shared) CaseCard(c, full: true, onTap: () => openCase(context, c)),
+          const SizedBox(height: 8),
+        ],
+        if (follows.isEmpty && shared.isEmpty)
           Empty(t('اپنے مقدمے کی عدالت، کیس نمبر اور سال ڈال کر اسے شامل کریں۔ آپ کے وکیل کی اجازت کے بعد اس کی پیشیاں یہاں نظر آئیں گی۔',
               'Add your case by court, case number and year. Its hearings appear here once your lawyer allows it.')),
         for (final f in follows) _FollowCard(f),
         const SizedBox(height: 12),
+        if (serverMode)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.qr_code_scanner),
+              title: Text(t('وکیل یا مقدمے کا QR اسکین کریں', 'Scan a lawyer or case QR')),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const QrScanPage())),
+            ),
+          ),
         if (serverMode)
           Card(
             child: ListTile(
@@ -87,7 +131,16 @@ class _FollowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Store.I.visibleCase(f);
-    if (c != null) return CaseCard(c, full: true, onTap: () => openCase(context, c));
+    if (c != null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        CaseCard(c, full: true, onTap: () => openCase(context, c)),
+        TextButton.icon(
+          icon: const Icon(Icons.edit_note, size: 18),
+          label: Text(t('میرے اپنے نوٹ اور کاغذات', 'My own notes and papers')),
+          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnCasePage(followId: f.id))),
+        ),
+      ]);
+    }
     final exists = Store.I.caseExists(f);
     final court = Store.I.courtDates[f.id];
     final head = f.title.isNotEmpty ? f.title : '${courtName(f.courtType)}  ·  ${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}';

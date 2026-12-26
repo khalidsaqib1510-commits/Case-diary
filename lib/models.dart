@@ -224,6 +224,7 @@ class Follow {
   String caseNature; // the shape of the case, e.g. specific performance suit, execution (family court)
   String officialCaseId = ''; // the shared official record of this case (phase40), '' when not linked
   String side = ''; // which side I am on: plaintiff, defendant, other
+  String linkedCase = ''; // the lawyer's case this record is linked to by the client, '' when none
   bool sharedOff = false; // I took this case off the shared record
   List<Hearing> history;
   Follow({
@@ -255,7 +256,7 @@ class Follow {
         'id': id, 'clientId': clientId, 'courtType': courtType, 'caseNo': caseNo, 'caseYear': caseYear, 'created': created,
         'title': title, 'courtName': courtName, 'district': district, 'courtId': courtId, 'lawyerName': lawyerName,
         'lawyerPhone': lawyerPhone, 'next': next, 'stage': stage, 'notes': notes, 'invitedAt': invitedAt,
-        'caseKind': caseKind, 'province': province, 'caseNature': caseNature,
+        'caseKind': caseKind, 'province': province, 'caseNature': caseNature, 'linkedCase': linkedCase,
         'history': history.map((h) => h.toJson()).toList(),
       };
   factory Follow.fromJson(Map<String, dynamic> j) => Follow(
@@ -264,7 +265,8 @@ class Follow {
       district: j['district'] ?? '', courtId: j['courtId'] ?? '', lawyerName: j['lawyerName'] ?? '',
       lawyerPhone: j['lawyerPhone'] ?? '', next: j['next'] ?? '', stage: j['stage'] ?? '', notes: j['notes'] ?? '',
       invitedAt: j['invitedAt'] ?? '', caseKind: j['caseKind'] ?? '', province: j['province'] ?? '', caseNature: j['caseNature'] ?? '',
-      history: [for (final h in (j['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))]);
+      history: [for (final h in (j['history'] as List? ?? [])) Hearing.fromJson(Map<String, dynamic>.from(h))])
+    ..linkedCase = '${j['linkedCase'] ?? ''}';
 }
 
 /// Court systems and the public portal each one publishes case status on.

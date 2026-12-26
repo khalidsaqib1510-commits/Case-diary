@@ -77,6 +77,10 @@ Map<String, List<String>> _hearings() {
         add(f.next, f.title.isEmpty ? '${f.shownNo}/${f.caseYear}' : f.title);
       }
     }
+    // cases a lawyer allowed me to see, even when I did not add them myself
+    for (final c in s.sharedNotLinked()) {
+      if (!c.closed) add(c.next, c.title.isEmpty ? c.caseNo : c.title);
+    }
   }
   return out;
 }

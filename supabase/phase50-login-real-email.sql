@@ -30,3 +30,7 @@ as $$ select r.id, r.phone, r.cnic, r.contact, r.note, r.user_id, coalesce(p.nam
        order by r.created_at desc limit 300 $$;
 revoke execute on function public.reset_requests() from public, anon;
 grant execute on function public.reset_requests() to authenticated;
+
+-- A client's own record can be linked to the case their lawyer shared with them (the lawyer's case had no number,
+-- or a different one). Set by the client from the app; their own notes and papers stay as they are.
+alter table public.follows add column if not exists linked_case uuid;
