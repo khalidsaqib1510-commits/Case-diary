@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -186,7 +187,21 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   late final WebViewController web;
   List<PortalHit> hits = [];
   String pageUrl = '', pageText = '';
-  bool loading = true;
+  bool loading = true, slow = false;
+  Timer? _slowTimer;
+
+  void _started() {
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 40), () {
+      if (mounted && loading) setState(() => slow = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _slowTimer?.cancel();
+    super.dispose();
+  }
 
   bool get _lhc => widget.q.highCourt || widget.q.portalUrl.startsWith(lhcHost);
   String get _home => _lhc ? lhcHome : dsjHome;
@@ -273,10 +288,15 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..addJavaScriptChannel('App', onMessageReceived: (m) => _got(m.message))
       ..setNavigationDelegate(NavigationDelegate(
-        onPageStarted: (_) => mounted ? setState(() => loading = true) : null,
+        onPageStarted: (_) {
+          if (!mounted) return;
+          setState(() => (loading = true, slow = false));
+          _started();
+        },
         onPageFinished: (url) async {
           if (!mounted) return;
-          setState(() => loading = false);
+          _slowTimer?.cancel();
+          setState(() => (loading = false, slow = false));
           final home = Uri.parse(url).path.replaceAll('/', '').isEmpty;
           try {
             if (_lhc) {
@@ -424,6 +444,24 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
                 style: const TextStyle(fontSize: 13)),
           ),
           if (loading) const LinearProgressIndicator(),
+          if (slow)
+            Container(
+              width: double.infinity,
+              color: Colors.red.shade50,
+              padding: const EdgeInsets.all(8),
+              child: Row(children: [
+                Expanded(
+                    child: Text(
+                        t('عدالت کی ویب سائٹ جواب نہیں دے رہی۔ آپ کا کیس جیسا تھا ویسا ہی ہے، کچھ نہیں بدلا۔ تھوڑی دیر بعد، یا دن کے وقت دوبارہ کوشش کریں۔',
+                            'The court\'s website is not responding. Your case is unchanged. Please try again a little later, or in the daytime.'),
+                        style: TextStyle(fontSize: 13, color: Colors.red.shade900))),
+                TextButton(
+                    onPressed: () {
+                      web.loadRequest(Uri.parse(_home));
+                    },
+                    child: Text(t('دوبارہ', 'Retry'))),
+              ]),
+            ),
           Expanded(child: WebViewWidget(controller: web)),
           if (hits.isNotEmpty || !_lhc && pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty)
             Container(
