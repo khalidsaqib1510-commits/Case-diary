@@ -349,7 +349,18 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
       } else {
         rank(h, widget.q);
       }
+      // an LHC cause list that has no row for this search: say so plainly, never "no hearing"
+      String note = '';
+      final text = '${page['text'] ?? ''}';
+      if (_lhc && RegExp(r'Total Cases\s*\(\s*0\s*\)').hasMatch(text)) {
+        final bench = lhcBench(widget.q.judge, widget.q.district);
+        final m = RegExp('${bench == 'principal' ? 'Principal Seat' : bench}\\s*-\\s*([0-9-]+ [0-9:]+)', caseSensitive: false).firstMatch(text);
+        note = t('یہ کیس اس فہرست میں نہیں ملا${m == null ? '' : ' (فہرست ${m[1]} کو اپڈیٹ ہوئی)'}۔ اس کا مطلب یہ نہیں کہ کوئی پیشی نہیں، صرف یہ کہ اس وقت کی فہرست میں نہیں۔ آپ کا کیس جیسا تھا ویسا ہی ہے۔',
+            'This case is not in this list${m == null ? '' : ' (list updated ${m[1]})'}. That does not mean there is no hearing, only that it is not in the list right now. Your case is unchanged.');
+        h = [];
+      }
       setState(() {
+        lhcNote = note;
         hits = h;
         pageUrl = '${page['url'] ?? ''}';
         pageText = '${page['text'] ?? ''}';
@@ -357,6 +368,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
     } catch (_) {}
   }
 
+  String lhcNote = '';
   CauseListPick? detail; // the case's own official page, when one is open
 
   Future<void> use(PortalHit h) async {
@@ -450,6 +462,8 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
                 style: const TextStyle(fontSize: 13)),
           ),
           if (loading) const LinearProgressIndicator(),
+          if (lhcNote.isNotEmpty)
+            Container(width: double.infinity, color: Colors.blue.shade50, padding: const EdgeInsets.all(8), child: Text(lhcNote, style: const TextStyle(fontSize: 13))),
           if (slow)
             Container(
               width: double.infinity,
