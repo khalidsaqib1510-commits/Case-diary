@@ -7,7 +7,7 @@ import 'clerk.dart';
 import 'case_types.dart';
 import 'auto_check.dart';
 import 'case_record.dart';
-import 'team_help.dart';
+import 'case_link.dart';
 import 'cause_list.dart';
 import 'identity.dart';
 import 'online_case.dart';
@@ -34,8 +34,6 @@ class ClientHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final follows = Store.I.myFollows();
-    final shared = Store.I.sharedNotLinked();
-    final offers = Store.I.linkOffers();
     return Scaffold(
       appBar: AppBar(
           title: FittedBox(fit: BoxFit.scaleDown, child: Text(t('میرے مقدمات', 'My cases'))),
@@ -57,43 +55,8 @@ class ClientHome extends StatelessWidget {
         label: Text(t('مقدمہ شامل کریں', 'Add case')),
       ),
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        // "is this the same case?": the client's own record and the case the lawyer shared
-        for (final (c, f) in offers)
-          Card(
-            color: Colors.amber.shade50,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(t('کیا یہ ایک ہی مقدمہ ہے؟', 'Is this the same case?'), style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text('${t('وکیل کا ریکارڈ', 'Lawyer\'s record')}  ${c.title.isEmpty ? c.caseNo : c.title}  ·  ${c.courtName}'),
-                Text('${t('آپ کا اپنا ریکارڈ', 'Your own record')}  ${f.title.isEmpty ? f.shownNo : f.title}  ·  ${f.courtName}'),
-                Text(t('جوڑنے سے یہ ایک ہی جگہ دکھے گا، آپ کے اپنے نوٹ اور کاغذات ویسے ہی رہیں گے۔', 'Linking shows them as one; your own notes and papers stay as they are.'),
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                Wrap(spacing: 8, children: [
-                  FilledButton(
-                    onPressed: () async {
-                      try {
-                        await Store.I.linkFollow(f, c);
-                      } on AuthError catch (e) {
-                        if (context.mounted) toast(context, t(e.ur, e.en));
-                      }
-                    },
-                    child: Text(t('ہاں، جوڑ دیں', 'Yes, link them')),
-                  ),
-                  OutlinedButton(onPressed: () => Store.I.declineLink(f, c), child: Text(t('نہیں، الگ ہیں', 'No, they differ'))),
-                ]),
-              ]),
-            ),
-          ),
-        if (shared.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 4),
-            child: Text(t('آپ کے وکیل نے آپ کو دکھائے', 'Shared with you by your lawyer'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
-          ),
-          for (final c in shared) CaseCard(c, full: true, onTap: () => openCase(context, c)),
-          const SizedBox(height: 8),
-        ],
-        if (follows.isEmpty && shared.isEmpty)
+        if (serverMode) const LinkRequestsCard(),
+        if (follows.isEmpty)
           Empty(t('اپنے مقدمے کی عدالت، کیس نمبر اور سال ڈال کر اسے شامل کریں۔ آپ کے وکیل کی اجازت کے بعد اس کی پیشیاں یہاں نظر آئیں گی۔',
               'Add your case by court, case number and year. Its hearings appear here once your lawyer allows it.')),
         for (final f in follows) _FollowCard(f),
@@ -130,17 +93,7 @@ class _FollowCard extends StatelessWidget {
   const _FollowCard(this.f);
   @override
   Widget build(BuildContext context) {
-    final c = Store.I.visibleCase(f);
-    if (c != null) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        CaseCard(c, full: true, onTap: () => openCase(context, c)),
-        TextButton.icon(
-          icon: const Icon(Icons.edit_note, size: 18),
-          label: Text(t('میرے اپنے نوٹ اور کاغذات', 'My own notes and papers')),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => OwnCasePage(followId: f.id))),
-        ),
-      ]);
-    }
+    final link = Store.I.linksOfFollow(f.id).where((l) => l['status'] == 'active').firstOrNull;
     final exists = Store.I.caseExists(f);
     final court = Store.I.courtDates[f.id];
     final head = f.title.isNotEmpty ? f.title : '${courtName(f.courtType)}  ·  ${f.shownNo}${f.caseYear.isNotEmpty ? ' / ${f.caseYear}' : ''}';
@@ -161,8 +114,13 @@ class _FollowCard extends StatelessWidget {
             if (court != null)
               Text('${t('عدالت کی cause list', 'Court cause list')} (${court.$3}): ${showDate(court.$1)} ${court.$2}',
                   style: TextStyle(color: Colors.green.shade800)),
-            if (f.lawyerName.isNotEmpty || f.lawyerPhone.isNotEmpty) Text('${t('وکیل', 'Lawyer')}: ${f.lawyerName} ${f.lawyerPhone}'),
+            if (link != null) ...[
+              Text('${t('ایپ میں جڑے وکیل', 'Lawyer linked in the app')}: ${link['other_name']}', style: TextStyle(color: Colors.green.shade800)),
+              LawyerDateLine(f: f, link: link),
+            ] else if (f.lawyerName.isNotEmpty || f.lawyerPhone.isNotEmpty)
+              Text('${t('وکیل', 'Lawyer')}: ${f.lawyerName} ${f.lawyerPhone}'),
             const SizedBox(height: 4),
+            if (link == null)
             Text(
                 exists
                     ? t('یہ مقدمہ آپ کے وکیل نے ایپ میں درج کیا ہے۔ ان کی اجازت ملتے ہی ان کا ریکارڈ یہاں نظر آئے گا۔',
@@ -261,6 +219,7 @@ class OwnCasePage extends StatelessWidget {
                           portalUrl: '${Store.I.officials[f.officialCaseId]?['portal_id'] ?? ''}'))))
                   : null,
             ),
+            LinkLawyerBox(f: f),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(12),
@@ -309,7 +268,6 @@ class OwnCasePage extends StatelessWidget {
               ),
               CaseFiles(caseId: f.id),
               CaseRecordButtons(c: followAsCase(f)),
-              HelpShareTile(f: f),
               const SizedBox(height: 8),
             ],
             FilledButton.tonalIcon(

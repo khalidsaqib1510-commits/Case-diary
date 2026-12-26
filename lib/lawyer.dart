@@ -20,7 +20,7 @@ import 'scan.dart';
 import 'share.dart';
 import 'places.dart';
 import 'store.dart';
-import 'team_help.dart';
+import 'case_link.dart';
 
 class LawyerHome extends StatefulWidget {
   const LawyerHome({super.key});
@@ -33,7 +33,7 @@ class _LawyerHomeState extends State<LawyerHome> {
 
   @override
   Widget build(BuildContext context) {
-    final reqs = Store.I.accessRequests().length + Store.I.pendingShareRequests().length;
+    final reqs = Store.I.accessRequests().length + Store.I.pendingShareRequests().length + Store.I.linkRequestsToMe().length;
     final pages = [const DailyList(), const AllCases(), const AccessRequests(), const LawyerSettings()];
     return Scaffold(
       appBar: AppBar(title: Text(t('کیس ڈائری', 'Case Diary')), actions: [
@@ -586,7 +586,7 @@ class CaseDetail extends StatelessWidget {
             ],
             if (serverMode && !clerk) CaseMessageButtons(caseRec: c),
             if (isOwner && serverMode && !clerk) CaseFiles(caseId: c.id),
-            if (isOwner && serverMode && !clerk) HelpShareTile(c: c),
+            if (isOwner && serverMode) LinkClientBox(c: c),
             if (isOwner && !clerk) CaseRecordButtons(c: c),
             if (isOwner && serverMode && !clerk)
               Padding(
@@ -764,7 +764,7 @@ class _CaseFormState extends State<CaseForm> {
       ctl[f] = TextEditingController(text: '${j[f] ?? ''}');
     }
     ctl['clientCnic']!.text = showCnic(c.clientCnic);
-    allowClient = c.clientCnic.isNotEmpty && c.allowedCnics.contains(c.clientCnic);
+    allowClient = c.clientCnic.isNotEmpty && (c.allowedCnics.contains(c.clientCnic) || Store.I.linksOfCase(c.id).isNotEmpty);
     for (final m in c.moreClients) {
       more.add([TextEditingController(text: m['name']), TextEditingController(text: m['phone']), TextEditingController(text: showCnic(m['cnic'] ?? ''))]);
     }
@@ -1144,8 +1144,10 @@ class _CaseFormState extends State<CaseForm> {
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(more.isEmpty
-              ? t('کلائنٹ کو ایپ میں یہ مقدمہ دیکھنے کی اجازت', 'Allow the client to view this case in the app')
-              : t('سب کلائنٹس کو ایپ میں یہ مقدمہ دیکھنے کی اجازت', 'Allow all clients to view this case in the app')),
+              ? t('کلائنٹ کو ایپ میں جڑنے کی درخواست بھیجیں', 'Send the client a request to link in the app')
+              : t('سب کلائنٹس کو ایپ میں جڑنے کی درخواست بھیجیں', 'Send all clients a request to link in the app')),
+          subtitle: Text(t('کلائنٹ ہاں کرے گا تو اسے صرف سرکاری تاریخیں اور کاروائی جائیں گی، آپ کے نوٹ اور کاغذات نہیں۔',
+              'Once the client says yes, they get only official dates and proceedings, never your notes or papers.')),
           value: allowClient,
           onChanged: (v) => setState(() => allowClient = v),
         ),
@@ -1189,6 +1191,7 @@ class AccessRequests extends StatelessWidget {
       }
     }
     return ListView(padding: const EdgeInsets.all(12), children: [
+      if (serverMode) const LinkRequestsCard(),
       if (serverMode) const ShareRequests(),
       Text(t('کلائنٹس کی درخواستیں', 'Client requests'), style: const TextStyle(fontWeight: FontWeight.bold, color: brand)),
       Text(t('یہ لوگ ایپ میں آپ کا مقدمہ دیکھنا چاہتے ہیں۔ اجازت دیں گے تو وہ صرف وہی مقدمہ اور اس کی پیشیاں دیکھ سکیں گے، آپ کے نوٹس نہیں۔',
@@ -1201,7 +1204,7 @@ class AccessRequests extends StatelessWidget {
             title: Text('${u.name}  ·  ${u.phone}'),
             subtitle: Text('${c.title}\n${t('کیس نمبر', 'Case No.')} ${caseNoText(c)}  ·  ${t('شناختی کارڈ', 'CNIC')} ${showCnic(u.cnic)}'),
             isThreeLine: true,
-            trailing: FilledButton(onPressed: () => Store.I.allowClient(c, u.cnic, true), child: Text(t('اجازت دیں', 'Allow'))),
+            trailing: FilledButton(onPressed: () => Store.I.allowClient(c, u.cnic, true), child: Text(t('جڑنے کی درخواست', 'Ask to link'))),
           ),
         ),
       const SizedBox(height: 12),

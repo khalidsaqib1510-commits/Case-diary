@@ -254,6 +254,7 @@ class Store extends ChangeNotifier {
     await loadOfficials();
     await loadShares();
     await loadThreads();
+    await loadCaseLinks();
     final role = me!.role;
     clerkLawyerId = null;
     clerkLinks = [];
@@ -1693,10 +1694,91 @@ class Store extends ChangeNotifier {
     return out;
   }
 
+  /// Allow: sends the client a link request (the server turns the number into a request the client must accept).
+  /// Revoke: ends the link; the client keeps their own record.
   Future<void> allowClient(CaseRec c, String cnic, bool allow) async {
-    c.allowedCnics.remove(cnic);
-    if (allow) c.allowedCnics.add(cnic);
-    await saveCase(c);
+    if (!serverMode) {
+      c.allowedCnics.remove(cnic);
+      if (allow) c.allowedCnics.add(cnic);
+      return saveCase(c);
+    }
+    if (allow) {
+      if (!c.allowedCnics.contains(cnic)) c.allowedCnics.add(cnic);
+      await saveCase(c);
+    } else {
+      final u = users.where((u) => u.cnic == cnic).firstOrNull;
+      for (final l in caseLinks.where((l) => l['case_id'] == c.id && (u == null || l['other_id'] == u.id))) {
+        await linkEnd('${l['id']}');
+      }
+    }
+    await refresh();
+  }
+
+  // ---------------- two-sided lawyer and client links (phase51) ----------------
+
+  /// My links and requests both ways: id, status (pending/active), mine_started, case_id, follow_id, other_id,
+  /// other_name, other_phone (when active), title, lawyer_next, lawyer_stage, official_next.
+  List<Map<String, dynamic>> caseLinks = [];
+  bool linksReady = false; // false until phase51 is on the server
+
+  Future<void> loadCaseLinks() async {
+    try {
+      caseLinks = [for (final x in await _db.rpc('my_case_links') as List) Map<String, dynamic>.from(x as Map)];
+      linksReady = true;
+    } catch (_) {
+      caseLinks = [];
+      linksReady = false;
+    }
+  }
+
+  List<Map<String, dynamic>> linkRequestsToMe() => [for (final l in caseLinks) if (l['status'] == 'pending' && l['mine_started'] != true) l];
+  List<Map<String, dynamic>> linksOfFollow(String followId) => [for (final l in caseLinks) if (l['follow_id'] == followId) l];
+  List<Map<String, dynamic>> linksOfCase(String caseId) => [for (final l in caseLinks) if (l['case_id'] == caseId) l];
+
+  Future<T> _linkCall<T>(Future<T> Function() f) async {
+    try {
+      return await f();
+    } on PostgrestException catch (e) {
+      final m = e.message;
+      if (m.contains('my_case_links') || m.contains('link_') && m.contains('does not exist')) {
+        throw AuthError('server پر phase51 چلانا باقی ہے', 'Run phase51 on the server first');
+      }
+      if (m.contains('too many')) throw AuthError('آج کی حد پوری ہو گئی، کل دوبارہ کوشش کریں', 'Today\'s limit is reached, try again tomorrow');
+      if (m.contains('already linked')) {
+        throw AuthError('یہ مقدمہ پہلے سے کسی اور وکیل سے جڑا ہے، پہلے وہ تعلق ختم کریں', 'This case is already linked to another lawyer; end that link first');
+      }
+      throw AuthError(m, m);
+    } catch (e) {
+      if (e is AuthError) rethrow;
+      throw _netError(e);
+    }
+  }
+
+  /// Finds a lawyer or a public account by the full ID card number: only name, type and city come back.
+  Future<Map<String, dynamic>?> findPerson(String cnic, String want) => _linkCall(() async {
+        final r = await _db.rpc('link_find_person', params: {'p_cnic': cnic, 'p_want': want}) as List;
+        return r.isEmpty ? null : Map<String, dynamic>.from(r.first as Map);
+      });
+
+  Future<void> linkRequest({String? caseId, String? followId, required String otherId}) async {
+    await _linkCall(() => _db.rpc('link_request', params: {'p_case': caseId, 'p_follow': followId, 'p_other': otherId}));
+    await refresh();
+  }
+
+  Future<void> linkAccept(String id, String? target) async {
+    await _linkCall(() => _db.rpc('link_accept', params: {'p_id': id, 'p_target': target}));
+    await refresh();
+  }
+
+  Future<void> linkDecline(String id) async {
+    await _linkCall(() => _db.rpc('link_decline', params: {'p_id': id}));
+    await refresh();
+  }
+
+  Future<void> linkEnd(String id) async {
+    await _linkCall(() => _db.rpc('link_end', params: {'p_id': id}));
+    await loadCaseLinks();
+    notifyListeners();
   }
 
   // ---------------- public / client ----------------
