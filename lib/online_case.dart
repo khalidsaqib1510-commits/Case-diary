@@ -319,8 +319,8 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
           context,
           switch (r) {
             'shared' => t('آپ کا کیس اور مشترکہ سرکاری ریکارڈ دونوں اپڈیٹ ہو گئے', 'Your case and the shared official record are updated'),
-            'conflict' => t('آپ کا کیس اپڈیٹ ہو گیا۔ مشترکہ ریکارڈ میں کچھ دیر پہلے دوسری تاریخ آئی تھی، اس لیے ٹیم دیکھے گی۔',
-                'Your case is updated. The shared record got a different date a little earlier, so the team will check.'),
+            'conflict' => t('آپ کا کیس اپڈیٹ ہو گیا۔ مشترکہ ریکارڈ کی تاریخ ٹیم تصدیق کے بعد بدلے گی۔',
+                'Your case is updated. The team will confirm the date before the shared record changes.'),
             _ => t('آپ کا کیس اپڈیٹ ہو گیا', 'Your case is updated'),
           });
       Navigator.pop(context, true);

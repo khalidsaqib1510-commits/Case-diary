@@ -119,6 +119,7 @@ class _FollowCard extends StatelessWidget {
               Text('${t('ایپ میں جڑے وکیل', 'Lawyers linked in the app')}: ${linked.map((l) => l['other_name']).join('، ')}',
                   style: TextStyle(color: Colors.green.shade800)),
               for (final l in linked) LawyerDateLine(f: f, link: l),
+              DateDiffNotice(f: f, links: linked),
             ] else if (f.lawyerName.isNotEmpty || f.lawyerPhone.isNotEmpty)
               Text('${t('وکیل', 'Lawyer')}: ${f.lawyerName} ${f.lawyerPhone}'),
             const SizedBox(height: 4),

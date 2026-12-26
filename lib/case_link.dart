@@ -228,6 +228,7 @@ class LinkLawyerBox extends StatelessWidget {
               ),
             ]),
           ],
+          if (actives.length > 1) DateDiffNotice(f: f, links: actives),
           ...[
             for (final w in waiting)
               Row(children: [
@@ -264,6 +265,30 @@ class LawyerDateLine extends StatelessWidget {
         '${t('وکیل ${link['other_name']} کی لکھی تاریخ (سرکاری طور پر تصدیق شدہ نہیں)', 'Date from lawyer ${link['other_name']} (not officially confirmed)')}  ${dayName(d)} ${showDate(d)}'
         '${'${link['lawyer_stage'] ?? ''}'.isEmpty ? '' : '  ·  ${link['lawyer_stage']}'}',
         style: TextStyle(color: Colors.amber.shade900, fontSize: 12));
+  }
+}
+
+/// For the client only: a plain notice when the dates written by their lawyers differ from each other or from the official one.
+class DateDiffNotice extends StatelessWidget {
+  const DateDiffNotice({super.key, required this.f, required this.links});
+  final Follow f;
+  final List<Map<String, dynamic>> links;
+
+  @override
+  Widget build(BuildContext context) {
+    final off = links.map((l) => '${l['official_next'] ?? ''}').firstWhere((d) => d.isNotEmpty, orElse: () => f.next);
+    final dates = {for (final l in links) if ('${l['lawyer_next'] ?? ''}'.isNotEmpty) '${l['lawyer_next']}'};
+    if (off.isNotEmpty) dates.add(off);
+    if (dates.length < 2) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.amber.shade300)),
+      child: Text(
+          t('اس کیس کی اگلی تاریخ ایک جیسی نہیں لکھی گئی۔ ${off.isEmpty ? '' : 'سرکاری ریکارڈ میں ${showDate(off)} ہے۔ '}اوپر ہر وکیل کی لکھی تاریخ اس کے نام کے ساتھ ہے۔ صحیح تاریخ عدالت یا اپنے وکیل سے پوچھ لیں۔',
+              'The next date for this case is not written the same everywhere. ${off.isEmpty ? '' : 'The official record says ${showDate(off)}. '}Each lawyer\'s date is shown above with their name. Please confirm with the court or your lawyer.'),
+          style: TextStyle(fontSize: 12, color: Colors.amber.shade900)),
+    );
   }
 }
 

@@ -167,8 +167,8 @@ begin
     if l.client_id <> auth.uid() then raise exception 'not allowed'; end if;
     if p_target is not null then
       if not exists(select 1 from follows where id = p_target and client_id = auth.uid()) then raise exception 'not your case'; end if;
-      if exists(select 1 from case_links where follow_id = p_target and status = 'active' and id <> p_id) then
-        raise exception 'that case is already linked to a lawyer: end that link first';
+      if exists(select 1 from case_links where follow_id = p_target and lawyer_id = l.lawyer_id and status = 'active' and id <> p_id) then
+        raise exception 'this lawyer is already linked to that case';
       end if;
       update case_links set follow_id = p_target where id = p_id;
     end if;
@@ -185,8 +185,8 @@ begin
         f.court_type, f.district, f.court_name, f.court_id, cl.name, cl.phone, cl.cnic)
       returning id into nid;
     end if;
-    if exists(select 1 from case_links where follow_id = l.follow_id and status = 'active' and id <> p_id) then
-      raise exception 'the client''s case is already linked to another lawyer';
+    if exists(select 1 from case_links where follow_id = l.follow_id and lawyer_id = l.lawyer_id and status = 'active' and id <> p_id) then
+      raise exception 'this lawyer is already linked to that case';
     end if;
     update case_links set case_id = nid where id = p_id;
   end if;
