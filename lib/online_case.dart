@@ -16,6 +16,27 @@ import 'store.dart';
 /// proceedings go to their case and to the shared official record (phase41). Nothing is solved automatically.
 const dsjHome = 'https://dsj.punjab.gov.pk/';
 
+/// Lahore High Court "Last Hearing Status" (all its benches). No captcha seen there (Irfan's phone, Dec 26 2026);
+/// it can search by party name. Only the person's own case is looked up, one search at a time, by the person.
+const lhcHome = 'https://data.lhc.gov.pk/case_management/last_hearing_status';
+const lhcHost = 'https://data.lhc.gov.pk/';
+
+bool isHighCourt(String courtType, String courtName) {
+  final n = courtName.toLowerCase();
+  return courtType == 'hc' || n.contains('high court') || courtName.contains('ہائی کورٹ') || n.contains('lhc');
+}
+
+/// The LHC seat for a court name or district: Principal Seat (Lahore) or a bench city.
+String lhcBench(String courtName, String district) {
+  final s = '$courtName $district'.toLowerCase();
+  for (final b in const {'multan': ['multan', 'ملتان'], 'bahawalpur': ['bahawalpur', 'بہاولپور'], 'rawalpindi': ['rawalpindi', 'راولپنڈی'],
+    'dera ghazi': ['ghazi', 'd.g', 'dg khan', 'ڈیرہ غازی'], 'sargodha': ['sargodha', 'سرگودھا'], 'gujranwala': ['gujranwala', 'گوجرانوالہ'],
+    'faisalabad': ['faisalabad', 'فیصل آباد']}.entries) {
+    if (b.value.any((w) => s.contains(w) || '$courtName $district'.contains(w))) return b.key;
+  }
+  return 'principal';
+}
+
 /// District names on the case management site that differ from the app's (lower case, letters only).
 const _dsjAliases = <String, List<String>>{
   'Dera Ghazi Khan': ['dgkhan', 'deraghazikhan'],
@@ -26,7 +47,8 @@ const _dsjAliases = <String, List<String>>{
 
 class OnlineCaseQuery {
   OnlineCaseQuery({required this.kind, required this.rowId, this.district = '', this.caseNo = '', this.caseYear = '',
-      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = '', this.portalUrl = ''});
+      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = '', this.portalUrl = '', this.highCourt = false});
+  final bool highCourt; // Lahore High Court site instead of the district courts' one
   final String kind, rowId, district, caseNo, caseYear, firNo, firYear, title, nature, judge;
   final String portalUrl; // the official page this case was found on last time: tried first
 }
@@ -166,6 +188,37 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   String pageUrl = '', pageText = '';
   bool loading = true;
 
+  bool get _lhc => widget.q.highCourt || widget.q.portalUrl.startsWith(lhcHost);
+  String get _home => _lhc ? lhcHome : dsjHome;
+
+  /// First party's name, in English letters only (the LHC site is in English).
+  String get _party {
+    final t = widget.q.title.split(RegExp(r'\s+(vs\.?|v\.?|versus|بنام)\s+', caseSensitive: false)).first.trim();
+    return RegExp(r'^[A-Za-z .\-]{3,}$').hasMatch(t) ? t : '';
+  }
+
+  String get _lhcPrefill {
+    final q = widget.q;
+    final no = q.caseNo.startsWith('?') ? '' : q.caseNo;
+    return '''(function(){
+  var bench = ${jsonEncode(lhcBench(q.judge, q.district))};
+  document.querySelectorAll('select').forEach(function(s){
+    var opts = Array.prototype.map.call(s.options, function(o){ return o.text.toLowerCase(); });
+    if (!opts.some(function(o){ return o.indexOf('principal') >= 0 || o.indexOf('bench') >= 0; })) return;
+    for (var i = 0; i < opts.length; i++) { if (opts[i].indexOf(bench) >= 0) { if (s.selectedIndex !== i) { s.selectedIndex = i;
+      s.dispatchEvent(new Event('change', {bubbles: true})); if (window.jQuery) { try { jQuery(s).trigger('change'); } catch (e) {} } } break; } }
+  });
+  var inputs = Array.prototype.filter.call(document.querySelectorAll('input'), function(e){
+    return (e.type === 'text' || e.type === '' || e.type === 'search') && e.offsetParent !== null; });
+  function find(words, idx) { for (var i = 0; i < inputs.length; i++) { var k = ((inputs[i].name || '') + ' ' + (inputs[i].id || '')).toLowerCase();
+    if (words.some(function(w){ return k.indexOf(w) >= 0; })) return inputs[i]; } return inputs[idx]; }
+  function setv(e, v) { if (e && v && !e.value) { e.value = v; e.dispatchEvent(new Event('input', {bubbles: true})); } }
+  var no = ${jsonEncode(no)}, party = ${jsonEncode(_party)};
+  setv(find(['case'], 0), no);
+  if (!no) setv(find(['part'], 2), party);
+})();''';
+  }
+
   List<String> get _names {
     var d = widget.q.district.trim();
     d = newDistrictParent[d] ?? d; // the site lists the newer districts under the older one
@@ -226,13 +279,19 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
           setState(() => loading = false);
           final home = Uri.parse(url).path.replaceAll('/', '').isEmpty;
           try {
-            await web.runJavaScript(home ? _prefill : _read);
+            if (_lhc) {
+              // the result may come on the same address as the form: fill the form, and read whatever table is there
+              await web.runJavaScript(_lhcPrefill);
+              await web.runJavaScript(_read);
+            } else {
+              await web.runJavaScript(home ? _prefill : _read);
+            }
           } catch (_) {}
         },
         // stay on the official site
-        onNavigationRequest: (r) => r.url.startsWith(dsjHome) ? NavigationDecision.navigate : NavigationDecision.prevent,
+        onNavigationRequest: (r) => r.url.startsWith(_lhc ? lhcHost : dsjHome) ? NavigationDecision.navigate : NavigationDecision.prevent,
       ))
-      ..loadRequest(Uri.parse(widget.q.portalUrl.startsWith(dsjHome) ? widget.q.portalUrl : dsjHome));
+      ..loadRequest(Uri.parse(widget.q.portalUrl.startsWith(_lhc ? lhcHost : dsjHome) ? widget.q.portalUrl : _home));
   }
 
   void _got(String msg) {
@@ -341,16 +400,23 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(t('آن لائن چیک (پنجاب کیس مینجمنٹ)', 'Check online (Punjab case management)')), actions: [
-          IconButton(tooltip: t('دوبارہ', 'Reload'), icon: const Icon(Icons.refresh), onPressed: () => web.loadRequest(Uri.parse(dsjHome))),
-        ]),
+        appBar: AppBar(
+            title: Text(_lhc ? t('آن لائن چیک (لاہور ہائی کورٹ)', 'Check online (Lahore High Court)') : t('آن لائن چیک (پنجاب کیس مینجمنٹ)', 'Check online (Punjab case management)')),
+            actions: [
+              if (_lhc)
+                IconButton(tooltip: t('صفحہ پڑھیں', 'Read this page'), icon: const Icon(Icons.manage_search), onPressed: () => web.runJavaScript(_read)),
+              IconButton(tooltip: t('دوبارہ', 'Reload'), icon: const Icon(Icons.refresh), onPressed: () => web.loadRequest(Uri.parse(_home))),
+            ]),
         body: Column(children: [
           Container(
             width: double.infinity,
             color: Colors.amber.shade100,
             padding: const EdgeInsets.all(8),
             child: Text(
-                widget.q.portalUrl.startsWith(dsjHome)
+                _lhc
+                    ? t('ایپ نے بینچ اور کیس نمبر (یا پہلے فریق کا نام) بھر دیا ہے۔ ضرورت ہو تو درست کریں اور Submit دبائیں۔ نتیجہ آتے ہی ایپ آپ کا کیس نیچے دکھائے گی۔ صرف اپنا کیس تلاش کریں۔',
+                        'The app filled in the bench and the case number (or the first party\'s name). Correct it if needed and press Submit. The app shows your case below when the result comes. Search only your own case.')
+                    : widget.q.portalUrl.startsWith(dsjHome)
                     ? t('ایپ اس کیس کا محفوظ صفحہ کھول رہی ہے، اس پر captcha نہیں آتا۔ اگر یہ صفحہ نہ کھلے تو اوپر دوبارہ والا بٹن دبا کر عام تلاش کریں، آپ کا پرانا ڈیٹا ویسے ہی رہے گا۔',
                         'The app is opening this case\'s saved page, which needs no captcha. If it does not open, press reload above for the normal search; your saved data stays as it is.')
                     : t('ضلع اور کیس نمبر ایپ نے بھر دیے ہیں۔ نیچے صفحے میں حساب والا سوال خود حل کریں اور Search دبائیں۔ نتیجہ آتے ہی ایپ آپ کا کیس نیچے دکھائے گی۔',
@@ -359,7 +425,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
           ),
           if (loading) const LinearProgressIndicator(),
           Expanded(child: WebViewWidget(controller: web)),
-          if (hits.isNotEmpty || pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty)
+          if (hits.isNotEmpty || !_lhc && pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty)
             Container(
               constraints: const BoxConstraints(maxHeight: 260),
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black26)]),

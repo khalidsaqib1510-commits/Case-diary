@@ -214,10 +214,10 @@ class OwnCasePage extends StatelessWidget {
             OfficialBox(
               kind: 'follow', rowId: f.id, officialId: f.officialCaseId, myNext: f.next, off: f.sharedOff,
               onCheck: onlineCheckOn
-                  ? () => f.caseNo.isEmpty || f.caseNo.startsWith('?')
+                  ? () => (f.caseNo.isEmpty || f.caseNo.startsWith('?')) && !isHighCourt(f.courtType, f.courtName)
                       ? toast(context, t('آن لائن تلاش کے لیے کیس نمبر لکھیں (ترمیم والے بٹن سے)', 'For the online search, add the case number (edit button)'))
                       : Navigator.push(context, MaterialPageRoute(builder: (_) => OnlineCasePage(
-                      q: OnlineCaseQuery(kind: 'follow', rowId: f.id, district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
+                      q: OnlineCaseQuery(kind: 'follow', rowId: f.id, highCourt: isHighCourt(f.courtType, f.courtName), district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
                           title: f.title, nature: f.caseNature, judge: f.courtName,
                           portalUrl: '${Store.I.officials[f.officialCaseId]?['portal_id'] ?? ''}'))))
                   : null,
@@ -596,7 +596,7 @@ class _FollowFormState extends State<FollowForm> {
         final f = e ?? Store.I.myFollows().where((x) => x.caseNo == no.text.trim() && x.courtType == courtType).firstOrNull;
         if (f != null) {
           nav.push(MaterialPageRoute(builder: (_) => OnlineCasePage(
-              q: OnlineCaseQuery(kind: 'follow', rowId: f.id, district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
+              q: OnlineCaseQuery(kind: 'follow', rowId: f.id, highCourt: isHighCourt(f.courtType, f.courtName), district: f.district, caseNo: f.caseNo, caseYear: f.caseYear,
                   title: f.title, nature: f.caseNature, judge: f.courtName))));
         }
       }
