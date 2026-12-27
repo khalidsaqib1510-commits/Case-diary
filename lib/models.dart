@@ -312,6 +312,7 @@ const pakistanProvinces = <String, List<String>>{
   'balochistan': ['بلوچستان', 'Balochistan'],
   'isb': ['اسلام آباد', 'Islamabad'],
   'ajk': ['آزاد کشمیر', 'Azad Kashmir'],
+  'gb': ['گلگت بلتستان', 'Gilgit-Baltistan'],
 };
 
 /// Provinces / states of the selected country.

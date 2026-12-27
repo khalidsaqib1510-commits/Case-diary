@@ -23,15 +23,62 @@ const dsjHome = 'https://dsj.punjab.gov.pk/';
 const lhcHome = 'https://data.lhc.gov.pk/case_management/last_hearing_status';
 const lhcHost = 'https://data.lhc.gov.pk/';
 
-/// Any page of the Lahore High Court's own sites (www.lhc.gov.pk, data.lhc.gov.pk): its cause lists live there too.
-bool _lhcSite(String url) {
-  final h = Uri.tryParse(url)?.host ?? '';
-  return url.startsWith('https://') && (h == 'lhc.gov.pk' || h.endsWith('.lhc.gov.pk'));
-}
-
 bool isHighCourt(String courtType, String courtName) {
   final n = courtName.toLowerCase();
-  return courtType == 'hc' || n.contains('high court') || courtName.contains('ہائی کورٹ') || n.contains('lhc');
+  return courtType == 'hc' || n.contains('high court') || n.contains('chief court') || courtName.contains('ہائی کورٹ') || n.contains('lhc');
+}
+
+/// An official court website where a person can look up their own case. The page opens inside the app; the person
+/// searches themselves (and solves any captcha); the app only fills what it can and reads the result tables.
+class Portal {
+  const Portal(this.key, this.home, this.domain, this.ur, this.en);
+  final String key, home, domain, ur, en;
+  bool owns(String url) {
+    final h = Uri.tryParse(url)?.host ?? '';
+    return url.startsWith('https://') && (h == domain || h.endsWith('.$domain'));
+  }
+}
+
+/// Addresses from the courts' own websites (checked Dec 2026). Pages whose result layout is unseen use the general
+/// table reader and the "Copy for team" button.
+const portals = <String, Portal>{
+  'lhc': Portal('lhc', lhcHome, 'lhc.gov.pk', 'لاہور ہائی کورٹ', 'Lahore High Court'),
+  'shc': Portal('shc', 'https://sindhhighcourt.gov.pk/causelist.php', 'sindhhighcourt.gov.pk', 'سندھ ہائی کورٹ', 'Sindh High Court'),
+  'sindh_dc': Portal('sindh_dc', 'https://www.sindhhighcourt.gov.pk/cfmsdc_links_conn.php', 'sindhhighcourt.gov.pk', 'سندھ کی ضلعی عدالتیں', 'Sindh district courts'),
+  'phc': Portal('phc', 'https://www.peshawarhighcourt.gov.pk/', 'peshawarhighcourt.gov.pk', 'پشاور ہائی کورٹ', 'Peshawar High Court'),
+  'kp_dc': Portal('kp_dc', 'https://cfmisdcportal.peshawarhighcourt.gov.pk/public/case-search', 'peshawarhighcourt.gov.pk', 'خیبر پختونخوا کی ضلعی عدالتیں', 'KP district courts'),
+  'bhc': Portal('bhc', 'https://portal.bhc.gov.pk/case-status/', 'bhc.gov.pk', 'بلوچستان ہائی کورٹ اور ضلعی عدالتیں', 'Balochistan High Court and district courts'),
+  'ihc': Portal('ihc', 'https://mis.ihc.gov.pk/', 'ihc.gov.pk', 'اسلام آباد ہائی کورٹ', 'Islamabad High Court'),
+  'isb_dc': Portal('isb_dc', 'https://mis.ihc.gov.pk/dcpanel/case', 'ihc.gov.pk', 'اسلام آباد کی ضلعی عدالتیں', 'Islamabad district courts'),
+  'ajkhc': Portal('ajkhc', 'https://ajkhighcourt.gok.pk/', 'ajkhighcourt.gok.pk', 'آزاد کشمیر ہائی کورٹ', 'AJK High Court'),
+  'gbcc': Portal('gbcc', 'https://gbcc.gov.pk/', 'gbcc.gov.pk', 'گلگت بلتستان چیف کورٹ', 'Gilgit-Baltistan Chief Court'),
+  'sacgb': Portal('sacgb', 'https://sacgb.gov.pk/', 'sacgb.gov.pk', 'سپریم اپیلیٹ کورٹ گلگت بلتستان', 'Supreme Appellate Court GB'),
+  'scp': Portal('scp', 'https://www.supremecourt.gov.pk/', 'supremecourt.gov.pk', 'سپریم کورٹ آف پاکستان', 'Supreme Court of Pakistan'),
+};
+
+/// Which official site a case is looked up on: '' = Punjab district courts (dsj), null = no public search known.
+String? portalFor({required String courtType, required String courtName, required String province, required String district}) {
+  final n = '$courtName $district'.toLowerCase();
+  bool has(List<String> w) => w.any((x) => n.contains(x) || '$courtName $district'.contains(x));
+  if (courtType == 'sc' || has(['supreme court of pakistan', 'سپریم کورٹ آف پاکستان'])) return 'scp';
+  if (has(['supreme appellate'])) return 'sacgb';
+  if (has(['chief court'])) return 'gbcc';
+  final guess = has(['sindh', 'karachi', 'سندھ']) ? 'sindh' : has(['peshawar', 'khyber', 'پشاور']) ? 'kp' : has(['balochistan', 'quetta', 'بلوچستان'])
+          ? 'balochistan' : has(['islamabad', 'اسلام آباد']) ? 'isb' : has(['azad', 'ajk', 'muzaffarabad', 'کشمیر']) ? 'ajk'
+          : has(['gilgit', 'گلگت', 'skardu', 'سکردو']) ? 'gb' : '';
+  // a lawyer's case says 'punjab' by default: a place name of another region wins over that default
+  final p = province.isEmpty || province == 'punjab' && guess.isNotEmpty ? (guess.isEmpty ? 'punjab' : guess) : province;
+  final hc = isHighCourt(courtType, courtName) || courtType == 'hc';
+  return switch (p) {
+    'punjab' => hc ? 'lhc' : '',
+    'sindh' => hc ? 'shc' : 'sindh_dc',
+    'kp' => hc ? 'phc' : 'kp_dc',
+    'balochistan' => 'bhc',
+    'isb' => hc ? 'ihc' : 'isb_dc',
+    'ajk' => hc ? 'ajkhc' : null,
+    'gb' => hc ? 'gbcc' : null,
+    _ => null,
+  };
 }
 
 /// The LHC seat for a court name or district: Principal Seat (Lahore) or a bench city.
@@ -55,8 +102,8 @@ const _dsjAliases = <String, List<String>>{
 
 class OnlineCaseQuery {
   OnlineCaseQuery({required this.kind, required this.rowId, this.district = '', this.caseNo = '', this.caseYear = '',
-      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = '', this.portalUrl = '', this.highCourt = false});
-  final bool highCourt; // Lahore High Court site instead of the district courts' one
+      this.firNo = '', this.firYear = '', this.title = '', this.nature = '', this.judge = '', this.portalUrl = '', this.portal = ''});
+  final String portal; // key in [portals]; '' = Punjab district courts (dsj)
   final String kind, rowId, district, caseNo, caseYear, firNo, firYear, title, nature, judge;
   final String portalUrl; // the official page this case was found on last time: tried first
 }
@@ -210,8 +257,25 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
     super.dispose();
   }
 
-  bool get _lhc => widget.q.highCourt || widget.q.portalUrl.startsWith(lhcHost);
-  String get _home => _lhc ? lhcHome : dsjHome;
+  bool get _none => widget.q.portal == 'none'; // no public online search known for this court's region
+  Portal? get _site => portals[widget.q.portal] ?? (widget.q.portalUrl.startsWith(lhcHost) ? portals['lhc'] : null);
+  bool get _lhc => _site?.key == 'lhc';
+  bool get _other => _site != null && !_lhc; // another official site: general fill and reader
+  String get _home => _site?.home ?? dsjHome;
+
+  /// Other official sites: fill any box whose name says case number / year, nothing else.
+  String get _genericPrefill {
+    final q = widget.q;
+    final no = q.caseNo.startsWith('?') ? '' : q.caseNo;
+    return '''(function(){
+  function setv(words, v) { if (!v) return; var el = Array.prototype.find.call(document.querySelectorAll('input'), function(e){
+    var k = ((e.name || '') + ' ' + (e.id || '') + ' ' + (e.placeholder || '')).toLowerCase();
+    return (e.type === 'text' || e.type === 'number' || e.type === '') && words.some(function(w){ return k.indexOf(w) >= 0; }) && !e.value; });
+    if (el) { el.value = v; el.dispatchEvent(new Event('input', {bubbles: true})); } }
+  setv(['case_no', 'caseno', 'case no', 'casenumber', 'case_number'], ${jsonEncode(no.replaceAll(RegExp(r'/\d{4}$'), ''))});
+  setv(['year'], ${jsonEncode(q.caseYear)});
+})();''';
+  }
 
   /// First party's name, in English letters only (the LHC site is in English).
   String get _party {
@@ -338,7 +402,10 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
           setState(() => (loading = false, slow = false));
           final home = Uri.parse(url).path.replaceAll('/', '').isEmpty;
           try {
-            if (_lhc) {
+            if (_other) {
+              await web.runJavaScript(_genericPrefill);
+              await web.runJavaScript(_read);
+            } else if (_lhc) {
               // the result may come on the same address as the form: fill the form, and read whatever table is there
               await web.runJavaScript(_lhcPrefill);
               await web.runJavaScript(_lhcHook);
@@ -350,9 +417,10 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
           } catch (_) {}
         },
         // stay on the official site
-        onNavigationRequest: (r) => (_lhc ? _lhcSite(r.url) : r.url.startsWith(dsjHome)) ? NavigationDecision.navigate : NavigationDecision.prevent,
+        onNavigationRequest: (r) => (_site != null ? _site!.owns(r.url) : r.url.startsWith(dsjHome)) ? NavigationDecision.navigate : NavigationDecision.prevent,
       ))
-      ..loadRequest(Uri.parse(widget.q.portalUrl.startsWith(_lhc ? lhcHost : dsjHome) ? widget.q.portalUrl : _home));
+      ..loadRequest(Uri.parse(_none ? 'about:blank' : _site != null ? (_site!.owns(widget.q.portalUrl) ? widget.q.portalUrl : _home)
+          : widget.q.portalUrl.startsWith(dsjHome) ? widget.q.portalUrl : _home));
   }
 
   void _got(String msg) {
@@ -476,11 +544,21 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _none
+      ? Scaffold(
+          appBar: AppBar(title: Text(t('آن لائن چیک', 'Check online'))),
+          body: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+                t('اس علاقے کی ضلعی عدالتوں کی کوئی سرکاری آن لائن تلاش ابھی ہمیں نہیں ملی۔ اگلی تاریخ اپنے وکیل یا عدالت سے پوچھ کر کیس میں خود لکھیں، ایپ اسی پر الارم لگائے گی۔ سرکاری تلاش شروع ہوتے ہی یہاں آ جائے گی۔',
+                    'We have not found an official online search for the district courts of this area yet. Ask your lawyer or the court for the next date and write it in the case; the app sets the alarm on it. The official search will come here once it exists.'),
+                style: const TextStyle(fontSize: 15)),
+          ))
+      : Scaffold(
         appBar: AppBar(
-            title: Text(_lhc ? t('آن لائن چیک (لاہور ہائی کورٹ)', 'Check online (Lahore High Court)') : t('آن لائن چیک (پنجاب کیس مینجمنٹ)', 'Check online (Punjab case management)')),
+            title: Text(_site != null ? '${t('آن لائن چیک', 'Check online')} (${t(_site!.ur, _site!.en)})' : t('آن لائن چیک (پنجاب کیس مینجمنٹ)', 'Check online (Punjab case management)')),
             actions: [
-              if (_lhc)
+              if (_site != null)
                 IconButton(tooltip: t('صفحہ پڑھیں', 'Read this page'), icon: const Icon(Icons.manage_search), onPressed: () => web.runJavaScript(_read)),
               IconButton(tooltip: t('دوبارہ', 'Reload'), icon: const Icon(Icons.refresh), onPressed: () => web.loadRequest(Uri.parse(_home))),
             ]),
@@ -490,7 +568,10 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
             color: Colors.amber.shade100,
             padding: const EdgeInsets.all(8),
             child: Text(
-                _lhc
+                _other
+                    ? t('یہ عدالت کی اپنی سرکاری ویب سائٹ ہے۔ اس میں اپنا کیس خود تلاش کریں، captcha ہو تو خود حل کریں۔ نتیجہ آنے پر ایپ نیچے آپ کا کیس دکھانے کی کوشش کرے گی، نہ دکھے تو اوپر "صفحہ پڑھیں" دبائیں یا "ٹیم کے لیے کاپی" سے ہمیں بھیجیں۔ صرف اپنا کیس تلاش کریں۔',
+                        'This is the court\'s own official website. Search your case there yourself, and solve any captcha yourself. When the result comes the app tries to show your case below; if not, press "Read this page" above, or send it to us with "Copy for team". Search only your own case.')
+                    : _lhc
                     ? t('ایپ بینچ اور کیس نمبر (یا پہلے فریق کا نام) بھر دیتی ہے، آپ Submit دبائیں۔ روزانہ نظر کے لیے صفحے میں Case Management سے Regular Cause List کھولیں اور وہاں اپنا کیس تلاش کریں، ایپ وہی تلاش روزانہ دہرائے گی۔ صرف اپنا کیس تلاش کریں۔',
                         'The app fills in the bench and the case number (or the first party\'s name); you press Submit. For the daily watch, open Case Management then Regular Cause List on the page and search your case there; the app repeats that search daily. Search only your own case.')
                     : widget.q.portalUrl.startsWith(dsjHome)
@@ -522,7 +603,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
               ]),
             ),
           Expanded(child: WebViewWidget(controller: web)),
-          if (hits.isNotEmpty || !_lhc && pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty)
+          if (hits.isNotEmpty || _other && pageText.isNotEmpty || _site == null && pageText.isNotEmpty && Uri.parse(pageUrl).path.replaceAll('/', '').isNotEmpty)
             Container(
               constraints: const BoxConstraints(maxHeight: 260),
               decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, boxShadow: const [BoxShadow(blurRadius: 6, color: Colors.black26)]),

@@ -28,4 +28,17 @@ void main() {
     expect(h.single.next, '2027-02-10');
     expect(h.single.proc, 'Witness absent');
   });
+
+  test('which official site a case goes to', () {
+    String? p(String type, String name, String prov, String dist) => portalFor(courtType: type, courtName: name, province: prov, district: dist);
+    expect(p('dist', 'Civil Judge, Taunsa', 'punjab', 'Taunsa'), '');
+    expect(p('hc', 'Lahore High Court, Multan Bench', 'punjab', 'Multan'), 'lhc');
+    expect(p('dist', 'Senior Civil Judge, Karachi South', 'punjab', 'Karachi South'), 'sindh_dc');
+    expect(p('hc', 'Sindh High Court, Sukkur Bench', '', 'Sukkur'), 'shc');
+    expect(p('dist', 'Civil Judge, Mardan', 'kp', 'Mardan'), 'kp_dc');
+    expect(p('hc', 'Islamabad High Court', 'isb', 'Islamabad'), 'ihc');
+    expect(p('dist', 'Civil Judge, Kotli', 'ajk', 'Kotli'), null);
+    expect(p('hc', 'Chief Court Gilgit-Baltistan', 'gb', 'Gilgit'), 'gbcc');
+    expect(p('dist', 'Sessions Judge, Quetta', 'balochistan', 'Quetta'), 'bhc');
+  });
 }
