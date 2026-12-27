@@ -77,9 +77,40 @@ const countries = <CountryConfig>[
     code: 'NP', nameUr: 'نیپال', nameEn: 'Nepal', dial: '977', languages: ['en'],
     courts: nepalCourts, provinces: nepalProvinces, idUr: 'شہریت سرٹیفکیٹ / قومی شناختی کارڈ', idEn: 'Citizenship / National ID', idDigits: 0,
   ),
+  CountryConfig(
+    code: 'MY', nameUr: 'ملائیشیا', nameEn: 'Malaysia', dial: '60', languages: ['en'],
+    courts: malaysiaCourts, provinces: malaysiaStates, idUr: 'مائی کارڈ', idEn: 'MyKad', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'SG', nameUr: 'سنگاپور', nameEn: 'Singapore', dial: '65', languages: ['en'],
+    courts: singaporeCourts, provinces: singaporeDistricts, idUr: 'این آر آئی سی', idEn: 'NRIC', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'AE', nameUr: 'متحدہ عرب امارات', nameEn: 'United Arab Emirates', dial: '971', languages: ['en'],
+    courts: uaeCourts, provinces: uaeEmirates, idUr: 'امارات آئی ڈی', idEn: 'Emirates ID', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'SA', nameUr: 'سعودی عرب', nameEn: 'Saudi Arabia', dial: '966', languages: ['en'],
+    courts: saudiCourts, provinces: saudiRegions, idUr: 'اقامہ / شناختی کارڈ', idEn: 'Iqama / National ID', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'QA', nameUr: 'قطر', nameEn: 'Qatar', dial: '974', languages: ['en'],
+    courts: qatarCourts, provinces: qatarMunicipalities, idUr: 'قطر آئی ڈی', idEn: 'QID', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'KW', nameUr: 'کویت', nameEn: 'Kuwait', dial: '965', languages: ['en'],
+    courts: kuwaitCourts, provinces: kuwaitGovernorates, idUr: 'سول آئی ڈی', idEn: 'Civil ID', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'BH', nameUr: 'بحرین', nameEn: 'Bahrain', dial: '973', languages: ['en'],
+    courts: bahrainCourts, provinces: bahrainGovernorates, idUr: 'سی پی آر', idEn: 'CPR', idDigits: 0,
+  ),
+  CountryConfig(
+    code: 'OM', nameUr: 'عمان', nameEn: 'Oman', dial: '968', languages: ['en'],
+    courts: omanCourts, provinces: omanGovernorates, idUr: 'شہری کارڈ / رہائشی کارڈ', idEn: 'Civil ID / Resident card', idDigits: 0,
+  ),
   CountryConfig.basic('AF', 'Afghanistan', 'افغانستان', '93', idEn: 'Tazkira', idUr: 'تذکرہ'),
   CountryConfig.basic('AU', 'Australia', 'آسٹریلیا', '61'),
-  CountryConfig.basic('BH', 'Bahrain', 'بحرین', '973', idEn: 'CPR', idUr: 'سی پی آر'),
   CountryConfig.basic('CA', 'Canada', 'کینیڈا', '1'),
   CountryConfig.basic('EG', 'Egypt', 'مصر', '20'),
   CountryConfig.basic('FR', 'France', 'فرانس', '33'),
@@ -91,21 +122,14 @@ const countries = <CountryConfig>[
   CountryConfig.basic('IT', 'Italy', 'اٹلی', '39'),
   CountryConfig.basic('JO', 'Jordan', 'اردن', '962'),
   CountryConfig.basic('KE', 'Kenya', 'کینیا', '254'),
-  CountryConfig.basic('KW', 'Kuwait', 'کویت', '965', idEn: 'Civil ID', idUr: 'سول آئی ڈی'),
-  CountryConfig.basic('MY', 'Malaysia', 'ملائیشیا', '60', idEn: 'MyKad', idUr: 'مائی کارڈ'),
   CountryConfig.basic('NL', 'Netherlands', 'نیدرلینڈز', '31'),
   CountryConfig.basic('NZ', 'New Zealand', 'نیوزی لینڈ', '64'),
   CountryConfig.basic('NG', 'Nigeria', 'نائجیریا', '234', idEn: 'NIN', idUr: 'این آئی این'),
   CountryConfig.basic('NO', 'Norway', 'ناروے', '47'),
-  CountryConfig.basic('OM', 'Oman', 'عمان', '968'),
-  CountryConfig.basic('QA', 'Qatar', 'قطر', '974', idEn: 'QID', idUr: 'قطر آئی ڈی'),
-  CountryConfig.basic('SA', 'Saudi Arabia', 'سعودی عرب', '966', idEn: 'Iqama / National ID', idUr: 'اقامہ / شناختی کارڈ'),
-  CountryConfig.basic('SG', 'Singapore', 'سنگاپور', '65', idEn: 'NRIC', idUr: 'این آر آئی سی'),
   CountryConfig.basic('ZA', 'South Africa', 'جنوبی افریقہ', '27'),
   CountryConfig.basic('ES', 'Spain', 'اسپین', '34'),
   CountryConfig.basic('SE', 'Sweden', 'سویڈن', '46'),
   CountryConfig.basic('TR', 'Turkey', 'ترکی', '90'),
-  CountryConfig.basic('AE', 'United Arab Emirates', 'متحدہ عرب امارات', '971', idEn: 'Emirates ID', idUr: 'امارات آئی ڈی'),
   CountryConfig.basic('GB', 'United Kingdom', 'برطانیہ', '44'),
   CountryConfig.basic('US', 'United States', 'امریکہ', '1'),
 ];
@@ -280,5 +304,138 @@ const nepalProvinces = <String, List<String>>{
       'IN' || 'MY' || 'US' => ('ریاست', 'state'),
       'BD' => ('ڈویژن', 'division'),
       'AE' => ('امارت', 'emirate'),
+      'SA' => ('منطقہ', 'region'),
+      'QA' => ('بلدیہ', 'municipality'),
+      'KW' || 'BH' || 'OM' => ('محافظہ', 'governorate'),
+      'SG' => ('علاقہ', 'district'),
       _ => ('صوبہ', 'province'),
     };
+
+/// Malaysia: Federal Court, Court of Appeal, the two High Courts and the subordinate courts.
+const malaysiaCourts = <Court>[
+  Court('sc', 'وفاقی عدالت', 'Federal Court', 'https://www.kehakiman.gov.my/'),
+  Court('ca', 'کورٹ آف اپیل', 'Court of Appeal', 'https://www.kehakiman.gov.my/'),
+  Court('hc', 'ہائی کورٹ (ملایا / صباح و سراواک)', 'High Court (Malaya / Sabah and Sarawak)', 'https://www.kehakiman.gov.my/'),
+  Court('dist', 'سیشن کورٹ', 'Sessions Court'),
+  Court('teh', 'مجسٹریٹ کورٹ', "Magistrates' Court"),
+  Court('syr', 'شرعی عدالت', 'Syariah Court'),
+  Court('ind', 'صنعتی عدالت', 'Industrial Court'),
+  Court('nat', 'نیٹو کورٹ (صباح / سراواک)', 'Native Court (Sabah / Sarawak)'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const malaysiaStates = <String, List<String>>{
+  'my_jhr': ['جوہر', 'Johor'], 'my_kdh': ['کیدح', 'Kedah'], 'my_ktn': ['کلنتن', 'Kelantan'], 'my_mlk': ['ملاکا', 'Melaka'],
+  'my_nsn': ['نگری سمبیلان', 'Negeri Sembilan'], 'my_phg': ['پاہانگ', 'Pahang'], 'my_png': ['پینانگ', 'Penang'], 'my_prk': ['پیراک', 'Perak'],
+  'my_pls': ['پرلس', 'Perlis'], 'my_sbh': ['صباح', 'Sabah'], 'my_swk': ['سراواک', 'Sarawak'], 'my_sgr': ['سلانگور', 'Selangor'],
+  'my_trg': ['ترینگانو', 'Terengganu'], 'my_kul': ['کوالالمپور', 'Kuala Lumpur'], 'my_lbn': ['لابوان', 'Labuan'], 'my_pjy': ['پتراجایا', 'Putrajaya'],
+};
+
+/// Singapore: Supreme Court, State Courts and Family Justice Courts (one public hearing list for all).
+const singaporeCourts = <Court>[
+  Court('sc', 'کورٹ آف اپیل', 'Court of Appeal'),
+  Court('hc', 'ہائی کورٹ (جنرل / اپیلیٹ ڈویژن)', 'High Court (General / Appellate Division)'),
+  Court('sicc', 'سنگاپور انٹرنیشنل کمرشل کورٹ', 'Singapore International Commercial Court'),
+  Court('dist', 'ڈسٹرکٹ کورٹ', 'District Court'),
+  Court('teh', 'مجسٹریٹ کورٹ', "Magistrates' Court"),
+  Court('fam', 'فیملی جسٹس کورٹس', 'Family Justice Courts'),
+  Court('syr', 'شرعی عدالت', 'Syariah Court'),
+  Court('smc', 'سمال کلیمز ٹریبونل', 'Small Claims Tribunal'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const singaporeDistricts = <String, List<String>>{
+  'sg_c': ['وسطی', 'Central'], 'sg_ne': ['شمال مشرقی', 'North East'], 'sg_nw': ['شمال مغربی', 'North West'],
+  'sg_se': ['جنوب مشرقی', 'South East'], 'sg_sw': ['جنوب مغربی', 'South West'],
+};
+
+/// UAE: federal courts, and the emirates with their own courts (Dubai, Abu Dhabi, Ras Al Khaimah) and free zones.
+const uaeCourts = <Court>[
+  Court('sc', 'وفاقی سپریم کورٹ', 'Federal Supreme Court', 'https://www.moj.gov.ae/'),
+  Court('fed', 'وفاقی عدالتیں (شارجہ، عجمان، فجیرہ، ام القیوین)', 'Federal courts (Sharjah, Ajman, Fujairah, Umm Al Quwain)', 'https://www.moj.gov.ae/'),
+  Court('dxb', 'دبئی کورٹس', 'Dubai Courts', 'https://www.dc.gov.ae/'),
+  Court('adjd', 'ابوظہبی عدالتی محکمہ', 'Abu Dhabi Judicial Department', 'https://www.adjd.gov.ae/'),
+  Court('rak', 'راس الخیمہ عدالتیں', 'Ras Al Khaimah Courts'),
+  Court('difc', 'ڈی آئی ایف سی کورٹس', 'DIFC Courts', 'https://www.difccourts.ae/'),
+  Court('adgm', 'اے ڈی جی ایم کورٹس', 'ADGM Courts'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const uaeEmirates = <String, List<String>>{
+  'ae_ad': ['ابوظہبی', 'Abu Dhabi'], 'ae_dxb': ['دبئی', 'Dubai'], 'ae_shj': ['شارجہ', 'Sharjah'], 'ae_ajm': ['عجمان', 'Ajman'],
+  'ae_uaq': ['ام القیوین', 'Umm Al Quwain'], 'ae_rak': ['راس الخیمہ', 'Ras Al Khaimah'], 'ae_fuj': ['فجیرہ', 'Fujairah'],
+};
+
+/// Saudi Arabia: courts under the Ministry of Justice (case lookup through Najiz) and the Board of Grievances.
+const saudiCourts = <Court>[
+  Court('sc', 'سپریم کورٹ', 'Supreme Court'),
+  Court('hc', 'اپیل کورٹ', 'Court of Appeal'),
+  Court('dist', 'جنرل کورٹ', 'General Court'),
+  Court('crim', 'فوجداری عدالت', 'Criminal Court'),
+  Court('fam', 'عائلی (پرسنل اسٹیٹس) عدالت', 'Personal Status Court'),
+  Court('com', 'تجارتی عدالت', 'Commercial Court'),
+  Court('lab', 'لیبر کورٹ', 'Labour Court'),
+  Court('bog', 'دیوان المظالم (انتظامی عدالتیں)', 'Board of Grievances (administrative courts)', 'https://www.bog.gov.sa/'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const saudiRegions = <String, List<String>>{
+  'sa_riy': ['ریاض', 'Riyadh'], 'sa_mak': ['مکہ مکرمہ', 'Makkah'], 'sa_mad': ['مدینہ منورہ', 'Madinah'], 'sa_east': ['مشرقی صوبہ', 'Eastern Province'],
+  'sa_qas': ['قصیم', 'Qassim'], 'sa_asr': ['عسیر', 'Asir'], 'sa_tab': ['تبوک', 'Tabuk'], 'sa_hai': ['حائل', 'Hail'],
+  'sa_nb': ['حدود شمالیہ', 'Northern Borders'], 'sa_jaz': ['جازان', 'Jazan'], 'sa_naj': ['نجران', 'Najran'], 'sa_bah': ['الباحہ', 'Al Bahah'],
+  'sa_jwf': ['الجوف', 'Al Jawf'],
+};
+
+/// Qatar: Court of Cassation, Court of Appeal, Court of First Instance and the specialised courts.
+const qatarCourts = <Court>[
+  Court('sc', 'محکمہ تمییز', 'Court of Cassation'),
+  Court('hc', 'اپیل کورٹ', 'Court of Appeal'),
+  Court('dist', 'ابتدائی عدالت', 'Court of First Instance'),
+  Court('fam', 'فیملی کورٹ', 'Family Court'),
+  Court('inv', 'سرمایہ کاری و تجارت عدالت', 'Investment and Trade Court'),
+  Court('qfc', 'قطر فنانشل سینٹر عدالت', 'QFC Civil and Commercial Court'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const qatarMunicipalities = <String, List<String>>{
+  'qa_doh': ['دوحہ', 'Doha'], 'qa_ray': ['الریان', 'Al Rayyan'], 'qa_wak': ['الوکرہ', 'Al Wakrah'], 'qa_kho': ['الخور', 'Al Khor'],
+  'qa_sha': ['الشمال', 'Al Shamal'], 'qa_ums': ['ام صلال', 'Umm Salal'], 'qa_dai': ['الضعاین', 'Al Daayen'], 'qa_shh': ['الشحانیہ', 'Al Shahaniya'],
+};
+
+/// Kuwait: Constitutional Court, Court of Cassation, Court of Appeal and Court of First Instance.
+const kuwaitCourts = <Court>[
+  Court('cc', 'آئینی عدالت', 'Constitutional Court'),
+  Court('sc', 'محکمہ تمییز', 'Court of Cassation'),
+  Court('hc', 'اپیل کورٹ', 'Court of Appeal'),
+  Court('dist', 'ابتدائی عدالت', 'Court of First Instance'),
+  Court('fam', 'فیملی کورٹ', 'Family Court'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const kuwaitGovernorates = <String, List<String>>{
+  'kw_cap': ['العاصمہ', 'Capital'], 'kw_haw': ['حولی', 'Hawalli'], 'kw_far': ['الفروانیہ', 'Farwaniya'],
+  'kw_mub': ['مبارک الکبیر', 'Mubarak Al-Kabeer'], 'kw_ahm': ['الاحمدی', 'Ahmadi'], 'kw_jah': ['الجہراء', 'Jahra'],
+};
+
+/// Bahrain: civil and Sharia courts under the Supreme Judicial Council.
+const bahrainCourts = <Court>[
+  Court('cc', 'آئینی عدالت', 'Constitutional Court'),
+  Court('sc', 'محکمہ تمییز', 'Court of Cassation'),
+  Court('hc', 'ہائی سول اپیل کورٹ', 'High Civil Court of Appeal'),
+  Court('dist', 'ہائی سول کورٹ', 'High Civil Court'),
+  Court('teh', 'لوئر سول کورٹ', 'Lower Civil Court'),
+  Court('shar', 'شرعی عدالت', 'Sharia Court'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const bahrainGovernorates = <String, List<String>>{
+  'bh_cap': ['دارالحکومت', 'Capital'], 'bh_muh': ['المحرق', 'Muharraq'], 'bh_nor': ['شمالی', 'Northern'], 'bh_sou': ['جنوبی', 'Southern'],
+};
+
+/// Oman: Supreme Court, Courts of Appeal, Primary Courts and the Administrative Court.
+const omanCourts = <Court>[
+  Court('sc', 'سپریم کورٹ', 'Supreme Court'),
+  Court('hc', 'اپیل کورٹ', 'Court of Appeal'),
+  Court('dist', 'ابتدائی عدالت', 'Primary Court'),
+  Court('adm', 'انتظامی عدالت', 'Administrative Court'),
+  Court('oth', 'دیگر', 'Other'),
+];
+const omanGovernorates = <String, List<String>>{
+  'om_mus': ['مسقط', 'Muscat'], 'om_dho': ['ظفار', 'Dhofar'], 'om_msn': ['مسندم', 'Musandam'], 'om_bur': ['البریمی', 'Al Buraimi'],
+  'om_dak': ['الداخلیہ', 'Ad Dakhiliyah'], 'om_nbt': ['شمالی الباطنہ', 'North Al Batinah'], 'om_sbt': ['جنوبی الباطنہ', 'South Al Batinah'],
+  'om_ssh': ['جنوبی الشرقیہ', 'South Ash Sharqiyah'], 'om_nsh': ['شمالی الشرقیہ', 'North Ash Sharqiyah'], 'om_dha': ['الظاہرہ', 'Ad Dhahirah'],
+  'om_wus': ['الوسطیٰ', 'Al Wusta'],
+};

@@ -9,6 +9,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'common.dart';
 import 'cause_list.dart';
+import 'countries.dart';
 import 'court_dir.dart';
 import 'store.dart';
 
@@ -56,8 +57,44 @@ const portals = <String, Portal>{
   'scp': Portal('scp', 'https://www.supremecourt.gov.pk/', 'supremecourt.gov.pk', 'سپریم کورٹ آف پاکستان', 'Supreme Court of Pakistan'),
 };
 
+/// Official sites outside Pakistan, for courts whose own entry in the country's court list has no address.
+/// Each country keeps to its own sites; a case never opens another country's court site.
+const countryPortals = <String, String>{
+  'IN': 'https://services.ecourts.gov.in/ecourtindia_v6/',
+  'NP': 'https://supremecourt.gov.np/',
+  'MY': 'https://www.kehakiman.gov.my/',
+  'SG': 'https://www.judiciary.gov.sg/hearing-list',
+  'AE': 'https://www.moj.gov.ae/',
+  'SA': 'https://najiz.sa/',
+  'QA': 'https://www.sjc.gov.qa/',
+  'KW': 'https://e.gov.kw/sites/kgoenglish/Pages/eServices/MOJ/SearchByCaseNo.aspx',
+  'BH': 'https://www.bahrain.bh/wps/portal/en/BNP/HereInBahrain/CourtsAndCases',
+  'OM': 'https://www.mjla.gov.om/',
+};
+
+/// The site behind a portal key: a Pakistani portal, or 'x:<address>' for another country's official court site.
+Portal? portalByKey(String key) {
+  if (!key.startsWith('x:')) return portals[key];
+  final home = key.substring(2);
+  final host = Uri.tryParse(home)?.host ?? '';
+  if (!home.startsWith('https://') || host.isEmpty) return null;
+  final parts = host.split('.');
+  // allow the whole official domain (www.dc.gov.ae -> dc.gov.ae), never a bare public suffix
+  final domain = parts.length > 3 && parts.first == 'www' ? parts.skip(1).join('.') : host.startsWith('www.') ? host.substring(4) : host;
+  return Portal(key, home, domain, 'سرکاری عدالتی ویب سائٹ', 'official court website');
+}
+
 /// Which official site a case is looked up on: '' = Punjab district courts (dsj), null = no public search known.
-String? portalFor({required String courtType, required String courtName, required String province, required String district}) {
+/// Outside Pakistan: the court's own site from the country's court list, else the country's main court site.
+String? portalFor({required String courtType, required String courtName, required String province, required String district, String? country}) {
+  final cc = country ?? activeCountry.code;
+  if (cc != 'PK') {
+    final c = countryOf(cc);
+    if (c.code != cc) return null;
+    final own = c.courts.where((x) => x.key == courtType && x.url.startsWith('https://')).map((x) => x.url).firstOrNull;
+    final url = own ?? countryPortals[cc];
+    return url == null ? null : 'x:$url';
+  }
   final n = '$courtName $district'.toLowerCase();
   bool has(List<String> w) => w.any((x) => n.contains(x) || '$courtName $district'.contains(x));
   if (courtType == 'sc' || has(['supreme court of pakistan', 'سپریم کورٹ آف پاکستان'])) return 'scp';
@@ -258,7 +295,7 @@ class _OnlineCasePageState extends State<OnlineCasePage> {
   }
 
   bool get _none => widget.q.portal == 'none'; // no public online search known for this court's region
-  Portal? get _site => portals[widget.q.portal] ?? (widget.q.portalUrl.startsWith(lhcHost) ? portals['lhc'] : null);
+  Portal? get _site => portalByKey(widget.q.portal) ?? (widget.q.portalUrl.startsWith(lhcHost) ? portals['lhc'] : null);
   bool get _lhc => _site?.key == 'lhc';
   bool get _other => _site != null && !_lhc; // another official site: general fill and reader
   String get _home => _site?.home ?? dsjHome;

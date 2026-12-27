@@ -30,7 +30,7 @@ void main() {
   });
 
   test('which official site a case goes to', () {
-    String? p(String type, String name, String prov, String dist) => portalFor(courtType: type, courtName: name, province: prov, district: dist);
+    String? p(String type, String name, String prov, String dist) => portalFor(courtType: type, courtName: name, province: prov, district: dist, country: 'PK');
     expect(p('dist', 'Civil Judge, Taunsa', 'punjab', 'Taunsa'), '');
     expect(p('hc', 'Lahore High Court, Multan Bench', 'punjab', 'Multan'), 'lhc');
     expect(p('dist', 'Senior Civil Judge, Karachi South', 'punjab', 'Karachi South'), 'sindh_dc');
@@ -40,5 +40,23 @@ void main() {
     expect(p('dist', 'Civil Judge, Kotli', 'ajk', 'Kotli'), null);
     expect(p('hc', 'Chief Court Gilgit-Baltistan', 'gb', 'Gilgit'), 'gbcc');
     expect(p('dist', 'Sessions Judge, Quetta', 'balochistan', 'Quetta'), 'bhc');
+  });
+
+  test('other countries never open a Pakistani site', () {
+    String? p(String cc, String type) => portalFor(courtType: type, courtName: 'Court', province: '', district: '', country: cc);
+    expect(p('IN', 'sc'), 'x:https://www.sci.gov.in');
+    expect(p('IN', 'dist')!.startsWith('x:https://services.ecourts.gov.in'), true);
+    expect(p('LK', 'dist'), null);
+    expect(p('SG', 'hc'), 'x:https://www.judiciary.gov.sg/hearing-list');
+    for (final cc in ['IN', 'BD', 'LK', 'NP', 'MY', 'SG', 'AE', 'SA', 'QA', 'KW', 'BH', 'OM']) {
+      for (final k in ['sc', 'hc', 'dist', 'teh']) {
+        final v = p(cc, k);
+        expect(v == null || v.startsWith('x:https://'), true, reason: '$cc $k');
+        expect(portalByKey(v ?? 'none')?.domain.contains('.pk') ?? false, false);
+      }
+    }
+    expect(portalByKey('x:https://www.dc.gov.ae/')?.domain, 'dc.gov.ae');
+    expect(portalByKey('x:https://www.dc.gov.ae/')!.owns('https://eservices.dc.gov.ae/x'), true);
+    expect(portalByKey('x:https://www.dc.gov.ae/')!.owns('https://evil.ae/x'), false);
   });
 }
